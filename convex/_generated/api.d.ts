@@ -9,6 +9,9 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as campanhas from "../campanhas.js";
+import type * as codigo from "../codigo.js";
+import type * as permissoes from "../permissoes.js";
 import type * as users from "../users.js";
 
 import type {
@@ -19,6 +22,9 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  campanhas: typeof campanhas;
+  codigo: typeof codigo;
+  permissoes: typeof permissoes;
   users: typeof users;
 }>;
 
