@@ -2,8 +2,8 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import { gerarCodigo } from "./codigo";
-import { exigirUsuario } from "./permissoes";
+import { gerarCodigo, normalizarCodigo } from "./codigo";
+import { exigirParticipacao, exigirUsuario } from "./permissoes";
 
 async function sortearCodigoLivre(ctx: MutationCtx): Promise<string> {
   while (true) {
@@ -56,5 +56,65 @@ export const minhas = query({
       }
     }
     return lista;
+  },
+});
+
+export const entrar = mutation({
+  args: { codigo: v.string() },
+  handler: async (ctx, args) => {
+    const usuarioId = await exigirUsuario(ctx);
+
+    const campanha = await ctx.db
+      .query("campanhas")
+      .withIndex("por_codigo", (q) => q.eq("codigo", normalizarCodigo(args.codigo)))
+      .unique();
+    if (!campanha) {
+      throw new ConvexError("Nenhuma campanha tem esse código. Confira com o mestre.");
+    }
+
+    const jaParticipa = await ctx.db
+      .query("participacoes")
+      .withIndex("por_campanha_e_usuario", (q) =>
+        q.eq("campanhaId", campanha._id).eq("usuarioId", usuarioId),
+      )
+      .unique();
+    if (!jaParticipa) {
+      await ctx.db.insert("participacoes", {
+        campanhaId: campanha._id,
+        usuarioId,
+        papel: "jogador",
+      });
+    }
+    return campanha._id;
+  },
+});
+
+export const ver = query({
+  args: { campanhaId: v.string() },
+  handler: async (ctx, args) => {
+    const campanhaId = ctx.db.normalizeId("campanhas", args.campanhaId);
+    const campanha = campanhaId && (await ctx.db.get(campanhaId));
+    if (!campanha) {
+      throw new ConvexError("Você não participa desta campanha.");
+    }
+    const { papel } = await exigirParticipacao(ctx, campanha._id);
+
+    const participacoes = await ctx.db
+      .query("participacoes")
+      .withIndex("por_campanha_e_usuario", (q) => q.eq("campanhaId", campanha._id))
+      .collect();
+
+    const participantes = [];
+    for (const p of participacoes) {
+      const pessoa = await ctx.db.get(p.usuarioId);
+      if (pessoa) participantes.push({ nome: pessoa.nome, papel: p.papel });
+    }
+
+    return {
+      nome: campanha.nome,
+      papel,
+      codigo: papel === "mestre" ? campanha.codigo : null,
+      participantes,
+    };
   },
 });

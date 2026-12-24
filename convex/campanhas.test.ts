@@ -40,3 +40,44 @@ test("o código evita letras parecidas e aceita digitação solta", () => {
   expect(gerarCodigo()).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
   expect(normalizarCodigo(" k7m-2pq ")).toBe("K7M2PQ");
 });
+
+async function mesaComCampanha() {
+  const pessoas = await mesa();
+  const id = await pessoas.ana.mutation(api.campanhas.criar, { nome: "Costa" });
+  const { codigo } = await pessoas.ana.query(api.campanhas.ver, { campanhaId: id });
+  return { ...pessoas, id, codigo: codigo! };
+}
+
+test("entrar duas vezes não duplica, e o mestre continua mestre", async () => {
+  const { ana, bia, id, codigo } = await mesaComCampanha();
+  expect(await bia.mutation(api.campanhas.entrar, { codigo: ` ${codigo.toLowerCase()} ` })).toBe(id);
+  await bia.mutation(api.campanhas.entrar, { codigo });
+  await ana.mutation(api.campanhas.entrar, { codigo });
+
+  const vista = await ana.query(api.campanhas.ver, { campanhaId: id });
+  expect(vista.participantes).toEqual([
+    { nome: "Ana", papel: "mestre" },
+    { nome: "Bia", papel: "jogador" },
+  ]);
+});
+
+test("só o mestre recebe o código", async () => {
+  const { ana, bia, id, codigo } = await mesaComCampanha();
+  await bia.mutation(api.campanhas.entrar, { codigo });
+  expect((await ana.query(api.campanhas.ver, { campanhaId: id })).codigo).toBe(codigo);
+  expect((await bia.query(api.campanhas.ver, { campanhaId: id })).codigo).toBeNull();
+});
+
+test("quem não participa não vê, nem com endereço inventado", async () => {
+  const { caio, id } = await mesaComCampanha();
+  const recusa = "Você não participa desta campanha.";
+  await expect(caio.query(api.campanhas.ver, { campanhaId: id })).rejects.toThrow(recusa);
+  await expect(caio.query(api.campanhas.ver, { campanhaId: "abc" })).rejects.toThrow(recusa);
+});
+
+test("código errado ou vazio é recusado", async () => {
+  const { bia } = await mesaComCampanha();
+  const recusa = "Nenhuma campanha tem esse código";
+  await expect(bia.mutation(api.campanhas.entrar, { codigo: "" })).rejects.toThrow(recusa);
+  await expect(bia.mutation(api.campanhas.entrar, { codigo: "AAAAAAA" })).rejects.toThrow(recusa);
+});
