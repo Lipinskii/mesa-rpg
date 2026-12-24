@@ -1,0 +1,23 @@
+:root {
+  --fundo: #14201D;
+  --superficie: #20322D;
+  --profundo: #0E1715;
+  --ativo: #33504A;
+  --destaque: #F2C14E;
+  --aviso: #FFC79A;
+  --texto: #EDF3EF;
+  --texto-suave: #B9CBC4;
+  --combate: #B3261E;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: system-ui, sans-serif;
+}
+
+h1 {
+  color: var(--destaque);
+}
