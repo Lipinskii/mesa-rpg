@@ -21,3 +21,19 @@ body {
 h1 {
   color: var(--destaque);
 }
+
+button {
+  min-height: 48px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 8px;
+  background: var(--destaque);
+  color: var(--profundo);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aviso {
+  color: var(--aviso);
+}
