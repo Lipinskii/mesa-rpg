@@ -1,6 +1,9 @@
 import { useAuthActions } from '@convex-dev/auth/react'
 import { useConvexAuth, useQuery } from 'convex/react'
+import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { api } from '../convex/_generated/api'
+import Campanha from './telas/Campanha'
+import Campanhas from './telas/Campanhas'
 import Entrar from './telas/Entrar'
 
 function App() {
@@ -12,11 +15,22 @@ function App() {
   if (!isAuthenticated) return <Entrar />
 
   return (
-    <main>
-      <h1>Mesa de RPG</h1>
-      <p>{eu ? `Olá, ${eu.nome}!` : 'Carregando…'}</p>
-      <button onClick={() => signOut()}>Sair</button>
-    </main>
+    <BrowserRouter>
+      <header>
+        <span>{eu ? `Olá, ${eu.nome}!` : ''}</span>
+        <button className="discreto" onClick={() => signOut()}>Sair</button>
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={<Campanhas />} />
+          <Route path="/campanha/:id" element={<Campanha />} />
+          <Route
+            path="*"
+            element={<p>Esta página não existe. <Link to="/">Voltar para o início</Link></p>}
+          />
+        </Routes>
+      </main>
+    </BrowserRouter>
   )
 }
 
