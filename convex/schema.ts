@@ -106,6 +106,16 @@ export default defineSchema({
     item: v.string(),
     quantidade: v.number(),
     emUso: v.boolean(),
+    // Quantas unidades estão nas mãos. Sem valor, uma.
+    naMao: v.optional(v.number()),
+  }).index("por_personagem", ["personagemId"]),
+
+  mudancasDoMestre: defineTable({
+    personagemId: v.id("personagens"),
+    campo: v.string(),
+    de: v.string(),
+    para: v.string(),
+    quando: v.number(),
   }).index("por_personagem", ["personagemId"]),
 
   magiasDoPersonagem: defineTable({

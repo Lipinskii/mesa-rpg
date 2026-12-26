@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
+import { FichasParaOMestre, Grupo } from './FichasDaCampanha'
 import PersonagensNaCampanha from './PersonagensNaCampanha'
 
 function Campanha() {
@@ -61,6 +62,8 @@ function Campanha() {
         </section>
       )}
 
+      {papel === 'mestre' && <FichasParaOMestre campanhaId={id as Id<'campanhas'>} />}
+
       <h2>Participantes</h2>
       <ul>
         {participantes.map((pessoa, posicao) => (
@@ -72,6 +75,7 @@ function Campanha() {
       </ul>
 
       <PersonagensNaCampanha campanhaId={id as Id<'campanhas'>} />
+      {papel === 'jogador' && <Grupo campanhaId={id as Id<'campanhas'>} />}
 
       {papel === 'jogador' && (
         <button className="discreto" onClick={sairDaCampanha}>Sair da campanha</button>

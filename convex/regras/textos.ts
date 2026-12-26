@@ -50,8 +50,10 @@ const OPCOES: Record<string, string> = {
   pradaria: "Pradaria",
 };
 
+export const nomeDoDano = (tipo: string) => DANOS[tipo] ?? tipo;
 export const comSinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 export const emNumero = (n: number) => String(n).replace(".", ",");
+export const nomeDaMedida = (metros: number) => `${emNumero(metros)} m`;
 export const nomeDoAtributo = (chave: string) =>
   ATRIBUTOS.find((a) => a.chave === chave)?.nome ?? chave;
 export const nomeDoGrupo = (chave: string) => GRUPOS_DE_EQUIPAMENTO[chave] ?? chave;

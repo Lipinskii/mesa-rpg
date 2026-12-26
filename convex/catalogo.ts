@@ -86,6 +86,38 @@ export async function lerCatalogo(
   };
 }
 
+/**
+ * Só as linhas que a ficha usa, para não reler o catálogo inteiro a cada toque.
+ * Serve para o PV; os itens são lidos um a um, com lerItem.
+ */
+export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"personagens">) {
+  const ler = async <T extends Tabela>(tabela: T, chave: string | undefined) => {
+    if (!chave) return undefined;
+    for (const campanhaId of [undefined, personagem.campanhaId]) {
+      const linha = await ctx.db
+        .query(tabela as Tabela)
+        .withIndex("por_chave", (q) => q.eq("campanhaId", campanhaId).eq("chave", chave))
+        .first();
+      if (linha) return linha as unknown as Doc<T>;
+    }
+    return undefined;
+  };
+  const existentes = <T>(linhas: (T | undefined)[]) => linhas.filter((l) => l !== undefined);
+
+  const raca = await ler("racas", personagem.raca);
+  const catalogo: Catalogo = {
+    racas: existentes([raca, await ler("racas", raca?.racaMae)]),
+    classes: existentes([await ler("classes", personagem.classe)]),
+    subclasses: existentes([await ler("subclasses", personagem.respostas.subclasse?.[0])]),
+    antecedentes: existentes([await ler("antecedentes", personagem.antecedente)]),
+    habilidades: [],
+    categorias: [],
+    itens: [],
+    magias: [],
+  };
+  return { ...catalogo, lerItem: (chave: string) => ler("itens", chave) };
+}
+
 /** Tudo o que a tela de criação precisa para mostrar as opções. */
 export const paraCriacao = query({
   args: { campanhaId: v.optional(v.id("campanhas")) },

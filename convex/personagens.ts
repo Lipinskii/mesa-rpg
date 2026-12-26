@@ -11,6 +11,7 @@ import {
   exigirUsuario,
 } from "./permissoes";
 import { abrirPacotes, montarFicha } from "./regras/ficha";
+import { primeirosEmUso } from "./regras/mesa";
 
 export const comecar = mutation({
   args: {},
@@ -133,8 +134,14 @@ export const concluir = mutation({
       throw new ConvexError(`Ainda não dá para concluir. ${ficha.pendencias[0].motivo}`);
     }
 
+    const emUso = primeirosEmUso(ficha.itens, catalogo);
     for (const { item, quantidade } of abrirPacotes(ficha.itens, catalogo)) {
-      await ctx.db.insert("itensDoPersonagem", { personagemId, item, quantidade, emUso: false });
+      await ctx.db.insert("itensDoPersonagem", {
+        personagemId,
+        item,
+        quantidade,
+        emUso: emUso.has(item),
+      });
     }
 
     for (const escolha of ficha.escolhas) {

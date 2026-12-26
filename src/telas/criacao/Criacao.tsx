@@ -16,8 +16,8 @@ import {
   EtapaPericias,
   EtapaRaca,
   EtapaRevisao,
-  ResumoDaFicha,
 } from './Etapas'
+import Ficha from '../ficha/Ficha'
 import { AJUDAS, NOMES } from './tipos'
 import type { PropsDaEtapa } from './tipos'
 import './criacao.css'
@@ -61,32 +61,8 @@ function Personagem() {
     )
   }
   const personagem = resposta.data
-  if (personagem.estado === 'pronto') return <FichaPronta personagem={personagem} />
+  if (personagem.estado === 'pronto') return <Ficha id={personagem._id} />
   return <Criacao key={personagem._id} personagem={personagem} />
-}
-
-function FichaPronta({ personagem }: { personagem: Doc<'personagens'> }) {
-  const catalogo = useQuery(api.catalogo.paraCriacao, { campanhaId: personagem.campanhaId })
-  return (
-    <div className="criacao">
-      <Link to="/">Meus personagens</Link>
-      {!catalogo ? (
-        <p>Carregando…</p>
-      ) : (
-        <>
-          <div>
-            <h1>Ficha pronta</h1>
-            <p className="suave">Tudo salvo. A versão para usar na mesa ainda será criada.</p>
-          </div>
-          <ResumoDaFicha
-            escolhas={personagem}
-            ficha={montarFicha(personagem, catalogo)}
-            catalogo={catalogo}
-          />
-        </>
-      )}
-    </div>
-  )
 }
 
 function Criacao({ personagem }: { personagem: Doc<'personagens'> }) {

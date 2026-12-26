@@ -165,3 +165,52 @@ p a {
   color: var(--destaque);
   font-weight: 700;
 }
+
+.numeros-do-grupo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.numeros-do-grupo > span, .do-grupo > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.numeros-do-grupo .suave, .do-grupo .suave {
+  font-size: 16px;
+}
+
+.do-grupo {
+  align-items: center;
+}
+
+.estado {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--ativo);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.estado.ferido {
+  background: var(--aviso);
+  color: var(--profundo);
+}
+
+.estado.caido {
+  background: var(--combate);
+}
+
+/* O mestre costuma usar notebook: as fichas ocupam a largura toda. */
+body:has(.tela-do-mestre) {
+  max-width: 1100px;
+}
+
+.tela-do-mestre {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 20px;
+}
