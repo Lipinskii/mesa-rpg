@@ -2,8 +2,8 @@ import { pericias } from "../dados/pericias";
 import type { Efeito } from "../dados/tipos";
 import type { Atributos } from "./atributos";
 import type { Catalogo } from "./ficha";
+import type { DadosDoItem } from "./mesa";
 
-type Item = Catalogo["itens"][number];
 
 export const ATRIBUTOS: { chave: keyof Atributos; nome: string }[] = [
   { chave: "forca", nome: "Força" },
@@ -53,6 +53,42 @@ const OPCOES: Record<string, string> = {
 export const nomeDoDano = (tipo: string) => DANOS[tipo] ?? tipo;
 export const comSinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 export const emNumero = (n: number) => String(n).replace(".", ",");
+/** 1250 cobres viram "12 PO e 5 PP". */
+export function escreverPreco(cobres: number): string {
+  const partes = [];
+  const ouro = Math.floor(cobres / 100);
+  const prata = Math.floor((cobres % 100) / 10);
+  const cobre = Math.round((cobres % 10) * 100) / 100;
+  if (ouro) partes.push(`${ouro} PO`);
+  if (prata) partes.push(`${prata} PP`);
+  if (cobre) partes.push(`${emNumero(cobre)} PC`);
+  return juntar(partes);
+}
+
+/** 7.125 vira "7,13 kg". */
+export const emQuilos = (kg: number) => `${emNumero(Math.round(kg * 100) / 100)} kg`;
+
+export const semAcento = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+/** Acha "Cota de malha" com "cota malha", em qualquer ordem e sem acento. */
+export const combina = (nome: string, busca: string) =>
+  semAcento(busca)
+    .split(/\s+/)
+    .every((palavra) => semAcento(nome).includes(palavra));
+
+/** Lê "1.000" como mil. O que não for um inteiro vira NaN. */
+export function lerInteiro(texto: string): number {
+  const limpo = texto.trim();
+  if (/^\d+$/.test(limpo)) return Number(limpo);
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpo)) return Number(limpo.replaceAll(".", ""));
+  return NaN;
+}
+
 export const nomeDaMedida = (metros: number) => `${emNumero(metros)} m`;
 export const nomeDoAtributo = (chave: string) =>
   ATRIBUTOS.find((a) => a.chave === chave)?.nome ?? chave;
@@ -81,7 +117,7 @@ export function nomeDaCategoria(chave: string, catalogo: Catalogo): string {
   return ehArma ? `Armas ${nome.charAt(0).toLowerCase()}${nome.slice(1)}` : nome;
 }
 
-export function descreverItem(item: Item): string {
+export function descreverItem(item: DadosDoItem): string {
   const partes: string[] = [];
   if (item.dano) {
     const tipo = DANOS[item.dano.tipo] ?? item.dano.tipo;

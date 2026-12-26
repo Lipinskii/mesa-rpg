@@ -10,6 +10,7 @@ import { barbaro, druida, ladina } from "./exemplos";
 import { montarFicha } from "./ficha";
 import type { Catalogo, Escolhas } from "./ficha";
 import { numerosDaMesa, primeirosEmUso } from "./mesa";
+import type { ItemGuardado } from "./mesa";
 
 const catalogo = {
   antecedentes, categorias, classes, subclasses, habilidades, itens, magias, racas,
@@ -103,4 +104,47 @@ test("começa com a primeira armadura, arma e escudo que cabem nas mãos", () =>
   expect([...primeirosEmUso(lista("machado-grande", "machadinha", "escudo"), catalogo)]).toEqual([
     "machado-grande",
   ]);
+});
+
+test("bônus mágico entra no ataque, no dano e na CA", () => {
+  const ficha = montarFicha(ladina, catalogo);
+  const nim = (...lista: Partial<ItemGuardado>[]) =>
+    numerosDaMesa(
+      ladina, ficha,
+      lista.map((i) => ({ item: "", quantidade: 1, emUso: true, ...i })),
+      catalogo,
+    );
+  const armada = nim({ item: "rapieira", bonus: 1 }, { item: "armadura-de-couro", bonus: 2 });
+  expect(armada.ataques[0]).toMatchObject({ nome: "Rapieira +1", acerto: "+6", dano: "1d8 + 4" });
+  expect(armada.ca.valor).toBe(16);
+
+  // Capa de proteção: só vale vestida e sintonizada.
+  const capa = { item: "capa-de-protecao" };
+  expect(nim(capa).ca.valor).toBe(13);
+  expect(nim({ ...capa, sintonizado: true, emUso: false }).ca.valor).toBe(13);
+  const protegida = nim({ ...capa, sintonizado: true });
+  expect(protegida.ca.valor).toBe(14);
+  expect(protegida.atributos[0]).toMatchObject({ resistencia: 0, resistenciaDeItens: "+1 de Capa de proteção" });
+  // Braceletes não valem com armadura.
+  const braceletes = { item: "braceletes-de-defesa", sintonizado: true };
+  expect(nim(braceletes).ca.valor).toBe(15);
+  expect(nim(braceletes, { item: "armadura-de-couro" }).ca.valor).toBe(14);
+
+  const propria = nim({
+    proprio: { nome: "Lâmina", resumo: "", categoria: "armas-marciais-corpo", dano: { dados: "1d8", tipo: "corte" }, propriedades: ["acuidade"] },
+  });
+  expect(propria.ataques[0]).toMatchObject({ nome: "Lâmina", acerto: "+3", dano: "1d8 + 3" });
+});
+
+test("peso soma itens, quantidades e moedas", () => {
+  const { peso } = numerosDaMesa(
+    ladina, montarFicha(ladina, catalogo),
+    [
+      { item: "adaga", quantidade: 2, emUso: false },
+      { item: "", quantidade: 1, emUso: false, proprio: { nome: "Mapa", resumo: "", categoria: "geral" } },
+    ],
+    catalogo,
+    { platina: 0, ouro: 50, electro: 0, prata: 50, cobre: 0 },
+  );
+  expect(peso).toEqual({ itens: 1, moedas: 1, total: 2, maximo: 60, semPeso: ["Mapa"] });
 });

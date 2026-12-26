@@ -10,6 +10,7 @@ import {
   camposDoItem,
   vEfeito,
   vEscolha,
+  vItemProprio,
   vNivel,
 } from "./dados/tipos";
 
@@ -108,6 +109,20 @@ export default defineSchema({
     emUso: v.boolean(),
     // Quantas unidades estão nas mãos. Sem valor, uma.
     naMao: v.optional(v.number()),
+    bonus: v.optional(v.number()), // +1, +2 ou +3
+    sintonizado: v.optional(v.boolean()),
+    // Preenchido quando o item não é do catálogo; aí "item" fica vazio.
+    proprio: v.optional(vItemProprio),
+    // Saiu da ficha, mas ainda dá para devolver.
+    removidoEm: v.optional(v.number()),
+  }).index("por_personagem", ["personagemId"]),
+
+  // Só o dono lê e escreve aqui. Nunca vai junto com a ficha.
+  anotacoes: defineTable({
+    personagemId: v.id("personagens"),
+    titulo: v.string(),
+    texto: v.string(),
+    removidaEm: v.optional(v.number()),
   }).index("por_personagem", ["personagemId"]),
 
   mudancasDoMestre: defineTable({

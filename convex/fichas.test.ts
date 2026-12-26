@@ -14,7 +14,7 @@ vi.mock("@convex-dev/auth/server", () => ({
 const NEGADA = "Esta ficha não existe ou não é sua.";
 
 /** Ana é a mestra. A Nim, de 24 PV, é da Bia. O Caio também joga. */
-async function mesa({ ligada = true } = {}) {
+async function mesa() {
   const t = convexTest(schema, import.meta.glob("./**/*.{ts,js}"));
   await t.mutation(internal.catalogo.semear, {});
   const pessoa = async (nome: string) => {
@@ -30,7 +30,7 @@ async function mesa({ ligada = true } = {}) {
   const personagemId = await bia.mutation(api.personagens.comecar, {});
   await bia.mutation(api.personagens.salvar, { personagemId, mudancas: ladina });
   await bia.mutation(api.personagens.concluir, { personagemId });
-  if (ligada) await bia.mutation(api.personagens.ligar, { personagemId, campanhaId });
+  await bia.mutation(api.personagens.ligar, { personagemId, campanhaId });
 
   type Pessoa = typeof bia;
   const vida = (quem: Pessoa, acao: "dano" | "cura" | "temporarios", quantidade: number) =>
@@ -86,7 +86,7 @@ test("outro jogador não vê nem mexe, e o mestre só enquanto a ficha está lig
   const { _id: itemId } = await item("adaga");
   await expect(caio.query(api.fichas.ver, { personagemId })).rejects.toThrow(NEGADA);
   await expect(vida(caio, "dano", 1)).rejects.toThrow(NEGADA);
-  await expect(caio.mutation(api.fichas.usarItem, { itemId, quantas: 1 })).rejects.toThrow(NEGADA);
+  await expect(caio.mutation(api.mochila.usar, { itemId, quantas: 1 })).rejects.toThrow(NEGADA);
   await expect(caio.query(api.fichas.daCampanha, { campanhaId })).rejects.toThrow("Só o mestre");
 
   await bia.mutation(api.personagens.desligar, { personagemId });
@@ -104,48 +104,6 @@ test("o grupo mostra só o estado, sem nenhum número de vida", async () => {
   expect((await estado()).estado).toBe("caido");
   expect(JSON.stringify(await estado())).not.toMatch(/pv/i);
   expect(await bia.query(api.fichas.grupo, { campanhaId })).toEqual([]); // a própria não aparece
-});
-
-test("começa vestida e armada, e as mãos têm limite", async () => {
-  const { bia, item } = await mesa();
-  const usar = async (chave: string, quantas: number, guardarOResto?: boolean) =>
-    bia.mutation(api.fichas.usarItem, { itemId: (await item(chave))._id, quantas, guardarOResto });
-
-  expect((await item("armadura-de-couro")).emUso).toBe(true);
-  expect((await item("rapieira")).emUso).toBe(true);
-  expect((await item("adaga")).emUso).toBe(false);
-
-  await usar("adaga", 1);
-  await expect(usar("arco-curto", 1)).rejects.toThrow(
-    "Faltam mãos: Arco curto ocupa as duas, e você já segura",
-  );
-  expect((await item("arco-curto")).emUso).toBe(false);
-  await usar("arco-curto", 1, true);
-  expect((await item("arco-curto")).emUso).toBe(true);
-  expect((await item("rapieira")).emUso).toBe(false);
-  expect((await item("armadura-de-couro")).emUso).toBe(true); // o corpo não conta como mão
-
-  await usar("arco-curto", 0);
-  await usar("adaga", 2);
-  expect(await item("adaga")).toMatchObject({ emUso: true, naMao: 2 });
-  await usar("rapieira", 1, true); // basta guardar uma das duas
-  expect(await item("rapieira")).toMatchObject({ emUso: true });
-  expect((await item("adaga")).emUso).toBe(true);
-  expect((await item("adaga")).naMao).toBeUndefined();
-  await expect(usar("adaga", 3)).rejects.toThrow("suficiente");
-  await expect(usar("flecha", 1)).rejects.toThrow("não se veste nem se empunha");
-});
-
-test("vestir uma armadura guarda a outra", async () => {
-  const { t, bia, personagemId, item } = await mesa();
-  await t.run((ctx) =>
-    ctx.db.insert("itensDoPersonagem", {
-      personagemId, item: "couro-batido", quantidade: 1, emUso: false,
-    }),
-  );
-  await bia.mutation(api.fichas.usarItem, { itemId: (await item("couro-batido"))._id, quantas: 1 });
-  expect((await item("couro-batido")).emUso).toBe(true);
-  expect((await item("armadura-de-couro")).emUso).toBe(false);
 });
 
 test("rascunho não abre como ficha", async () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Catalogo } from '../../../convex/regras/ficha'
-import { descreverItem, nomeDaCategoria } from '../../../convex/regras/textos'
+import { descreverItem, nomeDaCategoria, semAcento } from '../../../convex/regras/textos'
 
 /** Uma lista com busca, que fecha depois da escolha. */
 function ListaDeItens(props: {
@@ -28,13 +28,7 @@ function ListaDeItens(props: {
     )
   }
 
-  const limpar = (texto: string) =>
-    texto
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase()
-  const achados = props.itens.filter((item) => limpar(item.nome).includes(limpar(busca)))
+  const achados = props.itens.filter((item) => semAcento(item.nome).includes(semAcento(busca)))
   const categorias = [...new Set(achados.map((item) => item.categoria))]
 
   return (

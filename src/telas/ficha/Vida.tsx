@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
+import { lerInteiro } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 
 type Acao = 'dano' | 'cura' | 'temporarios'
@@ -34,7 +35,7 @@ function Vida(props: {
   async function aplicar(acao: Acao, momento: number) {
     // O segundo toque de um toque duplo encontra o campo já vazio.
     if (quantidade === '' && momento - enviadoEm.current < 800) return
-    const quanto = Number(quantidade.trim() || NaN)
+    const quanto = lerInteiro(quantidade)
     const minimo = acao === 'temporarios' ? 0 : 1
     if (!Number.isInteger(quanto) || quanto < minimo || quanto > 999) {
       setErro('Digite um número inteiro, de 1 a 999.')
@@ -93,7 +94,7 @@ function Vida(props: {
               type="text"
               inputMode="numeric"
               autoComplete="off"
-              maxLength={4}
+              maxLength={6}
               value={quantidade}
               onChange={(evento) => {
                 setQuantidade(evento.target.value)

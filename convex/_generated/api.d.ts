@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as anotacoes from "../anotacoes.js";
+import type * as apoio from "../apoio.js";
 import type * as auth from "../auth.js";
 import type * as campanhas from "../campanhas.js";
 import type * as catalogo from "../catalogo.js";
@@ -24,6 +26,7 @@ import type * as dados_personagem from "../dados/personagem.js";
 import type * as dados_racas from "../dados/racas.js";
 import type * as dados_tipos from "../dados/tipos.js";
 import type * as fichas from "../fichas.js";
+import type * as mochila from "../mochila.js";
 import type * as permissoes from "../permissoes.js";
 import type * as personagens from "../personagens.js";
 import type * as regras_atributos from "../regras/atributos.js";
@@ -41,6 +44,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  anotacoes: typeof anotacoes;
+  apoio: typeof apoio;
   auth: typeof auth;
   campanhas: typeof campanhas;
   catalogo: typeof catalogo;
@@ -57,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   "dados/racas": typeof dados_racas;
   "dados/tipos": typeof dados_tipos;
   fichas: typeof fichas;
+  mochila: typeof mochila;
   permissoes: typeof permissoes;
   personagens: typeof personagens;
   "regras/atributos": typeof regras_atributos;

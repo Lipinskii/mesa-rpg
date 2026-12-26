@@ -16,6 +16,7 @@ import {
 } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 import { Grupo, Linha } from './Linha'
+import Anotacoes from './Anotacoes'
 import Mochila from './Mochila'
 import Vida from './Vida'
 import { ACOES, USOS_DAS_PERICIAS, USOS_DOS_ATRIBUTOS } from './usos'
@@ -24,7 +25,7 @@ import './ficha.css'
 type Dados = FunctionReturnType<typeof api.fichas.ver>
 type Numeros = ReturnType<typeof numerosDaMesa>
 
-const ABAS = ['Ficha', 'Perícias', 'Habilidades', 'Magias', 'Mochila'] as const
+const ABAS = ['Ficha', 'Perícias', 'Habilidades', 'Magias', 'Mochila', 'Anotações'] as const
 
 function Ficha({ id }: { id: string }) {
   const resposta = useQuery_experimental({ query: api.fichas.ver, args: { personagemId: id } })
@@ -53,7 +54,13 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   const [aba, setAba] = useState<(typeof ABAS)[number]>('Ficha')
   const [topo, setTopo] = useState('')
   const ficha = montarFicha(personagem, catalogo)
-  const numeros = numerosDaMesa(personagem, ficha, dados.itens, catalogo)
+  const numeros = numerosDaMesa(
+    personagem,
+    ficha,
+    dados.itens,
+    catalogo,
+    personagem.dinheiro,
+  )
   const maximo = ficha.pv ?? 1
 
   const quadros = [
@@ -128,8 +135,12 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
         ))}
       </section>
 
-      <div className="abas" role="group" aria-label="Partes da ficha">
-        {ABAS.map((nome) => (
+      <div
+        className={visaoDoMestre ? 'abas cinco' : 'abas'}
+        role="group"
+        aria-label="Partes da ficha"
+      >
+        {ABAS.filter((nome) => !visaoDoMestre || nome !== 'Anotações').map((nome) => (
           <button key={nome} type="button" aria-pressed={aba === nome} onClick={() => setAba(nome)}>
             {nome}
           </button>
@@ -141,11 +152,14 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
       {aba === 'Habilidades' && <AbaHabilidades ficha={ficha} catalogo={catalogo} />}
       {aba === 'Magias' && <AbaMagias ficha={ficha} dados={dados} catalogo={catalogo} />}
       {aba === 'Mochila' && (
-        <>
-          <Dinheiro moedas={personagem.dinheiro} />
-          <Mochila itens={dados.itens} catalogo={catalogo} />
-        </>
+        <Mochila
+          personagem={personagem}
+          itens={dados.itens}
+          catalogo={catalogo}
+          numeros={numeros}
+        />
       )}
+      {aba === 'Anotações' && !visaoDoMestre && <Anotacoes personagemId={personagem._id} />}
     </div>
   )
 }
@@ -189,7 +203,8 @@ function AbaFicha({ numeros, mudancas }: { numeros: Numeros; mudancas: Dados['mu
             <p><strong>{escolhido.origem}</strong></p>
             <p>
               <strong>Teste de resistência: {comSinal(escolhido.resistencia)}</strong>{' '}
-              ({escolhido.resistenciaTreinada ? 'com' : 'sem'} proficiência)
+              ({escolhido.resistenciaTreinada ? 'com' : 'sem'} proficiência
+              {escolhido.resistenciaDeItens && `, ${escolhido.resistenciaDeItens}`})
             </p>
           </div>
         )}
@@ -212,10 +227,10 @@ function AbaFicha({ numeros, mudancas }: { numeros: Numeros; mudancas: Dados['mu
                 <span className="suave">Para acertar</span>
                 <strong>{a.acerto}</strong>
               </span>
-              <span className="par">
+              {a.dano && <span className="par">
                 <span className="suave">{a.duasMaos ? 'Dano com uma mão' : 'Dano'}</span>
                 <strong>{a.dano} de {a.tipoDeDano}</strong>
-              </span>
+              </span>}
               {a.duasMaos && (
                 <span className={a.duasMaos.aviso ? 'par apagado' : 'par'}>
                   <span className="suave">Com duas mãos</span>
@@ -249,7 +264,7 @@ function AbaFicha({ numeros, mudancas }: { numeros: Numeros; mudancas: Dados['mu
             <ul className="historico">
               {mudancas.map((m) => (
                 <li key={m._id}>
-                  <span>{m.campo}: de {m.de} para {m.para}</span>
+                  <span>{m.campo}: {m.de ? `de ${m.de} para ${m.para}` : m.para}</span>
                   <span>
                     {new Date(m.quando).toLocaleString('pt-BR', {
                       day: '2-digit',
@@ -425,29 +440,6 @@ function AbaMagias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalog
         )
       })}
     </>
-  )
-}
-
-const MOEDAS = [
-  ['platina', 'PL'],
-  ['ouro', 'PO'],
-  ['electro', 'PE'],
-  ['prata', 'PP'],
-  ['cobre', 'PC'],
-] as const
-
-function Dinheiro({ moedas }: { moedas: Dados['personagem']['dinheiro'] }) {
-  return (
-    <Grupo titulo="Dinheiro">
-      <div className="moedas">
-        {MOEDAS.map(([chave, sigla]) => (
-          <div key={chave}>
-            <strong>{moedas?.[chave] ?? 0}</strong>
-            <abbr title={`Peças de ${chave}`}>{sigla}</abbr>
-          </div>
-        ))}
-      </div>
-    </Grupo>
   )
 }
 

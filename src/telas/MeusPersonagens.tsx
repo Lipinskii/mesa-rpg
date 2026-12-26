@@ -38,13 +38,30 @@ function MeusPersonagens() {
           <span className="suave">
             {[p.raca, p.classe, `nível ${p.nivel}`].filter(Boolean).join(', ')}
           </span>
+          {p.vida && <BarraDeVida {...p.vida} />}
           {p.campanha && <span className="suave">Em {p.campanha.nome}</span>}
+          {p.estado === 'rascunho' && (
+            <span className="suave">
+              Rascunho. {!p.raca ? 'Falta escolher a raça.' : !p.classe && 'Falta escolher a classe.'}
+            </span>
+          )}
           {p.estado === 'rascunho' && <span className="acao">Continuar criação</span>}
         </Link>
       ))}
       {erro && <p className="aviso" role="alert">{erro}</p>}
       <button disabled={criando} onClick={criar}>Criar personagem</button>
     </>
+  )
+}
+
+function BarraDeVida({ pv, maximo }: { pv: number; maximo: number }) {
+  return (
+    <span className="barra-de-vida">
+      <span>
+        Pontos de vida <strong>{pv} de {maximo}</strong>
+      </span>
+      <progress value={pv} max={maximo} aria-hidden="true" />
+    </span>
   )
 }
 

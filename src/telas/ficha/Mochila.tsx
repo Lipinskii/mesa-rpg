@@ -3,101 +3,100 @@ import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Doc } from '../../../convex/_generated/dataModel'
 import type { Catalogo } from '../../../convex/regras/ficha'
-import { emUsoDe, maosDoItem, tipoDoItem } from '../../../convex/regras/mesa'
-import { descreverItem, emNumero, nomeDaCategoria } from '../../../convex/regras/textos'
+import {
+  LIMITE_DE_SINTONIA,
+  dadosDoItem,
+  emUsoDe,
+  maosDoItem,
+  nomeComBonus,
+  numerosDaMesa,
+  tipoDoItem,
+} from '../../../convex/regras/mesa'
+import type { DadosDoItem } from '../../../convex/regras/mesa'
+import { descreverItem, emQuilos, nomeDaCategoria } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
+import AdicionarItem from './AdicionarItem'
+import { Dinheiro, Peso } from './Dinheiro'
 import { Grupo, Linha } from './Linha'
 
 type ItemGuardado = Doc<'itensDoPersonagem'>
+type Saida = { nome: string; guardar: ItemGuardado['_id'][] }
 
-function Mochila({ itens, catalogo }: { itens: ItemGuardado[]; catalogo: Catalogo }) {
-  const usarItem = useMutation(api.fichas.usarItem)
+function Mochila(props: {
+  personagem: Doc<'personagens'>
+  itens: ItemGuardado[]
+  catalogo: Catalogo
+  numeros: ReturnType<typeof numerosDaMesa>
+}) {
+  const { personagem, itens, catalogo, numeros } = props
+  const devolver = useMutation(api.mochila.devolver)
+  const [adicionando, setAdicionando] = useState(false)
   const [aberto, setAberto] = useState('')
-  const [bloqueio, setBloqueio] = useState<{ motivo: string; quantas: number } | null>(null)
+  // Os removidos nesta visita, do mais antigo ao mais novo.
+  const [removidos, setRemovidos] = useState<{ id: ItemGuardado['_id']; nome: string }[]>([])
+  const [erro, setErro] = useState('')
 
-  async function usar(item: ItemGuardado, quantas: number, guardarOResto = false) {
-    setBloqueio(null)
+  if (adicionando) {
+    return (
+      <AdicionarItem
+        personagemId={personagem._id}
+        catalogo={catalogo}
+        aoFechar={() => setAdicionando(false)}
+      />
+    )
+  }
+
+  const ultimo = removidos.at(-1)
+
+  async function aoDevolver() {
+    if (!ultimo) return
+    setErro('')
     try {
-      await usarItem({ itemId: item._id, quantas, guardarOResto })
+      await devolver({ itemId: ultimo.id })
+      setRemovidos(removidos.slice(0, -1))
     } catch (motivo) {
-      setBloqueio({ motivo: mensagemDeErro(motivo), quantas })
+      setErro(mensagemDeErro(motivo))
     }
   }
 
   const linhas = itens
-    .map((item) => ({ item, dados: catalogo.itens.find((i) => i.chave === item.item) }))
-    .sort((a, b) => (a.dados?.nome ?? '').localeCompare(b.dados?.nome ?? ''))
-
+    .map((item) => {
+      const dados = dadosDoItem(item, catalogo)
+      return { item, dados, nome: nomeComBonus(dados?.nome ?? 'Item fora do catálogo', item.bonus) }
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome))
   const mostrar = (usados: boolean) =>
     linhas
       .filter(({ item }) => item.emUso === usados)
-      .map(({ item, dados }) => {
-        const nome = dados?.nome ?? item.item
-        const tipo = tipoDoItem(dados)
-        const usadas = emUsoDe(item)
-        const podeDuas = tipo === 'arma' && maosDoItem(dados) === 1 && item.quantidade > 1
-        const descricao = dados ? descreverItem(dados) : ''
-        return (
-          <Linha
-            key={item._id}
-            nome={nome}
-            detalhe={
-              usadas > 1
-                ? 'Uma em cada mão'
-                : usadas === 1 && item.quantidade > 1
-                  ? 'Só uma na mão'
-                  : dados && nomeDaCategoria(dados.categoria, catalogo)
-            }
-            direita={item.quantidade > 1 ? `${item.quantidade}×` : undefined}
-            aberta={aberto === item._id}
-            aoTocar={() => {
-              setAberto(aberto === item._id ? '' : item._id)
-              setBloqueio(null)
-            }}
-          >
-            {descricao && <p><strong>{descricao.charAt(0).toUpperCase() + descricao.slice(1)}.</strong></p>}
-            {dados?.resumo && <p>{dados.resumo}</p>}
-            {dados && dados.peso > 0 && (
-              <p>Peso: {emNumero(dados.peso)} kg{item.quantidade > 1 ? ' cada' : ''}.</p>
-            )}
-            {tipo !== 'outro' && (
-              <div className="acoes">
-                {usadas === 0 && (
-                  <button type="button" onClick={() => usar(item, 1)}>
-                    {tipo === 'armadura' ? 'Vestir' : 'Usar'}
-                  </button>
-                )}
-                {podeDuas && usadas === 1 && (
-                  <button type="button" onClick={() => usar(item, 2)}>Usar outra na outra mão</button>
-                )}
-                {usadas === 2 && (
-                  <button type="button" onClick={() => usar(item, 1)}>Guardar uma</button>
-                )}
-                {usadas > 0 && (
-                  <button type="button" className="vazado" onClick={() => usar(item, 0)}>
-                    {usadas === 2 ? 'Guardar as duas' : 'Guardar'}
-                  </button>
-                )}
-              </div>
-            )}
-            {bloqueio && (
-              <div className="bloqueio" role="alert">
-                <strong>{bloqueio.motivo}</strong>
-                {maosDoItem(dados) > 0 && usadas < bloqueio.quantas && (
-                  <button type="button" onClick={() => usar(item, bloqueio.quantas, true)}>
-                    Liberar as mãos e usar
-                  </button>
-                )}
-              </div>
-            )}
-          </Linha>
-        )
-      })
-
+      .map(({ item, dados, nome }) => (
+        <LinhaDoItem
+          key={item._id}
+          item={item}
+          dados={dados}
+          nome={nome}
+          linhas={linhas}
+          catalogo={catalogo}
+          sintonizados={numeros.sintonizados}
+          aberta={aberto === item._id}
+          aoTocar={() => setAberto(aberto === item._id ? '' : item._id)}
+          aoRemover={() => setRemovidos([...removidos, { id: item._id, nome }].slice(-10))}
+        />
+      ))
   const emUso = mostrar(true)
   const guardados = mostrar(false)
+
   return (
     <>
+      {ultimo && (
+        <div className="recado" role="status">
+          <span>{ultimo.nome} saiu da ficha.</span>
+          <button type="button" onClick={aoDevolver}>Devolver</button>
+        </div>
+      )}
+      {erro && <p className="aviso" role="alert">{erro}</p>}
+      <Dinheiro personagemId={personagem._id} moedas={personagem.dinheiro} />
+      <Peso peso={numeros.peso} forca={numeros.atributos[0].valor} />
+      <button type="button" onClick={() => setAdicionando(true)}>Adicionar item</button>
       <Grupo titulo="Em uso">
         {emUso.length > 0 ? emUso : <p className="suave">Nada nas mãos nem no corpo.</p>}
       </Grupo>
@@ -105,6 +104,226 @@ function Mochila({ itens, catalogo }: { itens: ItemGuardado[]; catalogo: Catalog
         {guardados.length > 0 ? guardados : <p className="suave">Nada guardado.</p>}
       </Grupo>
     </>
+  )
+}
+
+function LinhaDoItem(props: {
+  item: ItemGuardado
+  dados: DadosDoItem | undefined
+  nome: string
+  linhas: { item: ItemGuardado; dados: DadosDoItem | undefined; nome: string }[]
+  catalogo: Catalogo
+  sintonizados: number
+  aberta: boolean
+  aoTocar: () => void
+  aoRemover: () => void
+}) {
+  const { item, dados, nome, linhas, catalogo, sintonizados } = props
+  const usar = useMutation(api.mochila.usar)
+  const mudarQuantidade = useMutation(api.mochila.mudarQuantidade)
+  const mudarBonus = useMutation(api.mochila.mudarBonus)
+  const sintonizar = useMutation(api.mochila.sintonizar)
+  const remover = useMutation(api.mochila.remover)
+  const [erro, setErro] = useState('')
+  const [saidas, setSaidas] = useState<{ quantas: number; opcoes: Saida[] } | null>(null)
+
+  const itemId = item._id
+  const tipo = tipoDoItem(dados)
+  const usadas = emUsoDe(item)
+  const maos = maosDoItem(dados)
+  const podeDuas = tipo === 'arma' && maos === 1 && item.quantidade > 1
+
+  async function tentar(acao: Promise<unknown>) {
+    setErro('')
+    setSaidas(null)
+    try {
+      await acao
+      return true
+    } catch (motivo) {
+      setErro(mensagemDeErro(motivo))
+      return false
+    }
+  }
+
+  /** O que dá para guardar para abrir espaço: um dos itens da mão, ou todos. */
+  function saidasPara(quantas: number): Saida[] {
+    const naMao = linhas.filter((l) => l.item._id !== itemId && l.item.emUso && maosDoItem(l.dados))
+    const ocupadas = naMao.reduce((n, l) => n + maosDoItem(l.dados) * emUsoDe(l.item), 0)
+    const falta = ocupadas + maos * quantas - 2
+    const escudos = naMao.filter((l) => tipo === 'escudo' && tipoDoItem(l.dados) === 'escudo')
+    if (escudos.length > 0) {
+      return escudos.map((l) => ({ nome: `Guardar ${l.nome} e usar`, guardar: [l.item._id] }))
+    }
+    const bastaUm = naMao.filter((l) => maosDoItem(l.dados) * emUsoDe(l.item) >= falta)
+    if (bastaUm.length > 0) {
+      return bastaUm.map((l) => ({
+        nome: `Guardar ${falta === 1 && emUsoDe(l.item) === 2 ? 'uma ' : ''}${l.nome} e usar`,
+        guardar: [l.item._id],
+      }))
+    }
+    return [{ nome: 'Guardar os dois e usar', guardar: naMao.map((l) => l.item._id) }]
+  }
+
+  async function passarAUsar(quantas: number) {
+    const opcoes = quantas > usadas && maos > 0 ? saidasPara(quantas) : []
+    if (!(await tentar(usar({ itemId, quantas }))) && opcoes[0]?.guardar.length) {
+      setSaidas({ quantas, opcoes })
+    }
+  }
+
+  async function aoRemover() {
+    if (await tentar(remover({ itemId }))) props.aoRemover()
+  }
+
+  const descricao = dados ? descreverItem(dados) : ''
+  const bonus = item.bonus ?? 0
+  const valorDaProtecao = !dados?.ca
+    ? undefined
+    : 'bonus' in dados.ca
+      ? `+${dados.ca.bonus + bonus} CA`
+      : `CA ${dados.ca.base + bonus}`
+  const semEfeito =
+    !!dados?.bonus?.semArmaduraNemEscudo &&
+    usadas > 0 &&
+    linhas.some((l) => l.item.emUso && ['armadura', 'escudo'].includes(tipoDoItem(l.dados)))
+  const categoria = dados ? nomeDaCategoria(dados.categoria, catalogo) : ''
+  const detalhe = [
+    usadas > 1 ? 'Uma em cada mão' : usadas === 1 && item.quantidade > 1 ? 'Só 1 em uso' : categoria,
+    item.sintonizado && 'sintonizado',
+    item.proprio && 'personalizado',
+  ]
+    .filter(Boolean)
+    .join(', ')
+
+  return (
+    <Linha
+      nome={nome}
+      detalhe={detalhe}
+      direita={
+        item.quantidade === 0 ? 'Acabou' : item.quantidade > 1 ? `${item.quantidade}×` : valorDaProtecao
+      }
+      aberta={props.aberta}
+      aoTocar={() => {
+        props.aoTocar()
+        setErro('')
+        setSaidas(null)
+      }}
+    >
+      {descricao && (
+        <p><strong>{descricao.charAt(0).toUpperCase() + descricao.slice(1)}.</strong></p>
+      )}
+      {dados?.resumo && <p>{dados.resumo}</p>}
+      {bonus > 0 && <p>O +{bonus} mágico soma por cima disso.</p>}
+      {semEfeito && <p><strong>Sem efeito agora: você usa armadura ou escudo.</strong></p>}
+      <p>
+        <strong>Peso:</strong>{' '}
+        {dados?.peso === undefined
+          ? 'não informado.'
+          : item.quantidade > 1
+            ? `${emQuilos(dados.peso * item.quantidade)}, somando ${item.quantidade}.`
+            : `${emQuilos(dados.peso)}.`}
+      </p>
+
+      {dados?.sintonia && (
+        <>
+          <p>
+            {item.sintonizado
+              ? 'Sintonizado.'
+              : 'Só funciona depois de sintonizar: passe um descanso curto com o item.'}{' '}
+            Você tem {sintonizados} de {LIMITE_DE_SINTONIA}.
+            {sintonizados > LIMITE_DE_SINTONIA && ' Passou do limite das regras.'}
+            {!item.sintonizado &&
+              sintonizados >= LIMITE_DE_SINTONIA &&
+              ' Pelas regras, não cabe mais um. O app só avisa: combine com o mestre.'}
+          </p>
+          <button
+            type="button"
+            className={item.sintonizado ? 'vazado' : undefined}
+            onClick={() => tentar(sintonizar({ itemId, sintonizado: !item.sintonizado }))}
+          >
+            {item.sintonizado ? 'Encerrar a sintonia' : 'Sintonizar'}
+          </button>
+        </>
+      )}
+
+      {tipo !== 'outro' && item.quantidade > 0 && (
+        <div className="acoes">
+          {usadas === 0 && (
+            <button type="button" onClick={() => passarAUsar(1)}>
+              {tipo === 'armadura' || tipo === 'vestivel' ? 'Vestir' : 'Usar'}
+            </button>
+          )}
+          {podeDuas && usadas === 1 && (
+            <button type="button" onClick={() => passarAUsar(2)}>Usar outra na outra mão</button>
+          )}
+          {usadas === 2 && (
+            <button type="button" onClick={() => passarAUsar(1)}>Guardar uma</button>
+          )}
+          {usadas > 0 && (
+            <button type="button" className="vazado" onClick={() => passarAUsar(0)}>
+              {usadas === 2 ? 'Guardar as duas' : 'Guardar'}
+            </button>
+          )}
+        </div>
+      )}
+      {erro && (
+        <div className="bloqueio" role="alert">
+          <strong>{erro}</strong>
+          {saidas?.opcoes.map((saida) => (
+            <button
+              key={saida.nome}
+              type="button"
+              onClick={() => tentar(usar({ itemId, quantas: saidas.quantas, guardar: saida.guardar }))}
+            >
+              {saida.nome}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="contador">
+        Quantidade
+        <span>
+          <button
+            type="button"
+            aria-label={`Tirar 1 de ${nome}`}
+            disabled={item.quantidade === 0}
+            onClick={() => tentar(mudarQuantidade({ itemId, diferenca: -1 }))}
+          >
+            −
+          </button>
+          <output>{item.quantidade}</output>
+          <button
+            type="button"
+            aria-label={`Somar 1 em ${nome}`}
+            onClick={() => tentar(mudarQuantidade({ itemId, diferenca: 1 }))}
+          >
+            +
+          </button>
+        </span>
+      </div>
+
+      {(tipo === 'arma' || tipo === 'armadura' || tipo === 'escudo') && (
+        <div role="group" aria-label="Bônus mágico">
+          <strong>Bônus mágico</strong>
+          <div className="bonus">
+            {[0, 1, 2, 3].map((valor) => (
+              <button
+                key={valor}
+                type="button"
+                aria-pressed={bonus === valor}
+                onClick={() => tentar(mudarBonus({ itemId, bonus: valor }))}
+              >
+                {valor ? `+${valor}` : 'Nenhum'}
+              </button>
+            ))}
+          </div>
+          {item.quantidade > 1 && <p>Vale para as {item.quantidade} unidades.</p>}
+        </div>
+      )}
+
+      <button type="button" className="remover" onClick={aoRemover}>Remover da ficha</button>
+    </Linha>
   )
 }
 

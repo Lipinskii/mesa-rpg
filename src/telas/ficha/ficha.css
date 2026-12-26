@@ -82,7 +82,7 @@
   color: var(--texto-suave);
   font-size: 17px;
 }
-.abas button:nth-child(n + 4) { grid-column: span 3; }
+.abas.cinco button:nth-child(n + 4) { grid-column: span 3; }
 .abas button[aria-pressed='true'] { background: var(--ativo); color: var(--texto); }
 
 .linha-ficha { overflow: hidden; border-radius: 12px; background: var(--superficie); }
@@ -100,7 +100,7 @@
   text-align: left;
 }
 .linha-ficha > button > span:first-child { display: flex; flex-direction: column; }
-.linha-ficha .suave { font-size: 16px; }
+.linha-ficha .suave, .linha-ficha .aviso { font-size: 16px; }
 .linha-ficha .caixa { border-radius: 0; }
 .direita { flex-shrink: 0; font-size: 20px; }
 .linha-ficha > .ataque { flex-direction: column; align-items: stretch; gap: 4px; }
@@ -112,10 +112,90 @@
 .acoes button { flex: 1; }
 .bloqueio { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1.5px solid var(--profundo); }
 
-.moedas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 10px 6px; border-radius: 12px; background: var(--superficie); }
-.moedas div { display: flex; flex-direction: column; align-items: center; }
+.moedas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px; }
+.moedas button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 62px;
+  padding: 4px 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--texto);
+  font-size: 15px;
+  font-weight: 500;
+}
+.moedas button[aria-expanded='true'] { border-color: var(--destaque); }
 .moedas strong { font-size: 21px; }
-.moedas abbr { color: var(--texto-suave); font-size: 15px; text-decoration: none; }
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.contador { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
+.contador > span { display: flex; align-items: center; gap: 6px; }
+.contador output { min-width: 44px; text-align: center; font-size: 20px; }
+.caixa .contador button { width: 46px; padding: 0; font-size: 22px; }
+.bonus { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 6px; }
+.caixa .bonus button { padding: 0; border: 1.5px solid var(--profundo); background: transparent; color: var(--profundo); }
+.caixa .bonus button[aria-pressed='true'] { background: var(--fundo); color: #FFFFFF; }
+.caixa .remover {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--profundo);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.recado {
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--ativo);
+}
+.recado button { flex-shrink: 0; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--texto); background: transparent; color: var(--texto); font-size: 16px; }
+
+.adicionar { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 14px; background: var(--superficie); }
+.adicionar label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+.adicionar .marcar { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
+.adicionar .marcar input { flex-shrink: 0; width: 22px; height: 22px; min-height: 0; accent-color: var(--destaque); }
+.adicionar form { padding: 0; }
+.adicionar .recado { padding: 12px 16px; }
+.adicionar h3 { font-size: 21px; }
+.modos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--profundo); }
+.modos button { min-height: 44px; padding: 0; background: transparent; color: var(--texto-suave); }
+.modos button[aria-pressed='true'] { background: var(--ativo); color: var(--texto); }
+.oferta { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--fundo); }
+.oferta > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.oferta > div > span { display: flex; flex-direction: column; min-width: 0; }
+.oferta .suave { font-size: 16px; }
+.oferta button { flex-shrink: 0; min-height: 44px; padding: 0 14px; }
+
+.ficha select, .ficha textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--texto-suave);
+  border-radius: 8px;
+  background: var(--profundo);
+  color: var(--texto);
+  font: inherit;
+  font-weight: 500;
+}
+.ficha textarea { resize: vertical; }
+.previa { display: block; overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.linha-ficha > button > span:first-child { min-width: 0; max-width: 100%; }
+
+.anotacao { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--ativo); }
+.anotacao label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+.anotacao .rodape-da-nota { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 
 .discreto-texto {
   min-height: 44px;

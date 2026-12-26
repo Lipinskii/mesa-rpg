@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
+import { pvMaximoDe } from "./apoio";
 import { lerCatalogo } from "./catalogo";
 import { vMudancas } from "./dados/personagem";
 import {
@@ -75,6 +76,11 @@ async function nomeNoCatalogo(
   return null;
 }
 
+async function vidaDe(ctx: QueryCtx, personagem: Doc<"personagens">) {
+  const maximo = await pvMaximoDe(ctx, personagem);
+  return { pv: Math.min(personagem.pvAtual ?? maximo, maximo), maximo };
+}
+
 export const meus = query({
   args: {},
   handler: async (ctx) => {
@@ -94,6 +100,7 @@ export const meus = query({
         raca: await nomeNoCatalogo(ctx, "racas", p.raca, p),
         classe: await nomeNoCatalogo(ctx, "classes", p.classe, p),
         estado: p.estado,
+        vida: p.estado === "pronto" ? await vidaDe(ctx, p) : null,
         campanha: campanha ? { id: campanha._id, nome: campanha.nome } : null,
       });
     }

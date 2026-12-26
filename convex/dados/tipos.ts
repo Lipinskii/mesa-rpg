@@ -106,7 +106,32 @@ export const camposDoItem = {
   atrapalhaFurtividade: v.optional(v.boolean()),
   metal: v.optional(v.boolean()),
   conteudo: v.optional(v.array(v.object({ item: v.string(), quantidade: v.number() }))),
+  // Itens mágicos. Os de vestir só valem em uso; os de sintonia, também sintonizados.
+  vestivel: v.optional(v.boolean()),
+  sintonia: v.optional(v.boolean()),
+  bonus: v.optional(
+    v.object({
+      ca: v.optional(v.number()),
+      resistencias: v.optional(v.number()),
+      semArmaduraNemEscudo: v.optional(v.boolean()),
+    }),
+  ),
 };
+
+/** Um item que o jogador inventou. Fica inteiro na ficha, fora do catálogo. */
+export const vItemProprio = v.object({
+  nome: v.string(),
+  resumo: v.string(),
+  categoria: v.string(),
+  peso: v.optional(v.number()),
+  dano: camposDoItem.dano,
+  propriedades: camposDoItem.propriedades,
+  ca: camposDoItem.ca,
+  alcance: camposDoItem.alcance,
+  vestivel: camposDoItem.vestivel,
+  sintonia: camposDoItem.sintonia,
+  bonus: camposDoItem.bonus,
+});
 
 export const camposDaMagia = {
   circulo: v.number(),

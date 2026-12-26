@@ -9,24 +9,58 @@ import { categoriasDentroDe } from "./ficha";
 import type { Catalogo, Escolhas, FichaMontada } from "./ficha";
 import { ATRIBUTOS, comSinal, juntar, nomeDaMedida, nomeDoAtributo, nomeDoDano } from "./textos";
 
-type ItemDoCatalogo = Catalogo["itens"][number];
-
 /** O que a ficha guarda de cada item. */
 export type ItemGuardado = Pick<
   Doc<"itensDoPersonagem">,
-  "item" | "quantidade" | "emUso" | "naMao"
+  "item" | "quantidade" | "emUso" | "naMao" | "bonus" | "sintonizado" | "proprio"
 >;
 
-export type TipoDeItem = "arma" | "armadura" | "escudo" | "outro";
+/** O que se sabe de um item, venha do catálogo ou da cabeça do jogador. */
+export type DadosDoItem = Pick<Doc<"itens">, "chave" | "nome" | "resumo" | "categoria"> &
+  Partial<Doc<"itens">>;
 
-export function tipoDoItem(item: Pick<ItemDoCatalogo, "dano" | "ca"> | undefined): TipoDeItem {
+type ItemDoCatalogo = DadosDoItem;
+
+export function dadosDoItem(
+  guardado: Pick<ItemGuardado, "item" | "proprio">,
+  catalogo: Pick<Catalogo, "itens">,
+): DadosDoItem | undefined {
+  if (guardado.proprio) return { chave: "", ...guardado.proprio };
+  return catalogo.itens.find((i) => i.chave === guardado.item);
+}
+
+/** "Rapieira +1" */
+export const nomeComBonus = (nome: string, bonus: number | undefined) =>
+  bonus ? `${nome} +${bonus}` : nome;
+
+export const LIMITE_DE_SINTONIA = 3;
+export const KG_POR_FORCA = 7.5;
+const KG_POR_MOEDA = 0.01;
+
+/** O que cada arma dispara. */
+const MUNICAO: Record<string, string> = {
+  "arco-curto": "flecha",
+  "arco-longo": "flecha",
+  "besta-leve": "virote",
+  "besta-de-mao": "virote",
+  "besta-pesada": "virote",
+  funda: "bala-de-funda",
+  zarabatana: "agulha-de-zarabatana",
+};
+
+export type TipoDeItem = "arma" | "armadura" | "escudo" | "vestivel" | "outro";
+
+export function tipoDoItem(
+  item: Pick<ItemDoCatalogo, "categoria" | "ca" | "vestivel"> | undefined,
+): TipoDeItem {
   if (item?.ca) return "bonus" in item.ca ? "escudo" : "armadura";
-  return item?.dano ? "arma" : "outro";
+  if (item?.categoria.startsWith("armas-")) return "arma";
+  return item?.vestivel ? "vestivel" : "outro";
 }
 
 /** Quantas mãos cada unidade ocupa. */
 export function maosDoItem(
-  item: Pick<ItemDoCatalogo, "dano" | "ca" | "propriedades"> | undefined,
+  item: Pick<ItemDoCatalogo, "categoria" | "ca" | "vestivel" | "propriedades"> | undefined,
 ): number {
   const tipo = tipoDoItem(item);
   if (tipo === "escudo") return 1;
@@ -45,7 +79,7 @@ export function primeirosEmUso(itens: { item: string }[], catalogo: Catalogo): S
   for (const { item: chave } of itens) {
     const item = catalogo.itens.find((i) => i.chave === chave);
     const tipo = tipoDoItem(item);
-    if (tipo === "outro" || tipos.has(tipo) || maos + maosDoItem(item) > 2) continue;
+    if (tipo === "outro" || tipo === "vestivel" || tipos.has(tipo) || maos + maosDoItem(item) > 2) continue;
     usados.add(chave);
     tipos.add(tipo);
     maos += maosDoItem(item);
@@ -70,14 +104,19 @@ export function numerosDaMesa(
   ficha: FichaMontada,
   itens: ItemGuardado[],
   catalogo: Catalogo,
+  dinheiro?: Doc<"personagens">["dinheiro"],
 ) {
   const { mod, proficiencia } = ficha;
   const emUso = itens
     .filter((i) => i.emUso)
     .flatMap((i) => {
-      const item = catalogo.itens.find((x) => x.chave === i.item);
-      return item ? [{ item, quantas: emUsoDe(i) }] : [];
+      const item = dadosDoItem(i, catalogo);
+      return item ? [{ item, quantas: emUsoDe(i), bonus: i.bonus ?? 0, guardado: i }] : [];
     });
+  // Itens mágicos de vestir, contando só os que estão valendo.
+  const magicos = emUso.filter(
+    ({ item, guardado }) => item.bonus && (!item.sintonia || guardado.sintonizado),
+  );
   const temProficiencia = (item: ItemDoCatalogo) =>
     ficha.proficiencias.some(
       (p) => p === item.chave || categoriasDentroDe(p, catalogo).includes(item.categoria),
@@ -85,8 +124,10 @@ export function numerosDaMesa(
   const parcela = (atributo: keyof Atributos) => `${comSinal(mod(atributo))} de ${nomeDoAtributo(atributo)}`;
 
   // Classe de armadura
-  const armadura = emUso.find(({ item }) => tipoDoItem(item) === "armadura")?.item;
-  const escudo = emUso.find(({ item }) => tipoDoItem(item) === "escudo")?.item;
+  const armaduraEmUso = emUso.find(({ item }) => tipoDoItem(item) === "armadura");
+  const escudoEmUso = emUso.find(({ item }) => tipoDoItem(item) === "escudo");
+  const armadura = armaduraEmUso?.item;
+  const escudo = escudoEmUso?.item;
   const avisos: string[] = [];
   let ca: number;
   let origemDaCa: string;
@@ -131,24 +172,38 @@ export function numerosDaMesa(
       );
     }
   }
+  for (const usado of [armaduraEmUso, escudoEmUso]) {
+    if (!usado?.bonus) continue;
+    ca += usado.bonus;
+    origemDaCa += `. +${usado.bonus} mágico de ${usado.item.nome}`;
+  }
+  for (const { item } of magicos) {
+    const { ca: soma, semArmaduraNemEscudo } = item.bonus!;
+    if (!soma || (semArmaduraNemEscudo && (armadura || escudo))) continue;
+    ca += soma;
+    origemDaCa += `. +${soma} de ${item.nome}`;
+  }
   const pesoDemais =
     !!armadura?.forcaMinima && (ficha.atributos?.forca ?? 0) < armadura.forcaMinima;
 
   // Mãos e ataques
   const maosOcupadas = emUso.reduce((n, { item, quantas }) => n + maosDoItem(item) * quantas, 0);
   const armas = emUso.filter(({ item }) => tipoDoItem(item) === "arma");
-  const naMao = armas.flatMap(({ item, quantas }) => Array.from({ length: quantas }, () => item));
+  const naMao = armas.flatMap(({ item, quantas, bonus }) =>
+    Array.from({ length: quantas }, () => ({ item, bonus })),
+  );
   const leves = naMao.every(
-    (item) => item.propriedades?.includes("leve") && item.categoria.endsWith("-corpo"),
+    ({ item }) => item.propriedades?.includes("leve") && item.categoria.endsWith("-corpo"),
   );
   const duasArmas = naMao.length === 2;
 
   const ataques: Ataque[] = [];
-  naMao.forEach((item, i) => {
+  naMao.forEach(({ item, bonus }, i) => {
     const segunda = i === 1;
-    if (segunda && !leves && naMao[0].chave === item.chave) return; // seria repetido
+    const primeira = naMao[0];
+    if (segunda && !leves && primeira.item === item && primeira.bonus === bonus) return; // seria repetido
     const acaoBonus = segunda && leves;
-    const tem = (p: NonNullable<ItemDoCatalogo["propriedades"]>[number]) =>
+    const tem = (p: NonNullable<DadosDoItem["propriedades"]>[number]) =>
       !!item.propriedades?.includes(p);
     const aDistancia = item.categoria.endsWith("-distancia");
     const atributo: keyof Atributos = tem("acuidade")
@@ -159,7 +214,7 @@ export function numerosDaMesa(
         ? "destreza"
         : "forca";
     const treinado = temProficiencia(item);
-    const somaDoDano = acaoBonus ? Math.min(0, mod(atributo)) : mod(atributo);
+    const somaDoDano = (acaoBonus ? Math.min(0, mod(atributo)) : mod(atributo)) + bonus;
     const comSoma = (dados: string) =>
       somaDoDano === 0 ? dados : `${dados} ${somaDoDano < 0 ? "−" : "+"} ${Math.abs(somaDoDano)}`;
 
@@ -171,7 +226,13 @@ export function numerosDaMesa(
       );
     }
     if (tem("alcance")) uso.push("Alcança 1,5 m a mais que as outras armas.");
-    if (tem("municao")) uso.push("Gasta uma munição por ataque.");
+    if (tem("municao")) {
+      const municao = MUNICAO[item.chave];
+      const restam = itens
+        .filter((x) => x.item === municao)
+        .reduce((soma, x) => soma + x.quantidade, 0);
+      uso.push(`Gasta uma munição por ataque.${municao ? ` Você tem ${restam}.` : ""}`);
+    }
     if (tem("recarga")) uso.push("Só faz um disparo por ação, mesmo com ataques extras.");
     if (tem("pesada")) uso.push("É pesada: halflings, gnomos e outros Pequenos atacam com desvantagem.");
     if (item.resumo) uso.push(item.resumo);
@@ -181,20 +242,23 @@ export function numerosDaMesa(
       `Para acertar: ${parcela(atributo)}${treinado ? ` e +${proficiencia} de proficiência` : ", sem proficiência nesta arma"}.`,
       acaoBonus
         ? "No dano deste ataque, o atributo não soma."
-        : `No dano: ${parcela(atributo)}.`,
+        : item.dano
+          ? `No dano: ${parcela(atributo)}.`
+          : "Não causa dano.",
+      bonus ? `O +${bonus} mágico entra no acerto e no dano.` : "",
       tem("acuidade") ? "Tem acuidade: vale o maior entre Força e Destreza." : "",
     ];
 
     ataques.push({
       chave: `${item.chave}-${i}`,
-      nome: item.nome,
+      nome: nomeComBonus(item.nome, bonus),
       acaoBonus,
-      acerto: comSinal(mod(atributo) + (treinado ? proficiencia : 0)),
-      dano: comSoma(item.dano!.dados),
-      tipoDeDano: nomeDoDano(item.dano!.tipo),
-      duasMaos: item.dano!.versatil
+      acerto: comSinal(mod(atributo) + (treinado ? proficiencia : 0) + bonus),
+      dano: item.dano ? comSoma(item.dano.dados) : "",
+      tipoDeDano: item.dano ? nomeDoDano(item.dano.tipo) : "",
+      duasMaos: item.dano?.versatil
         ? {
-            dano: comSoma(item.dano!.versatil),
+            dano: comSoma(item.dano.versatil),
             aviso: maosOcupadas > 1 ? "Precisa da outra mão livre" : "",
           }
         : null,
@@ -237,6 +301,8 @@ export function numerosDaMesa(
   const percepcao = listaDePericias.find((p) => p.chave === "percepcao")!.bonus;
 
   const resistencias = ficha.classe?.resistencias ?? [];
+  const daResistencia = magicos.filter(({ item }) => item.bonus!.resistencias);
+  const somaDaResistencia = daResistencia.reduce((n, { item }) => n + item.bonus!.resistencias!, 0);
   const atributos = ATRIBUTOS.map(({ chave, nome }) => {
     const base = escolhas.atributos?.[chave] ?? 0;
     const daRaca = ficha.bonusDaRaca(chave);
@@ -249,12 +315,33 @@ export function numerosDaMesa(
       origem: daRaca
         ? `Valor ${base + daRaca}: ${base} da criação e ${daRaca} da raça.`
         : `Valor ${base}, definido na criação.`,
-      resistencia: mod(chave) + (treinado ? proficiencia : 0),
+      resistencia: mod(chave) + (treinado ? proficiencia : 0) + somaDaResistencia,
       resistenciaTreinada: treinado,
+      resistenciaDeItens: daResistencia
+        .map(({ item }) => `+${item.bonus!.resistencias} de ${item.nome}`)
+        .join(" e "),
     };
   });
 
+  // Peso: só informa, nunca bloqueia.
+  const semPeso: string[] = [];
+  let pesoDosItens = 0;
+  for (const guardado of itens) {
+    const item = dadosDoItem(guardado, catalogo);
+    if (item?.peso === undefined) semPeso.push(item?.nome ?? "item desconhecido");
+    else pesoDosItens += item.peso * guardado.quantidade;
+  }
+  const moedas = Object.values(dinheiro ?? {}).reduce((soma, n) => soma + n, 0);
+
   return {
+    peso: {
+      itens: pesoDosItens,
+      moedas: moedas * KG_POR_MOEDA,
+      total: pesoDosItens + moedas * KG_POR_MOEDA,
+      maximo: (ficha.atributos?.forca ?? 0) * KG_POR_FORCA,
+      semPeso,
+    },
+    sintonizados: itens.filter((i) => i.sintonizado).length,
     ca: { valor: ca, origem: `${origemDaCa}.`, avisos },
     iniciativa: { valor: mod("destreza"), origem: `${parcela("destreza")}.` },
     deslocamento: {

@@ -16,6 +16,7 @@ import {
   nomeDoAtributo,
   nomeDe,
   nomeDoGrupo,
+  semAcento,
 } from '../../../convex/regras/textos'
 import ListaDeItens from './ListaDeItens'
 import { Bloco, CampoNumero, CampoTexto, Cartao, Chip, EscolherAlguns, Resumo } from './pecas'
@@ -418,7 +419,7 @@ export function EtapaEquipamento({ escolhas, ficha, catalogo, salvar }: PropsDaE
         titulo="Como começar"
         explica={
           compra
-            ? 'Você recebe ouro no lugar do equipamento da classe e do antecedente, para comprar com o mestre. A loja ainda não existe no app: por enquanto, ele só guarda o ouro.'
+            ? 'Você recebe ouro no lugar do equipamento da classe e do antecedente, e compra pela mochila depois de concluir a ficha.'
             : 'Você recebe o equipamento abaixo e o ouro do antecedente.'
         }
       >
@@ -632,13 +633,6 @@ export function EtapaMagias(props: PropsDaEtapa) {
   )
 }
 
-const semAcento = (texto: string) =>
-  texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase()
-
 export function ResumoDaFicha({
   escolhas,
   ficha,
@@ -749,7 +743,7 @@ export function ResumoDaFicha({
       <Bloco titulo="Equipamento">
         <p>
           {escolhas.trocaPorOuro
-            ? 'Nada ainda. Você começa com ouro para comprar.'
+            ? 'Nada ainda. Compre pela mochila depois de concluir.'
             : ficha.itens.length > 0
               ? `${juntar(
                   ficha.itens.map(({ item, quantidade }) =>
