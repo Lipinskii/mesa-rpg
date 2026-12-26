@@ -25,6 +25,8 @@ import type * as dados_racas from "../dados/racas.js";
 import type * as dados_tipos from "../dados/tipos.js";
 import type * as permissoes from "../permissoes.js";
 import type * as personagens from "../personagens.js";
+import type * as regras_atributos from "../regras/atributos.js";
+import type * as regras_pv from "../regras/pv.js";
 import type * as users from "../users.js";
 
 import type {
@@ -51,6 +53,8 @@ declare const fullApi: ApiFromModules<{
   "dados/tipos": typeof dados_tipos;
   permissoes: typeof permissoes;
   personagens: typeof personagens;
+  "regras/atributos": typeof regras_atributos;
+  "regras/pv": typeof regras_pv;
   users: typeof users;
 }>;
 
