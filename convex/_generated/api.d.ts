@@ -20,9 +20,11 @@ import type * as dados_idiomas from "../dados/idiomas.js";
 import type * as dados_itens from "../dados/itens.js";
 import type * as dados_magias from "../dados/magias.js";
 import type * as dados_pericias from "../dados/pericias.js";
+import type * as dados_personagem from "../dados/personagem.js";
 import type * as dados_racas from "../dados/racas.js";
 import type * as dados_tipos from "../dados/tipos.js";
 import type * as permissoes from "../permissoes.js";
+import type * as personagens from "../personagens.js";
 import type * as users from "../users.js";
 
 import type {
@@ -44,9 +46,11 @@ declare const fullApi: ApiFromModules<{
   "dados/itens": typeof dados_itens;
   "dados/magias": typeof dados_magias;
   "dados/pericias": typeof dados_pericias;
+  "dados/personagem": typeof dados_personagem;
   "dados/racas": typeof dados_racas;
   "dados/tipos": typeof dados_tipos;
   permissoes: typeof permissoes;
+  personagens: typeof personagens;
   users: typeof users;
 }>;
 

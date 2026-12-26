@@ -128,6 +128,17 @@ export const sair = mutation({
       throw new ConvexError("O mestre não pode sair da própria campanha.");
     }
 
+    // As fichas desta pessoa saem junto com ela.
+    const fichas = await ctx.db
+      .query("personagens")
+      .withIndex("por_dono", (q) => q.eq("donoId", participacao.usuarioId))
+      .collect();
+    for (const ficha of fichas) {
+      if (ficha.campanhaId === args.campanhaId) {
+        await ctx.db.patch("personagens", ficha._id, { campanhaId: undefined });
+      }
+    }
+
     await ctx.db.delete(participacao._id);
   },
 }); 

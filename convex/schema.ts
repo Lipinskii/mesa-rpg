@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { camposDaCriacao } from "./dados/personagem";
 import {
   camposComuns,
   camposDaClasse,
@@ -78,4 +79,13 @@ export default defineSchema({
     ...camposComuns,
     ...camposDoAntecedente,
   }).index("por_chave", ["campanhaId", "chave"]),
+
+  personagens: defineTable({
+    ...camposDaCriacao,
+    donoId: v.id("users"),
+    campanhaId: v.optional(v.id("campanhas")),
+    estado: v.union(v.literal("rascunho"), v.literal("pronto")),
+  })
+    .index("por_dono", ["donoId"])
+    .index("por_campanha", ["campanhaId"]),
 });
