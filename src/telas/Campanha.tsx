@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import { useQuery_experimental as useQuery } from 'convex/react'
-import { Link, useParams } from 'react-router'
+import { useMutation, useQuery_experimental as useQuery } from 'convex/react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../../convex/_generated/api'
+import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
 
 function Campanha() {
   const { id = '' } = useParams()
   const resposta = useQuery({ query: api.campanhas.ver, args: { campanhaId: id } })
   const [aviso, setAviso] = useState('')
+  const sair = useMutation(api.campanhas.sair)
+  const irPara = useNavigate()
+  const [erroAoSair, setErroAoSair] = useState('')
 
   if (resposta.status === 'pending') return <p>Carregando…</p>
 
@@ -20,7 +24,7 @@ function Campanha() {
     )
   }
 
-  const { nome, codigo, participantes } = resposta.data
+  const { nome, papel, codigo, participantes } = resposta.data
 
   async function copiar(texto: string) {
     try {
@@ -28,6 +32,17 @@ function Campanha() {
       setAviso('Código copiado.')
     } catch {
       setAviso('Não foi possível copiar. Anote o código.')
+    }
+  }
+
+  async function sairDaCampanha() {
+    if (!window.confirm(`Sair de "${nome}"? Para voltar, você vai precisar do código.`)) return
+    setErroAoSair('')
+    try {
+      await sair({ campanhaId: id as Id<'campanhas'> })
+      irPara('/')
+    } catch (erro) {
+      setErroAoSair(mensagemDeErro(erro))
     }
   }
 
@@ -54,6 +69,11 @@ function Campanha() {
           </li>
         ))}
       </ul>
+
+      {papel === 'jogador' && (
+        <button className="discreto" onClick={sairDaCampanha}>Sair da campanha</button>
+      )}
+      {erroAoSair && <p className="aviso" role="alert">{erroAoSair}</p>}
     </>
   )
 }

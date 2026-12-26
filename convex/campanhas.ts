@@ -118,3 +118,16 @@ export const ver = query({
     };
   },
 });
+
+export const sair = mutation({
+  args: { campanhaId: v.id("campanhas") },
+  handler: async (ctx, args) => {
+    const participacao = await exigirParticipacao(ctx, args.campanhaId);
+
+    if (participacao.papel === "mestre"){
+      throw new ConvexError("O mestre não pode sair da própria campanha.");
+    }
+
+    await ctx.db.delete(participacao._id);
+  },
+}); 
