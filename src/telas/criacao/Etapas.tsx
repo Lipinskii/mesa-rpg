@@ -3,6 +3,7 @@ import { VALORES_FIXOS, modificador, pontosGastos } from '../../../convex/regras
 import type { Atributos, MetodoAtributos } from '../../../convex/regras/atributos'
 import { chaveDoGrupo, nivelMaximo } from '../../../convex/regras/ficha'
 import type { Escolhas, Etapa, FichaMontada } from '../../../convex/regras/ficha'
+import { habilidadesDaFicha } from '../../../convex/regras/habilidades'
 import { mediaDoDado } from '../../../convex/regras/pv'
 import {
   ATRIBUTOS,
@@ -640,11 +641,7 @@ export function ResumoDaFicha({
 }: Pick<PropsDaEtapa, 'escolhas' | 'ficha' | 'catalogo'>) {
   const { atributos, classe, subclasse, conjuracao } = ficha
   const truques = ficha.escolhas.filter((e) => e.tipo === 'truque' && e.validas.length > 0)
-  const habilidades = ficha.partes
-    .flatMap((parte) => parte.efeitos)
-    .flatMap((e) =>
-      e.tipo === 'habilidade' || e.tipo === 'texto' ? [descreverEfeito(e, catalogo).nome] : [],
-    )
+  const habilidades = habilidadesDaFicha(ficha, catalogo).map((h) => h.nome)
   const nomesDasMagias = (chaves: string[]) =>
     juntar(chaves.map((c) => catalogo.magias.find((m) => m.chave === c)?.nome ?? c))
   const aDefinir = 'A definir'

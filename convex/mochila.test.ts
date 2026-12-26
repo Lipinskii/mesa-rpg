@@ -203,3 +203,22 @@ test("sintonia só em item que pede", async () => {
     bia.mutation(api.mochila.sintonizar, { itemId: (await item("sino"))._id, sintonizado: true }),
   ).rejects.toThrow("não precisa de sintonia");
 });
+
+test("trocar moedas usa só o que completa, e o valor total não muda", async () => {
+  const { bia, caio, personagemId } = await mesa();
+  await bia.mutation(api.mochila.mudarDinheiro, { personagemId, moeda: "prata", diferenca: 25 });
+  type Moeda = "platina" | "ouro" | "electro" | "prata" | "cobre";
+  const trocar = (de: Moeda, para: Moeda, quantidade: number, quem = bia) =>
+    quem.mutation(api.mochila.trocarMoedas, { personagemId, de, para, quantidade });
+  const dinheiro = async () =>
+    (await bia.query(api.fichas.ver, { personagemId })).personagem.dinheiro!;
+
+  await trocar("prata", "ouro", 25);
+  expect(await dinheiro()).toMatchObject({ ouro: 17, prata: 5 });
+  await trocar("ouro", "cobre", 2);
+  expect(await dinheiro()).toMatchObject({ ouro: 15, cobre: 200 });
+  await expect(trocar("prata", "ouro", 5)).rejects.toThrow("São precisas 10 de prata para 1 de ouro.");
+  await expect(trocar("ouro", "prata", 16)).rejects.toThrow("Você só tem 15 de ouro.");
+  await expect(trocar("ouro", "ouro", 1)).rejects.toThrow("diferentes");
+  await expect(trocar("ouro", "prata", 1, caio)).rejects.toThrow(NEGADA);
+});

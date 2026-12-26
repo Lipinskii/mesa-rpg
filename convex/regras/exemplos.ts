@@ -1,4 +1,16 @@
-import type { Escolhas } from "./ficha";
+import { antecedentes } from "../dados/antecedentes";
+import { categorias } from "../dados/categorias";
+import { classes, subclasses } from "../dados/classes";
+import { habilidades } from "../dados/habilidades";
+import { itens } from "../dados/itens";
+import { magias } from "../dados/magias";
+import { racas } from "../dados/racas";
+import type { Catalogo, Escolhas } from "./ficha";
+
+/** O catálogo como a tela recebe, sem passar pelo banco. */
+export const catalogoDeTeste = {
+  antecedentes, categorias, classes, subclasses, habilidades, itens, magias, racas,
+} as unknown as Catalogo;
 
 /** Três fichas completas de nível 3, usadas nos testes. */
 export const ladina: Escolhas = {

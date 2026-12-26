@@ -1,18 +1,7 @@
 import { expect, test } from "vitest";
-import { antecedentes } from "../dados/antecedentes";
-import { categorias } from "../dados/categorias";
-import { classes, subclasses } from "../dados/classes";
-import { habilidades } from "../dados/habilidades";
-import { itens } from "../dados/itens";
-import { magias } from "../dados/magias";
-import { racas } from "../dados/racas";
 import { montarFicha } from "./ficha";
-import type { Catalogo, Escolhas, FichaMontada } from "./ficha";
-import { barbaro, druida, ladina } from "./exemplos";
-
-const catalogo = {
-  antecedentes, categorias, classes, subclasses, habilidades, itens, magias, racas,
-} as unknown as Catalogo;
+import type { Escolhas, FichaMontada } from "./ficha";
+import { catalogoDeTeste as catalogo, barbaro, druida, ladina } from "./exemplos";
 
 const montar = (escolhas: Escolhas) => montarFicha(escolhas, catalogo);
 const motivos = (ficha: FichaMontada) => ficha.pendencias.map((p) => `${p.etapa}: ${p.motivo}`);

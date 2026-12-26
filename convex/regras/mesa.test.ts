@@ -1,20 +1,9 @@
 import { expect, test } from "vitest";
-import { antecedentes } from "../dados/antecedentes";
-import { categorias } from "../dados/categorias";
-import { classes, subclasses } from "../dados/classes";
-import { habilidades } from "../dados/habilidades";
-import { itens } from "../dados/itens";
-import { magias } from "../dados/magias";
-import { racas } from "../dados/racas";
-import { barbaro, druida, ladina } from "./exemplos";
+import { catalogoDeTeste as catalogo, barbaro, druida, ladina } from "./exemplos";
 import { montarFicha } from "./ficha";
-import type { Catalogo, Escolhas } from "./ficha";
+import type { Escolhas } from "./ficha";
 import { numerosDaMesa, primeirosEmUso } from "./mesa";
 import type { ItemGuardado } from "./mesa";
-
-const catalogo = {
-  antecedentes, categorias, classes, subclasses, habilidades, itens, magias, racas,
-} as unknown as Catalogo;
 
 /** "adaga:2" são duas nas mãos. */
 const com = (escolhas: Escolhas, ...emUso: string[]) =>

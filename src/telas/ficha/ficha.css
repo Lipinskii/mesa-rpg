@@ -167,7 +167,22 @@
 .adicionar .marcar { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
 .adicionar .marcar input { flex-shrink: 0; width: 22px; height: 22px; min-height: 0; accent-color: var(--destaque); }
 .adicionar form { padding: 0; }
-.adicionar .recado { padding: 12px 16px; }
+.topo-fixo {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -16px -16px 0;
+  padding: 10px 16px;
+  border-radius: 14px 14px 0 0;
+  background: var(--superficie);
+  box-shadow: 0 1px 0 var(--ativo);
+}
+.topo-fixo > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.topo-fixo button { min-height: 44px; }
+.topo-fixo p { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--ativo); }
+.troca { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1.5px solid var(--profundo); }
+.ficha .caixa select { border: 1.5px solid var(--profundo); background: #FFF6DC; color: var(--profundo); }
+.quantia { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .adicionar h3 { font-size: 21px; }
 .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--profundo); }
 .modos button { min-height: 44px; padding: 0; background: transparent; color: var(--texto-suave); }

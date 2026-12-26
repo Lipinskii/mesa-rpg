@@ -39,7 +39,13 @@ function AdicionarItem(props: {
 
   return (
     <section className="adicionar">
-      <h2>Adicionar item</h2>
+      <div className="topo-fixo">
+        <div>
+          <h2>Adicionar item</h2>
+          <button type="button" onClick={props.aoFechar}>Voltar</button>
+        </div>
+        {recado && <p role="status">{recado}</p>}
+      </div>
       <div className="modos" role="group" aria-label="De onde vem o item">
         <button type="button" aria-pressed={modo === 'lista'} onClick={() => trocar('lista')}>
           Da lista
@@ -52,7 +58,6 @@ function AdicionarItem(props: {
           Personalizado
         </button>
       </div>
-      {recado && <p className="recado" role="status">{recado}</p>}
       {modo === 'lista' ? (
         <DaLista {...props} aoEntrar={setRecado} />
       ) : (
@@ -64,7 +69,6 @@ function AdicionarItem(props: {
           }}
         />
       )}
-      <button type="button" className="discreto" onClick={props.aoFechar}>Voltar para a mochila</button>
     </section>
   )
 }

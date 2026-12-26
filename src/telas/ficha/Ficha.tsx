@@ -5,10 +5,10 @@ import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import { montarFicha } from '../../../convex/regras/ficha'
 import type { Catalogo, FichaMontada } from '../../../convex/regras/ficha'
+import { habilidadesDaFicha } from '../../../convex/regras/habilidades'
 import { numerosDaMesa } from '../../../convex/regras/mesa'
 import {
   comSinal,
-  descreverEfeito,
   juntar,
   nomeDaMedida,
   nomeDe,
@@ -334,35 +334,27 @@ function AbaPericias(props: { numeros: Numeros; ficha: FichaMontada; catalogo: C
 
 function AbaHabilidades({ ficha, catalogo }: { ficha: FichaMontada; catalogo: Catalogo }) {
   const [aberta, setAberta] = useState('')
+  const habilidades = habilidadesDaFicha(ficha, catalogo)
+  // O que vem da classe primeiro: é o que mais se usa na mesa.
   const origens = [...new Set(ficha.partes.map((parte) => parte.origem))].reverse()
 
   return origens.map((origem) => {
-    const efeitos = ficha.partes
-      .filter((parte) => parte.origem === origem)
-      .flatMap((parte) => parte.efeitos)
-      .filter((e) => e.tipo === 'habilidade' || e.tipo === 'texto')
-    if (efeitos.length === 0) return null
+    const desta = habilidades.filter((h) => h.origem === origem)
+    if (desta.length === 0) return null
     return (
       <Grupo key={origem} titulo={origem}>
-        {efeitos.map((efeito) => {
-          const { nome, texto } = descreverEfeito(efeito, catalogo)
-          const habilidade =
-            efeito.tipo === 'habilidade'
-              ? catalogo.habilidades.find((h) => h.chave === efeito.habilidade)
-              : undefined
-          const chave = `${origem}:${nome}`
-          return (
-            <Linha
-              key={chave}
-              nome={nome}
-              detalhe={ACOES[habilidade?.acao ?? 'passiva']}
-              aberta={aberta === chave}
-              aoTocar={() => setAberta(aberta === chave ? '' : chave)}
-            >
-              <p>{texto}</p>
-            </Linha>
-          )
-        })}
+        {desta.map((h) => (
+          <Linha
+            key={h.chave}
+            nome={h.nome}
+            detalhe={h.escolhido ?? ACOES[h.acao]}
+            aberta={aberta === h.chave}
+            aoTocar={() => setAberta(aberta === h.chave ? '' : h.chave)}
+          >
+            {h.escolhido && <p><strong>{h.escolhido}.</strong></p>}
+            <p>{h.texto}</p>
+          </Linha>
+        ))}
       </Grupo>
     )
   })

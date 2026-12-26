@@ -5,6 +5,7 @@ import type { MutationCtx } from "./_generated/server";
 import { DESFAZER_ATE, anotarMudanca, exigirPronta, itensDe } from "./apoio";
 import { catalogoDoPersonagem } from "./catalogo";
 import { vItemProprio } from "./dados/tipos";
+import { calcularTroca, minimoParaTrocar } from "./regras/moedas";
 import { emUsoDe, maosDoItem, nomeComBonus, tipoDoItem } from "./regras/mesa";
 import type { DadosDoItem } from "./regras/mesa";
 import { juntar } from "./regras/textos";
@@ -361,6 +362,8 @@ const vMoeda = v.union(
   v.literal("cobre"),
 );
 
+const SEM_DINHEIRO = { platina: 0, ouro: 0, electro: 0, prata: 0, cobre: 0 };
+
 /** Ganha (positivo) ou gasta (negativo) moedas. O app não faz troco sozinho. */
 export const mudarDinheiro = mutation({
   args: { personagemId: v.id("personagens"), moeda: vMoeda, diferenca: v.number() },
@@ -369,9 +372,7 @@ export const mudarDinheiro = mutation({
     if (!Number.isInteger(diferenca) || diferenca === 0 || Math.abs(diferenca) > 1_000_000) {
       throw new ConvexError("Use um número inteiro, de 1 a 1.000.000.");
     }
-    const dinheiro = personagem.dinheiro ?? {
-      platina: 0, ouro: 0, electro: 0, prata: 0, cobre: 0,
-    };
+    const dinheiro = personagem.dinheiro ?? SEM_DINHEIRO;
     const tinha = dinheiro[moeda];
     const fica = tinha + diferenca;
     if (fica < 0) throw new ConvexError(`Você só tem ${tinha} de ${moeda}.`);
@@ -380,5 +381,27 @@ export const mudarDinheiro = mutation({
       dinheiro: { ...dinheiro, [moeda]: fica },
     });
     await anotarMudanca(ctx, personagem, `Peças de ${moeda}`, String(tinha), String(fica));
+  },
+});
+
+/** Troca moedas pelo valor justo. O que não completa uma moeda inteira fica como estava. */
+export const trocarMoedas = mutation({
+  args: { personagemId: v.id("personagens"), de: vMoeda, para: vMoeda, quantidade: v.number() },
+  handler: async (ctx, { personagemId, de, para, quantidade }) => {
+    const personagem = await exigirPronta(ctx, personagemId);
+    if (de === para) throw new ConvexError("Escolha duas moedas diferentes.");
+    if (!Number.isInteger(quantidade) || quantidade < 1) {
+      throw new ConvexError("Digite um número inteiro, maior que zero.");
+    }
+    const dinheiro = personagem.dinheiro ?? SEM_DINHEIRO;
+    if (quantidade > dinheiro[de]) throw new ConvexError(`Você só tem ${dinheiro[de]} de ${de}.`);
+    const { usa, recebe } = calcularTroca(de, para, quantidade);
+    if (recebe === 0) {
+      throw new ConvexError(`São precisas ${minimoParaTrocar(de, para)} de ${de} para 1 de ${para}.`);
+    }
+    await ctx.db.patch("personagens", personagem._id, {
+      dinheiro: { ...dinheiro, [de]: dinheiro[de] - usa, [para]: dinheiro[para] + recebe },
+    });
+    await anotarMudanca(ctx, personagem, "Moedas", "", `${usa} de ${de} por ${recebe} de ${para}`);
   },
 });

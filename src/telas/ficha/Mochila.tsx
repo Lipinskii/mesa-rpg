@@ -41,7 +41,11 @@ function Mochila(props: {
       <AdicionarItem
         personagemId={personagem._id}
         catalogo={catalogo}
-        aoFechar={() => setAdicionando(false)}
+        aoFechar={() => {
+          setAdicionando(false)
+          // Volta para o começo da mochila, e não para o meio da lista.
+          document.querySelector('.abas')?.scrollIntoView()
+        }}
       />
     )
   }

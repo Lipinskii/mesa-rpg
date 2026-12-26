@@ -3,48 +3,69 @@ import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Doc, Id } from '../../../convex/_generated/dataModel'
 import type { numerosDaMesa } from '../../../convex/regras/mesa'
+import { MOEDAS, calcularTroca, minimoParaTrocar } from '../../../convex/regras/moedas'
+import type { Moeda } from '../../../convex/regras/moedas'
 import { emNumero, emQuilos, juntar, lerInteiro } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 import { Grupo } from './Linha'
 
-const MOEDAS = [
-  { chave: 'platina', sigla: 'PL', valor: 10, explica: 'Cada uma vale 10 de ouro.' },
-  { chave: 'ouro', sigla: 'PO', valor: 1, explica: 'A moeda mais usada pelos aventureiros.' },
-  { chave: 'electro', sigla: 'PE', valor: 0.5, explica: 'Duas valem 1 de ouro. São raras.' },
-  { chave: 'prata', sigla: 'PP', valor: 0.1, explica: 'Dez valem 1 de ouro.' },
-  { chave: 'cobre', sigla: 'PC', valor: 0.01, explica: 'Cem valem 1 de ouro.' },
-] as const
+/** Por qual moeda a pessoa mais costuma querer trocar. */
+const TROCA_COMUM: Record<Moeda, Moeda> = {
+  platina: 'ouro',
+  ouro: 'prata',
+  electro: 'ouro',
+  prata: 'ouro',
+  cobre: 'prata',
+}
 
 export function Dinheiro(props: {
   personagemId: Id<'personagens'>
   moedas: Doc<'personagens'>['dinheiro']
 }) {
   const mudar = useMutation(api.mochila.mudarDinheiro)
-  const [aberta, setAberta] = useState('')
+  const trocar = useMutation(api.mochila.trocarMoedas)
+  const [aberta, setAberta] = useState<Moeda | ''>('')
+  const [para, setPara] = useState<Moeda>('ouro')
   const [quantidade, setQuantidade] = useState('')
   const [erro, setErro] = useState('')
   const moeda = MOEDAS.find((m) => m.chave === aberta)
-  const tem = (chave: (typeof MOEDAS)[number]['chave']) => props.moedas?.[chave] ?? 0
-  const total = MOEDAS.reduce((soma, m) => soma + tem(m.chave) * m.valor, 0)
+  const tem = (chave: Moeda) => props.moedas?.[chave] ?? 0
+  const total = MOEDAS.reduce((soma, m) => soma + tem(m.chave) * m.cobres, 0) / 100
 
-  async function mexer(sinal: 1 | -1) {
-    const quantas = lerInteiro(quantidade)
-    if (!moeda || !Number.isInteger(quantas) || quantas < 1) {
+  const quantas = lerInteiro(quantidade)
+  const valida = quantas >= 1
+  const troca = moeda && valida ? calcularTroca(moeda.chave, para, quantas) : null
+
+  async function tentar(acao: () => Promise<unknown>) {
+    if (!valida) {
       setErro('Digite um número inteiro, maior que zero.')
       return
     }
     setErro('')
     setQuantidade('')
     try {
-      await mudar({
-        personagemId: props.personagemId,
-        moeda: moeda.chave,
-        diferenca: sinal * quantas,
-      })
+      await acao()
     } catch (motivo) {
       setQuantidade(String(quantas))
       setErro(mensagemDeErro(motivo))
     }
+  }
+
+  const { personagemId } = props
+  const mexer = (sinal: 1 | -1) =>
+    tentar(() => mudar({ personagemId, moeda: moeda!.chave, diferenca: sinal * quantas }))
+
+  function previa() {
+    if (!moeda) return ''
+    const sigla = MOEDAS.find((m) => m.chave === para)!.sigla
+    if (!troca || troca.recebe === 0) {
+      const minimo = minimoParaTrocar(moeda.chave, para)
+      return minimo > 1
+        ? `São precisas ${minimo} ${moeda.sigla} para 1 ${sigla}.`
+        : `Cada ${moeda.sigla} vale ${calcularTroca(moeda.chave, para, 1).recebe} ${sigla}.`
+    }
+    const sobra = troca.sobra > 0 ? ` Sobram ${troca.sobra} ${moeda.sigla}.` : ''
+    return `${troca.usa} ${moeda.sigla} viram ${troca.recebe} ${sigla}.${sobra}`
   }
 
   return (
@@ -59,6 +80,7 @@ export function Dinheiro(props: {
               aria-expanded={aberta === m.chave}
               onClick={() => {
                 setAberta(aberta === m.chave ? '' : m.chave)
+                setPara(TROCA_COMUM[m.chave])
                 setQuantidade('')
                 setErro('')
               }}
@@ -71,9 +93,10 @@ export function Dinheiro(props: {
         {moeda && (
           <div className="caixa">
             <p>Peças de {moeda.chave}. {moeda.explica}</p>
-            <label>
-              Quantidade
+            <label htmlFor="quantia">Quantidade</label>
+            <div className="quantia">
               <input
+                id="quantia"
                 type="text"
                 inputMode="numeric"
                 autoComplete="off"
@@ -84,11 +107,33 @@ export function Dinheiro(props: {
                   setErro('')
                 }}
               />
-            </label>
+              <button type="button" onClick={() => setQuantidade(String(tem(moeda.chave)))}>
+                Todas
+              </button>
+            </div>
             {erro && <strong role="alert">{erro}</strong>}
             <div className="duas">
               <button type="button" onClick={() => mexer(1)}>Ganhar</button>
               <button type="button" onClick={() => mexer(-1)}>Gastar</button>
+            </div>
+            <div className="troca">
+              <label>
+                Trocar por
+                <select value={para} onChange={(evento) => setPara(evento.target.value as Moeda)}>
+                  {MOEDAS.filter((m) => m.chave !== moeda.chave).map((m) => (
+                    <option key={m.chave} value={m.chave}>Peças de {m.chave}</option>
+                  ))}
+                </select>
+              </label>
+              <p>{previa()}</p>
+              <button
+                type="button"
+                onClick={() =>
+                  tentar(() => trocar({ personagemId, de: moeda.chave, para, quantidade: quantas }))
+                }
+              >
+                Trocar
+              </button>
             </div>
           </div>
         )}
