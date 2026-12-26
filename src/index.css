@@ -142,3 +142,12 @@ li {
 .aviso {
   color: var(--aviso);
 }
+
+footer {
+  margin-top: 40px;
+  font-size: 16px;
+}
+
+p a {
+  overflow-wrap: anywhere;
+}

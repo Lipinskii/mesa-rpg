@@ -5,6 +5,7 @@ import { api } from '../convex/_generated/api'
 import Campanha from './telas/Campanha'
 import Campanhas from './telas/Campanhas'
 import Entrar from './telas/Entrar'
+import Creditos from './telas/Creditos'
 
 function App() {
   const { isLoading, isAuthenticated } = useConvexAuth()
@@ -24,12 +25,16 @@ function App() {
         <Routes>
           <Route path="/" element={<Campanhas />} />
           <Route path="/campanha/:id" element={<Campanha />} />
+          <Route path="/creditos" element={<Creditos />} />
           <Route
             path="*"
             element={<p>Esta página não existe. <Link to="/">Voltar para o início</Link></p>}
           />
         </Routes>
       </main>
+      <footer>
+        <Link to="/creditos">Créditos</Link>
+      </footer>
     </BrowserRouter>
   )
 }
