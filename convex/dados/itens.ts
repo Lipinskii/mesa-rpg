@@ -96,6 +96,12 @@ export const itens: Item[] = [
   { chave: "ferramentas-de-ferreiro", nome: "Ferramentas de ferreiro", resumo: "Para trabalhar metal.", categoria: "ferramentas", preco: 20 * PO, peso: 4 },
   { chave: "ferramentas-de-cervejeiro", nome: "Ferramentas de cervejeiro", resumo: "Para fazer cerveja.", categoria: "ferramentas", preco: 20 * PO, peso: 4.5 },
   { chave: "ferramentas-de-pedreiro", nome: "Ferramentas de pedreiro", resumo: "Para trabalhar pedra.", categoria: "ferramentas", preco: 10 * PO, peso: 4 },
+  { chave: "simbolo-sagrado", nome: "Símbolo sagrado", resumo: "Amuleto ou emblema da sua fé.", categoria: "focos", preco: 5 * PO, peso: 0.5 },
+  { chave: "livro-de-oracoes", nome: "Livro de orações", resumo: "Textos da sua fé.", categoria: "geral", preco: 25 * PO, peso: 2.5 },
+  { chave: "incenso", nome: "Incenso (vareta)", resumo: "Usado em cerimônias.", categoria: "geral", preco: 0, peso: 0 },
+  { chave: "vestes-cerimoniais", nome: "Vestes cerimoniais", resumo: "Roupa de cerimônia religiosa.", categoria: "geral", preco: 0, peso: 0 },
+  { chave: "roupas-comuns", nome: "Roupas comuns", resumo: "Um conjunto simples.", categoria: "geral", preco: 5 * PP, peso: 1.5 },
+  { chave: "bolsa", nome: "Bolsa", resumo: "Bolsinha de cinto, boa para moedas.", categoria: "geral", preco: 5 * PP, peso: 0.5 },
 
   // Pacotes
   {

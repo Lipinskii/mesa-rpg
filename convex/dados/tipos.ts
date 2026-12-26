@@ -18,6 +18,7 @@ export const vEfeito = v.union(
   v.object({ tipo: v.literal("pvPorNivel"), bonus: v.number() }),
   v.object({ tipo: v.literal("ca"), base: v.number(), somar: v.array(vAtributo) }),
   v.object({ tipo: v.literal("habilidade"), habilidade: v.string() }),
+  v.object({ tipo: v.literal("magia"), magia: v.string() }),
   v.object({ tipo: v.literal("texto"), nome: v.string(), texto: v.string() }),
 );
 
@@ -32,10 +33,12 @@ export const vEscolha = v.object({
     v.literal("especializacao"),
     v.literal("subclasse"),
     v.literal("opcao"),
+    v.literal("idioma-ou-ferramenta"),
   ),
   quantas: v.number(),
   opcoes: v.optional(v.array(v.string())),
   classe: v.optional(v.string()),
+  efeitosPorOpcao: v.optional(v.record(v.string(), v.array(vEfeito))),
 });
 
 export const vNivel = v.object({
@@ -103,6 +106,41 @@ export const camposDoItem = {
   atrapalhaFurtividade: v.optional(v.boolean()),
   metal: v.optional(v.boolean()),
   conteudo: v.optional(v.array(v.object({ item: v.string(), quantidade: v.number() }))),
+};
+
+export const camposDaMagia = {
+  circulo: v.number(),
+  escola: v.union(
+    v.literal("abjuracao"),
+    v.literal("adivinhacao"),
+    v.literal("conjuracao"),
+    v.literal("encantamento"),
+    v.literal("evocacao"),
+    v.literal("ilusao"),
+    v.literal("necromancia"),
+    v.literal("transmutacao"),
+  ),
+  tempo: v.string(),
+  alcance: v.string(),
+  duracao: v.string(),
+  concentracao: v.optional(v.boolean()),
+  ritual: v.optional(v.boolean()),
+  componentes: v.object({
+    verbal: v.optional(v.boolean()),
+    somatico: v.optional(v.boolean()),
+    material: v.optional(v.string()),
+    precoDoMaterial: v.optional(v.number()),
+    consomeMaterial: v.optional(v.boolean()),
+  }),
+  emNivelMaior: v.optional(v.string()),
+  classes: v.array(v.string()),
+};
+
+export const camposDoAntecedente = {
+  ouro: v.optional(v.number()),
+  efeitos: v.array(vEfeito),
+  escolhas: v.array(vEscolha),
+  itens: v.array(v.object({ item: v.string(), quantidade: v.number() })),
 };
 
 export const camposComuns = {

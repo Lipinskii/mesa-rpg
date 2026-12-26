@@ -302,6 +302,36 @@ export const subclasses: Subclasse[] = [
             tipo: "opcao",
             quantas: 1,
             opcoes: ["artico", "costa", "deserto", "floresta", "montanha", "pantano", "pradaria"],
+            efeitosPorOpcao: {
+              artico: [
+                { tipo: "magia", magia: "imobilizar-pessoa" },
+                { tipo: "magia", magia: "crescer-espinhos" },
+              ],
+              costa: [
+                { tipo: "magia", magia: "reflexos" },
+                { tipo: "magia", magia: "passo-nebuloso" },
+              ],
+              deserto: [
+                { tipo: "magia", magia: "nublar" },
+                { tipo: "magia", magia: "silencio" },
+              ],
+              floresta: [
+                { tipo: "magia", magia: "pele-de-arvore" },
+                { tipo: "magia", magia: "patas-de-aranha" },
+              ],
+              montanha: [
+                { tipo: "magia", magia: "patas-de-aranha" },
+                { tipo: "magia", magia: "crescer-espinhos" },
+              ],
+              pantano: [
+                { tipo: "magia", magia: "escuridao" },
+                { tipo: "magia", magia: "flecha-acida" },
+              ],
+              pradaria: [
+                { tipo: "magia", magia: "invisibilidade" },
+                { tipo: "magia", magia: "passos-sem-pegadas" },
+              ],
+            },
           },
         ],
       },

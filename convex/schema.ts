@@ -4,6 +4,8 @@ import {
   camposComuns,
   camposDaClasse,
   camposDaHabilidade,
+  camposDaMagia,
+  camposDoAntecedente,
   camposDoItem,
   vEfeito,
   vEscolha,
@@ -64,4 +66,16 @@ export default defineSchema({
   })
     .index("por_chave", ["campanhaId", "chave"])
     .index("por_categoria", ["campanhaId", "categoria"]),
+
+  magias: defineTable({
+    ...camposComuns,
+    ...camposDaMagia,
+  })
+    .index("por_chave", ["campanhaId", "chave"])
+    .index("por_circulo", ["campanhaId", "circulo"]),
+
+  antecedentes: defineTable({
+    ...camposComuns,
+    ...camposDoAntecedente,
+  }).index("por_chave", ["campanhaId", "chave"]),
 });

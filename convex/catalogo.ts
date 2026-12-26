@@ -1,16 +1,26 @@
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
+import { antecedentes } from "./dados/antecedentes";
 import { categorias } from "./dados/categorias";
 import { classes, subclasses } from "./dados/classes";
 import { habilidades } from "./dados/habilidades";
 import { itens } from "./dados/itens";
+import { magias } from "./dados/magias";
 import { racas } from "./dados/racas";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 
 const FONTE = "SRD 5.1";
 
-type Tabela = "racas" | "classes" | "subclasses" | "habilidades" | "categorias" | "itens";
+type Tabela =
+  | "racas"
+  | "classes"
+  | "subclasses"
+  | "habilidades"
+  | "categorias"
+  | "itens"
+  | "magias"
+  | "antecedentes";
 
 async function carregar(ctx: MutationCtx, tabela: Tabela, linhas: { chave: string }[]) {
   let novos = 0;
@@ -41,7 +51,9 @@ export const semear = internalMutation({
       (await carregar(ctx, "classes", classes)) +
       (await carregar(ctx, "subclasses", subclasses)) +
       (await carregar(ctx, "categorias", categorias)) +
-      (await carregar(ctx, "itens", itens));
+      (await carregar(ctx, "itens", itens)) +
+      (await carregar(ctx, "magias", magias)) +
+      (await carregar(ctx, "antecedentes", antecedentes));
     return { novos };
   },
 });
