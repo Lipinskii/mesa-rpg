@@ -26,7 +26,10 @@ import type * as dados_tipos from "../dados/tipos.js";
 import type * as permissoes from "../permissoes.js";
 import type * as personagens from "../personagens.js";
 import type * as regras_atributos from "../regras/atributos.js";
+import type * as regras_exemplos from "../regras/exemplos.js";
+import type * as regras_ficha from "../regras/ficha.js";
 import type * as regras_pv from "../regras/pv.js";
+import type * as regras_textos from "../regras/textos.js";
 import type * as users from "../users.js";
 
 import type {
@@ -54,7 +57,10 @@ declare const fullApi: ApiFromModules<{
   permissoes: typeof permissoes;
   personagens: typeof personagens;
   "regras/atributos": typeof regras_atributos;
+  "regras/exemplos": typeof regras_exemplos;
+  "regras/ficha": typeof regras_ficha;
   "regras/pv": typeof regras_pv;
+  "regras/textos": typeof regras_textos;
   users: typeof users;
 }>;
 

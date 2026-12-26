@@ -1,0 +1,795 @@
+import { useState } from 'react'
+import { VALORES_FIXOS, modificador, pontosGastos } from '../../../convex/regras/atributos'
+import type { Atributos, MetodoAtributos } from '../../../convex/regras/atributos'
+import { chaveDoGrupo, nivelMaximo } from '../../../convex/regras/ficha'
+import type { Escolhas, Etapa, FichaMontada } from '../../../convex/regras/ficha'
+import { mediaDoDado } from '../../../convex/regras/pv'
+import {
+  ATRIBUTOS,
+  comSinal,
+  descreverEfeito,
+  descreverEfeitos,
+  descreverItem,
+  emNumero,
+  juntar,
+  nomeDaCategoria,
+  nomeDoAtributo,
+  nomeDe,
+  nomeDoGrupo,
+} from '../../../convex/regras/textos'
+import ListaDeItens from './ListaDeItens'
+import { Bloco, CampoNumero, CampoTexto, Cartao, Chip, EscolherAlguns, Resumo } from './pecas'
+import { NOMES } from './tipos'
+import type { PropsDaEtapa } from './tipos'
+
+/** As escolhas do catálogo que pertencem a uma etapa. */
+function EscolhasDaEtapa(props: PropsDaEtapa & { etapa: Etapa; explicas?: Record<string, string> }) {
+  return props.ficha.escolhas
+    .filter((escolha) => escolha.etapa === props.etapa)
+    .map((escolha) => (
+      <EscolherAlguns
+        key={escolha.chave}
+        escolha={escolha}
+        explica={props.explicas?.[escolha.tipo]}
+        aoEscolher={(resposta) => props.salvar({ respostas: { [escolha.chave]: resposta } })}
+      />
+    ))
+}
+
+function Tracos({ ficha, catalogo, etapa }: Pick<PropsDaEtapa, 'ficha' | 'catalogo'> & { etapa: Etapa }) {
+  const efeitos = ficha.partes
+    .filter((parte) => parte.etapa === etapa)
+    .flatMap((parte) => parte.efeitos)
+  // O que esta etapa dá, mas se escolhe em outra, como a especialização do ladino.
+  const escolhidosDepois = ficha.escolhas
+    .filter((e) => e.etapaDeOrigem === etapa && e.etapa !== etapa)
+    .map((e) => {
+      const onde = `na etapa ${NOMES[e.etapa]}`
+      return e.tipo === 'especializacao'
+        ? {
+            nome: 'Especialização',
+            texto: `Em ${e.quantas} das suas perícias, a proficiência conta em dobro. As ferramentas de ladrão também valem. Você escolhe ${onde}.`,
+          }
+        : { nome: e.titulo, texto: `Você escolhe ${e.quantas} ${onde}.` }
+    })
+  const tracos = [...escolhidosDepois, ...descreverEfeitos(efeitos, catalogo)]
+  if (tracos.length === 0) return null
+  return (
+    <Bloco titulo="O que você ganha">
+      <ul className="tracos">
+        {tracos.map((traco, i) => (
+          <li key={i}>
+            <strong>{traco.nome}:</strong> {traco.texto}
+          </li>
+        ))}
+      </ul>
+    </Bloco>
+  )
+}
+
+export function EtapaNome({ escolhas, catalogo, salvar }: PropsDaEtapa) {
+  const maximo = nivelMaximo(catalogo)
+  const { nivel } = escolhas
+  return (
+    <>
+      <CampoTexto
+        rotulo="Nome do personagem"
+        valor={escolhas.nome}
+        aoMudar={(nome) => salvar({ nome })}
+      />
+      <Bloco
+        titulo="Nível"
+        explica={`Por enquanto, dá para criar personagens até o nível ${maximo}.`}
+      >
+        <div className="passo">
+          <button
+            type="button"
+            aria-label="Diminuir o nível"
+            disabled={nivel <= 1}
+            onClick={() => salvar({ nivel: nivel - 1 })}
+          >
+            −
+          </button>
+          <output>{nivel}</output>
+          <button
+            type="button"
+            aria-label="Aumentar o nível"
+            disabled={nivel >= maximo}
+            onClick={() => salvar({ nivel: nivel + 1 })}
+          >
+            +
+          </button>
+        </div>
+      </Bloco>
+    </>
+  )
+}
+
+export function EtapaRaca(props: PropsDaEtapa) {
+  const { ficha, catalogo, salvar } = props
+  const principais = catalogo.racas
+    .filter((r) => !r.racaMae)
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+  const principal = ficha.racaMae ?? ficha.raca
+  const subRacas = catalogo.racas.filter((r) => principal && r.racaMae === principal.chave)
+
+  return (
+    <>
+      <Bloco>
+        <div className="opcoes">
+          {principais.map((raca) => (
+            <Cartao
+              key={raca.chave}
+              nome={raca.nome}
+              detalhe={raca.resumo}
+              ativo={principal?.chave === raca.chave}
+              aoTocar={() => {
+                if (principal?.chave !== raca.chave) salvar({ raca: raca.chave })
+              }}
+            />
+          ))}
+        </div>
+      </Bloco>
+      {subRacas.length > 0 && (
+        <Bloco titulo="Sub-raça">
+          <div className="opcoes">
+            {subRacas.map((raca) => (
+              <Cartao
+                key={raca.chave}
+                nome={raca.nome}
+                detalhe={raca.resumo}
+                ativo={ficha.raca?.chave === raca.chave}
+                aoTocar={() => salvar({ raca: raca.chave })}
+              />
+            ))}
+          </div>
+        </Bloco>
+      )}
+      <EscolhasDaEtapa {...props} etapa="raca" />
+      <Tracos ficha={ficha} catalogo={catalogo} etapa="raca" />
+    </>
+  )
+}
+
+export function EtapaClasse(props: PropsDaEtapa) {
+  const { escolhas, ficha, catalogo, salvar } = props
+  const { classe } = ficha
+  const dado = classe?.dadoDeVida ?? 8
+  const niveisAcima = Array.from({ length: escolhas.nivel - 1 }, (_, i) => i + 2)
+
+  function mudarRolagem(nivel: number, valor: number | undefined) {
+    const pvPorNivel = niveisAcima.map((_, i) => escolhas.pvPorNivel[i] ?? 0)
+    pvPorNivel[nivel - 2] = valor ?? 0
+    salvar({ pvPorNivel })
+  }
+
+  return (
+    <>
+      <Bloco>
+        <div className="opcoes">
+          {catalogo.classes.map((c) => (
+            <Cartao
+              key={c.chave}
+              nome={c.nome}
+              detalhe={c.resumo}
+              extra={`Dado de vida d${c.dadoDeVida}`}
+              ativo={classe?.chave === c.chave}
+              aoTocar={() => salvar({ classe: c.chave })}
+            />
+          ))}
+        </div>
+      </Bloco>
+      <EscolhasDaEtapa {...props} etapa="classe" />
+      {classe && escolhas.nivel > 1 && (
+        <Bloco
+          titulo="Pontos de vida"
+          explica="Vale para todos os níveis. Depois, só o mestre pode mudar."
+        >
+          <div className="opcoes">
+            <Cartao
+              nome="Média fixa"
+              detalhe={`${mediaDoDado(dado)} por nível, mais a Constituição.`}
+              ativo={escolhas.metodoPv === 'media'}
+              aoTocar={() => salvar({ metodoPv: 'media' })}
+            />
+            <Cartao
+              nome="Rolar o dado"
+              detalhe={`Role 1d${dado} na mesa para cada nível e digite aqui.`}
+              ativo={escolhas.metodoPv === 'rolagem'}
+              aoTocar={() => salvar({ metodoPv: 'rolagem' })}
+            />
+          </div>
+          {escolhas.metodoPv === 'rolagem' && (
+            <div className="numeros">
+              {niveisAcima.map((nivel) => (
+                <CampoNumero
+                  key={nivel}
+                  rotulo={`Nível ${nivel}`}
+                  min={1}
+                  max={dado}
+                  valor={escolhas.pvPorNivel[nivel - 2]}
+                  aoMudar={(valor) => mudarRolagem(nivel, valor)}
+                />
+              ))}
+            </div>
+          )}
+        </Bloco>
+      )}
+      <Tracos ficha={ficha} catalogo={catalogo} etapa="classe" />
+    </>
+  )
+}
+
+const METODOS: { chave: MetodoAtributos; nome: string; explica: string }[] = [
+  {
+    chave: 'fixos',
+    nome: 'Valores fixos',
+    explica: 'Distribua 15, 14, 13, 12, 10 e 8. Ao subir um, ele troca de lugar com outro.',
+  },
+  {
+    chave: 'pontos',
+    nome: 'Compra de pontos',
+    explica: 'Todos começam em 8, e você tem 27 pontos. Valores altos custam mais.',
+  },
+  {
+    chave: 'rolagem',
+    nome: 'Rolagem',
+    explica: 'Role 4d6 na mesa, descarte o menor e some. Faça seis vezes.',
+  },
+]
+
+const todosCom = (valor: (i: number) => number) =>
+  Object.fromEntries(ATRIBUTOS.map(({ chave }, i) => [chave, valor(i)])) as Atributos
+
+const INICIAIS: Record<MetodoAtributos, Atributos> = {
+  fixos: todosCom((i) => VALORES_FIXOS[i]),
+  pontos: todosCom(() => 8),
+  rolagem: todosCom(() => 0),
+}
+
+export function EtapaAtributos({ escolhas, ficha, salvar }: PropsDaEtapa) {
+  // Trocar de método e voltar não perde o que já estava distribuído.
+  const [guardados, setGuardados] = useState<Partial<Record<MetodoAtributos, Atributos>>>({})
+  const metodo = escolhas.metodoAtributos
+  const atributos = escolhas.atributos
+
+  function trocarMetodo(novo: MetodoAtributos) {
+    if (novo === metodo) return
+    if (metodo && atributos) setGuardados({ ...guardados, [metodo]: atributos })
+    salvar({ metodoAtributos: novo, atributos: guardados[novo] ?? INICIAIS[novo] })
+  }
+
+  function mexer(chave: keyof Atributos, passo: 1 | -1): Atributos | null {
+    if (!atributos) return null
+    if (metodo === 'pontos') {
+      const novos = { ...atributos, [chave]: atributos[chave] + passo }
+      const gastos = pontosGastos(novos)
+      return gastos === null || gastos > 27 ? null : novos
+    }
+    const posicao = VALORES_FIXOS.indexOf(atributos[chave]) - passo
+    const valor = VALORES_FIXOS[posicao]
+    if (valor === undefined) return null
+    const outro = ATRIBUTOS.find((a) => atributos[a.chave] === valor)!.chave
+    return { ...atributos, [outro]: atributos[chave], [chave]: valor }
+  }
+
+  const sobra = metodo === 'pontos' && atributos ? 27 - (pontosGastos(atributos) ?? 0) : null
+
+  return (
+    <>
+      <Bloco titulo="Como definir" explica={METODOS.find((m) => m.chave === metodo)?.explica}>
+        <div className="chips">
+          {METODOS.map((m) => (
+            <Chip
+              key={m.chave}
+              nome={m.nome}
+              ativo={metodo === m.chave}
+              aoTocar={() => trocarMetodo(m.chave)}
+            />
+          ))}
+        </div>
+      </Bloco>
+      {metodo && atributos && (
+        <Bloco
+          titulo="Atributos"
+          nota={sobra === null ? undefined : `${sobra} ${sobra === 1 ? 'ponto' : 'pontos'}`}
+          notaOk={sobra === 0}
+          explica="O número em destaque é o modificador, que você soma ao d20."
+        >
+          <div className="atributos" key={metodo}>
+            {ATRIBUTOS.map(({ chave, nome }) => {
+              const base = atributos[chave]
+              const bonus = ficha.bonusDaRaca(chave)
+              const valido = metodo !== 'rolagem' || (Number.isInteger(base) && base >= 3 && base <= 18)
+              const menos = metodo === 'rolagem' ? null : mexer(chave, -1)
+              const mais = metodo === 'rolagem' ? null : mexer(chave, 1)
+              return (
+                <div key={chave} className="atributo">
+                  <div>
+                    <strong>{nome}</strong>
+                    <span className={base === 0 || valido ? 'suave' : 'aviso'}>
+                      {base === 0
+                        ? 'Sem valor'
+                        : !valido
+                          ? 'Use de 3 a 18'
+                          : bonus
+                          ? `${comSinal(bonus)} da raça, total ${base + bonus}`
+                          : `Total ${base}`}
+                    </span>
+                  </div>
+                  <div className="atributo-controles">
+                    {metodo === 'rolagem' ? (
+                      <CampoNumero
+                        rotulo={nome}
+                        esconderRotulo
+                        min={3}
+                        max={18}
+                        valor={base}
+                        aoMudar={(valor) => salvar({ atributos: { ...atributos, [chave]: valor ?? 0 } })}
+                      />
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Diminuir ${nome}`}
+                          disabled={!menos}
+                          onClick={() => menos && salvar({ atributos: menos })}
+                        >
+                          −
+                        </button>
+                        <output>{base}</output>
+                        <button
+                          type="button"
+                          aria-label={`Aumentar ${nome}`}
+                          disabled={!mais}
+                          onClick={() => mais && salvar({ atributos: mais })}
+                        >
+                          +
+                        </button>
+                      </>
+                    )}
+                    <span className="modificador">
+                      {!valido ? '' : comSinal(modificador(base + bonus))}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </Bloco>
+      )}
+    </>
+  )
+}
+
+export function EtapaPericias(props: PropsDaEtapa) {
+  const { escolhas, ficha, catalogo, salvar } = props
+  const personalizado = ficha.antecedente && ficha.antecedente.ouro === undefined
+  return (
+    <>
+      <Bloco titulo="Antecedente">
+        <div className="opcoes">
+          {catalogo.antecedentes.map((a) => (
+            <Cartao
+              key={a.chave}
+              nome={a.nome}
+              detalhe={a.resumo}
+              ativo={ficha.antecedente?.chave === a.chave}
+              aoTocar={() => salvar({ antecedente: a.chave })}
+            />
+          ))}
+        </div>
+      </Bloco>
+      {personalizado && (
+        <CampoTexto
+          rotulo="Nome do antecedente"
+          valor={escolhas.nomeDoAntecedente ?? ''}
+          aoMudar={(nomeDoAntecedente) => salvar({ nomeDoAntecedente })}
+        />
+      )}
+      <EscolhasDaEtapa
+        {...props}
+        etapa="pericias"
+        explicas={{ especializacao: 'Nestas, a sua proficiência conta em dobro.' }}
+      />
+      {!ficha.classe && <p className="suave">As perícias da classe aparecem depois que você a escolher.</p>}
+      <Tracos ficha={ficha} catalogo={catalogo} etapa="pericias" />
+    </>
+  )
+}
+
+export function EtapaEquipamento({ escolhas, ficha, catalogo, salvar }: PropsDaEtapa) {
+  const { classe, antecedente } = ficha
+  if (!classe) return <p className="suave">Escolha a classe primeiro: o equipamento depende dela.</p>
+
+  const { dados, faces, vezes } = classe.ouroInicial
+  const compra = !!escolhas.trocaPorOuro
+  const guardar = (grupo: string, opcao: number, escolhidos: string[]) =>
+    salvar({ equipamento: { [chaveDoGrupo(classe.chave, grupo)]: { opcao, escolhidos } } })
+  const nomes = (itens: { item: string; quantidade: number }[]) =>
+    itens.map(({ item, quantidade }) => {
+      const nome = nomeDe(item, catalogo)
+      return quantidade > 1 ? `${quantidade}× ${nome}` : nome
+    })
+
+  return (
+    <>
+      <Bloco
+        titulo="Como começar"
+        explica={
+          compra
+            ? 'Você recebe ouro no lugar do equipamento da classe e do antecedente, para comprar com o mestre. A loja ainda não existe no app: por enquanto, ele só guarda o ouro.'
+            : 'Você recebe o equipamento abaixo e o ouro do antecedente.'
+        }
+      >
+        <div className="chips">
+          <Chip
+            nome="Equipamento da classe"
+            ativo={!compra}
+            aoTocar={() => salvar({ trocaPorOuro: false })}
+          />
+          <Chip
+            nome="Comprar com ouro"
+            ativo={compra}
+            aoTocar={() => salvar({ trocaPorOuro: true })}
+          />
+        </div>
+      </Bloco>
+
+      {compra ? (
+        <Bloco
+          titulo="Ouro inicial"
+          explica={
+            ficha.ouro !== null
+              ? `${escolhas.ouroRolado} × ${vezes} = ${ficha.ouro} peças de ouro.`
+              : `Role na mesa e digite a soma. O app multiplica por ${vezes}.`
+          }
+        >
+          <div className="numeros">
+            <CampoNumero
+              key={classe.chave}
+              rotulo={`Soma de ${dados}d${faces}`}
+              min={dados}
+              max={dados * faces}
+              valor={escolhas.ouroRolado}
+              aoMudar={(valor) => salvar({ ouroRolado: valor ?? 0 })}
+            />
+          </div>
+        </Bloco>
+      ) : (
+        <>
+          {ficha.grupos.map((grupo) => (
+            <Bloco key={`${classe.chave}:${grupo.chave}`} titulo={nomeDoGrupo(grupo.chave)}>
+              {grupo.opcoes.length > 1 ? (
+                <div className="opcoes">
+                  {grupo.opcoes.map((opcao, i) => (
+                    <Cartao
+                      key={i}
+                      nome={
+                        opcao.escolher
+                          ? nomeDaCategoria(opcao.escolher.categoria, catalogo)
+                          : juntar(nomes(opcao.itens))
+                      }
+                      detalhe={
+                        opcao.escolher
+                          ? 'Você escolhe qual.'
+                          : opcao.itens
+                              .map(({ item }) => {
+                                const dado = catalogo.itens.find((x) => x.chave === item)
+                                return dado ? descreverItem(dado) : ''
+                              })
+                              .filter(Boolean)
+                              .join('; ')
+                      }
+                      ativo={grupo.opcao === i}
+                      aoTocar={() => {
+                        if (grupo.opcao !== i) guardar(grupo.chave, i, [])
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p>{juntar(nomes(grupo.opcoes[0].itens))}.</p>
+              )}
+              {grupo.escolher && (
+                <ListaDeItens
+                  key={grupo.opcao}
+                  rotulo={`Buscar em ${nomeDaCategoria(grupo.escolher.categoria, catalogo)}`}
+                  itens={grupo.possiveis}
+                  catalogo={catalogo}
+                  escolhido={grupo.escolhidos[0]}
+                  aoEscolher={(item) => guardar(grupo.chave, grupo.opcao, [item])}
+                />
+              )}
+            </Bloco>
+          ))}
+
+          {antecedente && antecedente.itens.length > 0 && (
+            <Bloco titulo={`Do antecedente ${antecedente.nome}`}>
+              <p>{juntar(nomes(antecedente.itens))}.</p>
+            </Bloco>
+          )}
+          {!antecedente ? (
+            <Bloco titulo="Ouro inicial" explica="Depende do antecedente, na etapa anterior." />
+          ) : antecedente.ouro !== undefined ? (
+            <Bloco titulo="Ouro inicial">
+              <p>
+                {antecedente.ouro} peças de ouro, do antecedente {antecedente.nome}.
+              </p>
+            </Bloco>
+          ) : (
+            <Bloco titulo="Ouro inicial" explica="Combine com o mestre.">
+              <div className="numeros">
+                <CampoNumero
+                  rotulo="Peças de ouro"
+                  min={0}
+                  valor={escolhas.ouroDoAntecedente}
+                  aoMudar={(valor) => salvar({ ouroDoAntecedente: valor ?? 0 })}
+                />
+              </div>
+            </Bloco>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+export function EtapaMagias(props: PropsDaEtapa) {
+  const { ficha, catalogo, salvar } = props
+  const [busca, setBusca] = useState('')
+  const truques = ficha.escolhas.filter((e) => e.etapa === 'magias')
+  const conjuracao = ficha.conjuracao
+
+  if (!ficha.classe) return <p className="suave">Escolha a classe primeiro: as magias dependem dela.</p>
+  if (!conjuracao && truques.length === 0) {
+    return (
+      <Bloco
+        titulo="Sem magias por enquanto"
+        explica="Sua raça e sua classe não dão magias neste nível."
+      />
+    )
+  }
+
+  const procurado = semAcento(busca)
+  const circulos = conjuracao ? conjuracao.espacos.map((_, i) => i + 1) : []
+
+  function preparar(chave: string) {
+    const { preparadas } = conjuracao!
+    salvar({
+      magiasPreparadas: preparadas.includes(chave)
+        ? preparadas.filter((c) => c !== chave)
+        : [...preparadas, chave],
+    })
+  }
+
+  return (
+    <>
+      <EscolhasDaEtapa
+        {...props}
+        etapa="magias"
+        explicas={{ truque: 'Truques se usam à vontade, sem gastar nada.' }}
+      />
+      {conjuracao && conjuracao.sempre.length > 0 && (
+        <Bloco titulo="Sempre preparadas" explica="Vêm da subclasse e não contam no limite.">
+          <p>{juntar(conjuracao.sempre.map((c) => descreverEfeito({ tipo: 'magia', magia: c }, catalogo).nome))}.</p>
+        </Bloco>
+      )}
+      {conjuracao && !ficha.atributos && (
+        <Bloco
+          titulo="Preparadas"
+          explica="Defina os atributos primeiro: o limite depende deles."
+        />
+      )}
+      {conjuracao && ficha.atributos && (
+        <Bloco
+          titulo="Preparadas"
+          nota={`${conjuracao.preparadas.length} de ${conjuracao.limite}`}
+          notaOk={conjuracao.preparadas.length === conjuracao.limite}
+          explica="Se quiser, prepare menos. Dá para trocar depois de um descanso longo."
+        >
+          <label className="campo-texto">
+            Buscar magia
+            <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          </label>
+          {!conjuracao.lista.some((m) => semAcento(m.nome).includes(procurado)) && (
+            <p className="suave">Nenhuma magia com esse nome.</p>
+          )}
+          {circulos.map((circulo) => {
+            const doCirculo = conjuracao.lista
+              .filter((m) => m.circulo === circulo && semAcento(m.nome).includes(procurado))
+              .sort((a, b) => a.nome.localeCompare(b.nome))
+            if (doCirculo.length === 0) return null
+            const espacos = conjuracao.espacos[circulo - 1]
+            return (
+              <div key={circulo} className="opcoes">
+                <h3>
+                  {circulo}º círculo <span className="suave">{espacos} espaços por dia</span>
+                </h3>
+                {doCirculo.map((m) => {
+                  const ativo = conjuracao.preparadas.includes(m.chave)
+                  const cheio = conjuracao.preparadas.length >= conjuracao.limite
+                  return (
+                    <Cartao
+                      key={m.chave}
+                      nome={m.nome}
+                      detalhe={m.resumo}
+                      extra={[m.tempo, m.alcance, m.concentracao && 'concentração', m.ritual && 'ritual']
+                        .filter(Boolean)
+                        .join(', ')}
+                      ativo={ativo}
+                      desativado={!ativo && cheio}
+                      aoTocar={() => preparar(m.chave)}
+                    />
+                  )
+                })}
+              </div>
+            )
+          })}
+        </Bloco>
+      )}
+    </>
+  )
+}
+
+const semAcento = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+
+export function ResumoDaFicha({
+  escolhas,
+  ficha,
+  catalogo,
+}: Pick<PropsDaEtapa, 'escolhas' | 'ficha' | 'catalogo'>) {
+  const { atributos, classe, subclasse, conjuracao } = ficha
+  const truques = ficha.escolhas.filter((e) => e.tipo === 'truque' && e.validas.length > 0)
+  const habilidades = ficha.partes
+    .flatMap((parte) => parte.efeitos)
+    .flatMap((e) =>
+      e.tipo === 'habilidade' || e.tipo === 'texto' ? [descreverEfeito(e, catalogo).nome] : [],
+    )
+  const nomesDasMagias = (chaves: string[]) =>
+    juntar(chaves.map((c) => catalogo.magias.find((m) => m.chave === c)?.nome ?? c))
+  const aDefinir = 'A definir'
+
+  return (
+    <>
+      <Bloco titulo={escolhas.nome.trim() || 'Sem nome'}>
+        <Resumo
+          linhas={[
+            ['Raça', ficha.raca?.nome ?? aDefinir],
+            ['Classe', classe ? [classe.nome, subclasse?.nome].filter(Boolean).join(', ') : aDefinir],
+            ['Nível', escolhas.nivel],
+            ['Antecedente', nomeDoAntecedente(escolhas, ficha) ?? aDefinir],
+            ['Pontos de vida', ficha.pv ?? aDefinir],
+            ['Classe de armadura', atributos ? ficha.ca : aDefinir],
+            ['Iniciativa', atributos ? comSinal(ficha.iniciativa) : aDefinir],
+            ['Deslocamento', ficha.deslocamento ? `${emNumero(ficha.deslocamento)} m` : aDefinir],
+            ['Ouro', ficha.ouro === null ? aDefinir : `${ficha.ouro} PO`],
+          ]}
+        />
+      </Bloco>
+      <Bloco titulo="Atributos">
+        <Resumo
+          linhas={ATRIBUTOS.map(({ chave, nome }) => [
+            nome,
+            atributos ? `${atributos[chave]} (${comSinal(ficha.mod(chave))})` : aDefinir,
+          ])}
+        />
+      </Bloco>
+      <Bloco titulo="Perícias treinadas">
+        {ficha.pericias.length === 0 ? (
+          <p className="suave">A escolher.</p>
+        ) : (
+          <Resumo
+            linhas={ficha.pericias.map((p) => [
+              p.especialista ? `${p.nome} (especialização)` : p.nome,
+              atributos ? comSinal(p.bonus) : aDefinir,
+            ])}
+          />
+        )}
+      </Bloco>
+      {classe && atributos && (
+        <Bloco titulo="Testes de resistência">
+          <Resumo
+            linhas={ATRIBUTOS.map(({ chave, nome }) => {
+              const treinado = classe.resistencias.includes(chave)
+              return [
+                treinado ? `${nome} (proficiente)` : nome,
+                comSinal(ficha.mod(chave) + (treinado ? ficha.proficiencia : 0)),
+              ]
+            })}
+          />
+        </Bloco>
+      )}
+      {ficha.proficiencias.length > 0 && (
+        <Bloco titulo="Outras proficiências">
+          <p>{juntar(
+              ficha.proficiencias.map((chave) =>
+                ficha.especialistas.has(chave)
+                  ? `${nomeDe(chave, catalogo)} (especialização)`
+                  : nomeDe(chave, catalogo),
+              ),
+            )}.</p>
+        </Bloco>
+      )}
+      {habilidades.length > 0 && (
+        <Bloco titulo="Habilidades e traços">
+          <p>{juntar(habilidades)}.</p>
+        </Bloco>
+      )}
+      {ficha.idiomas.length > 0 && (
+        <Bloco titulo="Idiomas">
+          <p>{juntar(ficha.idiomas)}.</p>
+        </Bloco>
+      )}
+      {(conjuracao || truques.length > 0) && (
+        <Bloco titulo="Magias">
+          {atributos && (
+            <Resumo
+              linhas={ficha.cds.map(({ atributo, cd }) => [`CD com ${nomeDoAtributo(atributo)}`, cd])}
+            />
+          )}
+          {truques.map((e) => (
+            <p key={e.chave}>
+              {e.titulo}: {nomesDasMagias(e.validas)}.
+            </p>
+          ))}
+          {conjuracao && conjuracao.preparadas.length > 0 && (
+            <p>Preparadas: {nomesDasMagias(conjuracao.preparadas)}.</p>
+          )}
+          {conjuracao && conjuracao.sempre.length > 0 && (
+            <p>Sempre preparadas: {nomesDasMagias(conjuracao.sempre)}.</p>
+          )}
+        </Bloco>
+      )}
+      <Bloco titulo="Equipamento">
+        <p>
+          {escolhas.trocaPorOuro
+            ? 'Nada ainda. Você começa com ouro para comprar.'
+            : ficha.itens.length > 0
+              ? `${juntar(
+                  ficha.itens.map(({ item, quantidade }) =>
+                    quantidade > 1 ? `${quantidade}× ${nomeDe(item, catalogo)}` : nomeDe(item, catalogo),
+                  ),
+                )}.`
+              : 'A escolher.'}
+        </p>
+      </Bloco>
+    </>
+  )
+}
+
+function nomeDoAntecedente(escolhas: Escolhas, ficha: FichaMontada) {
+  const personalizado = ficha.antecedente?.ouro === undefined
+  return (personalizado && escolhas.nomeDoAntecedente?.trim()) || ficha.antecedente?.nome
+}
+
+export function EtapaRevisao(props: PropsDaEtapa & { irPara: (etapa: Etapa) => void }) {
+  const { pendencias } = props.ficha
+  return (
+    <>
+      {pendencias.length > 0 && (
+        <Bloco titulo="Ainda falta" explica="Toque para ir direto à etapa.">
+          <div className="opcoes">
+            {pendencias.map((pendencia, i) => (
+              <button
+                key={i}
+                type="button"
+                className="opcao"
+                onClick={() => props.irPara(pendencia.etapa)}
+              >
+                <strong>{NOMES[pendencia.etapa]}</strong>
+                <span className="aviso">{pendencia.motivo}</span>
+              </button>
+            ))}
+          </div>
+        </Bloco>
+      )}
+      <ResumoDaFicha {...props} />
+    </>
+  )
+}

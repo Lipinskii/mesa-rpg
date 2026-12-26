@@ -25,7 +25,7 @@ body {
   line-height: 1.4;
 }
 
-h1, h2 {
+h1, h2, h3 {
   margin: 0;
   font-family: Grenze, serif;
   font-weight: 600;
@@ -39,7 +39,11 @@ h1 {
 }
 
 h2 {
-  font-size: 26px;
+  font-size: 28px;
+}
+
+h3 {
+  font-size: 24px;
 }
 
 p {
@@ -150,4 +154,14 @@ footer {
 
 p a {
   overflow-wrap: anywhere;
+}
+
+.rascunho {
+  border: 1.5px dashed var(--texto-suave);
+  background: transparent;
+}
+
+.acao {
+  color: var(--destaque);
+  font-weight: 700;
 }

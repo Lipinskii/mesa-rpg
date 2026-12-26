@@ -45,7 +45,7 @@ function Campanhas() {
 
   return (
     <>
-      <h1>Minhas campanhas</h1>
+      <h2>Minhas campanhas</h2>
 
       {campanhas === undefined && <p>Carregando…</p>}
       {campanhas?.length === 0 && (
@@ -61,7 +61,7 @@ function Campanhas() {
       ))}
 
       <form onSubmit={enviarCodigo}>
-        <h2>Entrar com código</h2>
+        <h3>Entrar com código</h3>
         <label htmlFor="codigo">Código</label>
         <input
           id="codigo"
@@ -76,7 +76,7 @@ function Campanhas() {
       </form>
 
       <form onSubmit={enviarNome}>
-        <h2>Criar campanha</h2>
+        <h3>Criar campanha</h3>
         <label htmlFor="nome">Nome</label>
         <input
           id="nome"

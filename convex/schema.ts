@@ -85,7 +85,33 @@ export default defineSchema({
     donoId: v.id("users"),
     campanhaId: v.optional(v.id("campanhas")),
     estado: v.union(v.literal("rascunho"), v.literal("pronto")),
+    // Preenchidos quando a ficha é concluída.
+    pvAtual: v.optional(v.number()),
+    pvTemporario: v.optional(v.number()),
+    dinheiro: v.optional(
+      v.object({
+        platina: v.number(),
+        ouro: v.number(),
+        electro: v.number(),
+        prata: v.number(),
+        cobre: v.number(),
+      }),
+    ),
   })
     .index("por_dono", ["donoId"])
     .index("por_campanha", ["campanhaId"]),
+
+  itensDoPersonagem: defineTable({
+    personagemId: v.id("personagens"),
+    item: v.string(),
+    quantidade: v.number(),
+    emUso: v.boolean(),
+  }).index("por_personagem", ["personagemId"]),
+
+  magiasDoPersonagem: defineTable({
+    personagemId: v.id("personagens"),
+    magia: v.string(),
+    fonte: v.string(),
+    preparada: v.union(v.literal("sempre"), v.literal("sim"), v.literal("nao")),
+  }).index("por_personagem", ["personagemId"]),
 });

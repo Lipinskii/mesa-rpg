@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
+import PersonagensNaCampanha from './PersonagensNaCampanha'
 
 function Campanha() {
   const { id = '' } = useParams()
@@ -69,6 +70,8 @@ function Campanha() {
           </li>
         ))}
       </ul>
+
+      <PersonagensNaCampanha campanhaId={id as Id<'campanhas'>} />
 
       {papel === 'jogador' && (
         <button className="discreto" onClick={sairDaCampanha}>Sair da campanha</button>

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { antecedentes } from "./dados/antecedentes";
 import { categorias } from "./dados/categorias";
 import { classes, subclasses } from "./dados/classes";
@@ -8,6 +9,7 @@ import { habilidades } from "./dados/habilidades";
 import { itens } from "./dados/itens";
 import { magias } from "./dados/magias";
 import { racas } from "./dados/racas";
+import type { Catalogo } from "./regras/ficha";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 
 const FONTE = "SRD 5.1";
@@ -55,6 +57,42 @@ export const semear = internalMutation({
       (await carregar(ctx, "magias", magias)) +
       (await carregar(ctx, "antecedentes", antecedentes));
     return { novos };
+  },
+});
+
+/** O catálogo universal e, se houver campanha, o conteúdo próprio dela. */
+export async function lerCatalogo(
+  ctx: QueryCtx,
+  campanhaId: Id<"campanhas"> | undefined,
+): Promise<Catalogo> {
+  const ler = async <T extends Tabela>(tabela: T): Promise<Doc<T>[]> => {
+    const de = (id: Id<"campanhas"> | undefined) =>
+      ctx.db
+        .query(tabela as Tabela)
+        .withIndex("por_chave", (q) => q.eq("campanhaId", id))
+        .take(2000);
+    const linhas = [...(await de(undefined)), ...(campanhaId ? await de(campanhaId) : [])];
+    return linhas.filter((linha) => !linha.arquivado) as unknown as Doc<T>[];
+  };
+  return {
+    racas: await ler("racas"),
+    classes: await ler("classes"),
+    subclasses: await ler("subclasses"),
+    habilidades: await ler("habilidades"),
+    antecedentes: await ler("antecedentes"),
+    categorias: await ler("categorias"),
+    itens: await ler("itens"),
+    magias: await ler("magias"),
+  };
+}
+
+/** Tudo o que a tela de criação precisa para mostrar as opções. */
+export const paraCriacao = query({
+  args: { campanhaId: v.optional(v.id("campanhas")) },
+  handler: async (ctx, { campanhaId }) => {
+    await exigirUsuario(ctx);
+    if (campanhaId) await exigirParticipacao(ctx, campanhaId);
+    return await lerCatalogo(ctx, campanhaId);
   },
 });
 

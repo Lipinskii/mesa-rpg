@@ -1,0 +1,61 @@
+import { useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import { Link } from 'react-router'
+import { api } from '../../convex/_generated/api'
+import type { Id } from '../../convex/_generated/dataModel'
+import { mensagemDeErro } from '../erros'
+
+/** Os personagens da pessoa nesta campanha, e os que ela pode trazer. */
+function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
+  const personagens = useQuery(api.personagens.meus)
+  const ligar = useMutation(api.personagens.ligar)
+  const desligar = useMutation(api.personagens.desligar)
+  const [erro, setErro] = useState('')
+
+  if (!personagens) return null
+  const aqui = personagens.filter((p) => p.campanha?.id === campanhaId)
+  const livres = personagens.filter((p) => !p.campanha)
+  const nomeDe = (p: { nome: string }) => p.nome.trim() || 'Personagem sem nome'
+
+  async function tentar(acao: Promise<unknown>) {
+    setErro('')
+    try {
+      await acao
+    } catch (motivo) {
+      setErro(mensagemDeErro(motivo))
+    }
+  }
+
+  return (
+    <>
+      <h2>Meus personagens aqui</h2>
+      {aqui.length === 0 && (
+        <p className="suave">
+          Nenhum ainda. {livres.length === 0 && <Link to="/">Crie um na tela inicial.</Link>}
+        </p>
+      )}
+      {aqui.map((p) => (
+        <section key={p.id} className="cartao">
+          <Link to={`/personagem/${p.id}`}><strong>{nomeDe(p)}</strong></Link>
+          <span className="suave">O mestre também tem acesso a esta ficha.</span>
+          {p.estado === 'rascunho' && <span className="aviso">Rascunho, ainda não concluído.</span>}
+          <button className="discreto" onClick={() => tentar(desligar({ personagemId: p.id }))}>
+            Tirar da campanha
+          </button>
+        </section>
+      ))}
+      {livres.map((p) => (
+        <section key={p.id} className={p.estado === 'rascunho' ? 'cartao rascunho' : 'cartao'}>
+          <strong>{nomeDe(p)}</strong>
+          {p.estado === 'rascunho' && <span className="aviso">Rascunho, ainda não concluído.</span>}
+          <button onClick={() => tentar(ligar({ personagemId: p.id, campanhaId }))}>
+            Trazer para esta campanha
+          </button>
+        </section>
+      ))}
+      {erro && <p className="aviso" role="alert">{erro}</p>}
+    </>
+  )
+}
+
+export default PersonagensNaCampanha

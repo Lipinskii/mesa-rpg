@@ -4,8 +4,10 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { api } from '../convex/_generated/api'
 import Campanha from './telas/Campanha'
 import Campanhas from './telas/Campanhas'
-import Entrar from './telas/Entrar'
 import Creditos from './telas/Creditos'
+import Personagem from './telas/criacao/Criacao'
+import Entrar from './telas/Entrar'
+import MeusPersonagens from './telas/MeusPersonagens'
 
 function App() {
   const { isLoading, isAuthenticated } = useConvexAuth()
@@ -23,7 +25,8 @@ function App() {
       </header>
       <main>
         <Routes>
-          <Route path="/" element={<Campanhas />} />
+          <Route path="/" element={<><MeusPersonagens /><Campanhas /></>} />
+          <Route path="/personagem/:id" element={<Personagem />} />
           <Route path="/campanha/:id" element={<Campanha />} />
           <Route path="/creditos" element={<Creditos />} />
           <Route

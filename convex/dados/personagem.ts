@@ -28,6 +28,8 @@ export const camposDaCriacao = {
     v.string(),
     v.object({ opcao: v.number(), escolhidos: v.array(v.string()) }),
   ),
+  magiasPreparadas: v.optional(v.array(v.string())),
+  trocaPorOuro: v.optional(v.boolean()),
   ouroDoAntecedente: v.optional(v.number()),
   ouroRolado: v.optional(v.number()),
 };

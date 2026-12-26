@@ -1,0 +1,148 @@
+import { pericias } from "../dados/pericias";
+import type { Efeito } from "../dados/tipos";
+import type { Atributos } from "./atributos";
+import type { Catalogo } from "./ficha";
+
+type Item = Catalogo["itens"][number];
+
+export const ATRIBUTOS: { chave: keyof Atributos; nome: string }[] = [
+  { chave: "forca", nome: "Força" },
+  { chave: "destreza", nome: "Destreza" },
+  { chave: "constituicao", nome: "Constituição" },
+  { chave: "inteligencia", nome: "Inteligência" },
+  { chave: "sabedoria", nome: "Sabedoria" },
+  { chave: "carisma", nome: "Carisma" },
+];
+
+const PROPRIEDADES: Record<string, string> = {
+  acuidade: "acuidade",
+  alcance: "alcance",
+  arremesso: "arremesso",
+  "duas-maos": "duas mãos",
+  especial: "especial",
+  leve: "leve",
+  municao: "munição",
+  pesada: "pesada",
+  recarga: "recarga",
+};
+
+const DANOS: Record<string, string> = {
+  concussao: "concussão",
+  corte: "corte",
+  perfuracao: "perfuração",
+};
+
+const GRUPOS_DE_EQUIPAMENTO: Record<string, string> = {
+  arma: "Arma",
+  "segunda-arma": "Segunda arma",
+  "escudo-ou-arma": "Escudo ou arma",
+  pacote: "Pacote",
+  fixo: "Você também recebe",
+};
+
+const OPCOES: Record<string, string> = {
+  artico: "Ártico",
+  costa: "Costa",
+  deserto: "Deserto",
+  floresta: "Floresta",
+  montanha: "Montanha",
+  pantano: "Pântano",
+  pradaria: "Pradaria",
+};
+
+export const comSinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+export const emNumero = (n: number) => String(n).replace(".", ",");
+export const nomeDoAtributo = (chave: string) =>
+  ATRIBUTOS.find((a) => a.chave === chave)?.nome ?? chave;
+export const nomeDoGrupo = (chave: string) => GRUPOS_DE_EQUIPAMENTO[chave] ?? chave;
+export const nomeDaOpcao = (chave: string) => OPCOES[chave] ?? chave;
+
+export function juntar(partes: string[]): string {
+  if (partes.length < 2) return partes.join("");
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
+/** O nome de uma perícia, de um item ou de uma categoria. */
+export function nomeDe(chave: string, catalogo: Catalogo): string {
+  return (
+    pericias[chave]?.nome ??
+    catalogo.itens.find((i) => i.chave === chave)?.nome ??
+    catalogo.categorias.find((c) => c.chave === chave)?.nome ??
+    chave
+  );
+}
+
+/** "Armas marciais, corpo a corpo" */
+export function nomeDaCategoria(chave: string, catalogo: Catalogo): string {
+  const nome = nomeDe(chave, catalogo);
+  const ehArma = chave.startsWith("armas-") && !nome.startsWith("Armas");
+  return ehArma ? `Armas ${nome.charAt(0).toLowerCase()}${nome.slice(1)}` : nome;
+}
+
+export function descreverItem(item: Item): string {
+  const partes: string[] = [];
+  if (item.dano) {
+    const tipo = DANOS[item.dano.tipo] ?? item.dano.tipo;
+    partes.push(`${item.dano.dados} de ${tipo}`);
+    if (item.dano.versatil) partes.push(`${item.dano.versatil} com as duas mãos`);
+  }
+  if (item.ca) {
+    partes.push("bonus" in item.ca ? `+${item.ca.bonus} na CA` : `CA ${item.ca.base}`);
+  }
+  for (const propriedade of item.propriedades ?? []) {
+    if (propriedade !== "versatil") partes.push(PROPRIEDADES[propriedade]);
+  }
+  if (item.alcance) {
+    partes.push(`${emNumero(item.alcance.normal)}/${emNumero(item.alcance.longo)} m`);
+  }
+  return partes.join(", ");
+}
+
+export function descreverEfeito(
+  efeito: Efeito,
+  catalogo: Catalogo,
+): { nome: string; texto: string } {
+  switch (efeito.tipo) {
+    case "atributo":
+      return { nome: nomeDoAtributo(efeito.atributo), texto: `${comSinal(efeito.bonus)}.` };
+    case "deslocamento":
+      return { nome: "Deslocamento", texto: `${emNumero(efeito.metros)} m.` };
+    case "idioma":
+      return { nome: "Idioma", texto: `${efeito.idioma}.` };
+    case "proficiencia":
+      return { nome: "Proficiência", texto: `${nomeDe(efeito.em, catalogo)}.` };
+    case "pvPorNivel":
+      return { nome: "Pontos de vida", texto: `${comSinal(efeito.bonus)} por nível.` };
+    case "ca":
+      return {
+        nome: "CA sem armadura",
+        texto: `${efeito.base} mais ${juntar(efeito.somar.map(nomeDoAtributo))}.`,
+      };
+    case "habilidade": {
+      const habilidade = catalogo.habilidades.find((h) => h.chave === efeito.habilidade);
+      return { nome: habilidade?.nome ?? efeito.habilidade, texto: habilidade?.resumo ?? "" };
+    }
+    case "magia": {
+      const magia = catalogo.magias.find((m) => m.chave === efeito.magia);
+      return { nome: magia?.nome ?? efeito.magia, texto: "Sempre preparada, fora do limite." };
+    }
+    case "texto":
+      return { nome: efeito.nome, texto: efeito.texto };
+  }
+}
+
+/** Os efeitos em linhas, com idiomas e proficiências reunidos em uma linha só. */
+export function descreverEfeitos(efeitos: Efeito[], catalogo: Catalogo) {
+  const linhas = efeitos
+    .filter((e) => e.tipo !== "idioma" && e.tipo !== "proficiencia")
+    .map((e) => descreverEfeito(e, catalogo));
+  const idiomas = efeitos.flatMap((e) => (e.tipo === "idioma" ? [e.idioma] : []));
+  const proficiencias = efeitos.flatMap((e) =>
+    e.tipo === "proficiencia" ? [nomeDe(e.em, catalogo)] : [],
+  );
+  if (idiomas.length) linhas.push({ nome: "Idiomas", texto: `${juntar(idiomas)}.` });
+  if (proficiencias.length) {
+    linhas.push({ nome: "Proficiências", texto: `${juntar([...new Set(proficiencias)])}.` });
+  }
+  return linhas;
+}

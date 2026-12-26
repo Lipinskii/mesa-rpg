@@ -1,5 +1,8 @@
 import { ConvexError, v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import { lerCatalogo } from "./catalogo";
 import { vMudancas } from "./dados/personagem";
 import {
   exigirDono,
@@ -7,6 +10,7 @@ import {
   exigirPersonagem,
   exigirUsuario,
 } from "./permissoes";
+import { abrirPacotes, montarFicha } from "./regras/ficha";
 
 export const comecar = mutation({
   args: {},
@@ -53,6 +57,23 @@ export const verRascunho = query({
   handler: async (ctx, { personagemId }) => await exigirPersonagem(ctx, personagemId),
 });
 
+async function nomeNoCatalogo(
+  ctx: QueryCtx,
+  tabela: "racas" | "classes",
+  chave: string | undefined,
+  personagem: Doc<"personagens">,
+): Promise<string | null> {
+  if (!chave) return null;
+  for (const campanhaId of [undefined, personagem.campanhaId]) {
+    const linha = await ctx.db
+      .query(tabela)
+      .withIndex("por_chave", (q) => q.eq("campanhaId", campanhaId).eq("chave", chave))
+      .first();
+    if (linha) return linha.nome;
+  }
+  return null;
+}
+
 export const meus = query({
   args: {},
   handler: async (ctx) => {
@@ -69,6 +90,8 @@ export const meus = query({
         id: p._id,
         nome: p.nome,
         nivel: p.nivel,
+        raca: await nomeNoCatalogo(ctx, "racas", p.raca, p),
+        classe: await nomeNoCatalogo(ctx, "classes", p.classe, p),
         estado: p.estado,
         campanha: campanha ? { id: campanha._id, nome: campanha.nome } : null,
       });
@@ -94,5 +117,75 @@ export const desligar = mutation({
   handler: async (ctx, { personagemId }) => {
     const personagem = await exigirDono(ctx, personagemId);
     await ctx.db.patch("personagens", personagem._id, { campanhaId: undefined });
+  },
+});
+
+/** Confere tudo de novo no servidor e grava a ficha, os itens e as magias de uma vez. */
+export const concluir = mutation({
+  args: { personagemId: v.id("personagens") },
+  handler: async (ctx, { personagemId }) => {
+    const personagem = await exigirPersonagem(ctx, personagemId);
+    if (personagem.estado === "pronto") return; // segundo toque no botão
+
+    const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+    const ficha = montarFicha(personagem, catalogo);
+    if (ficha.pendencias.length > 0) {
+      throw new ConvexError(`Ainda não dá para concluir. ${ficha.pendencias[0].motivo}`);
+    }
+
+    for (const { item, quantidade } of abrirPacotes(ficha.itens, catalogo)) {
+      await ctx.db.insert("itensDoPersonagem", { personagemId, item, quantidade, emUso: false });
+    }
+
+    for (const escolha of ficha.escolhas) {
+      if (escolha.tipo !== "truque") continue;
+      for (const magia of escolha.validas) {
+        await ctx.db.insert("magiasDoPersonagem", {
+          personagemId,
+          magia,
+          fonte: escolha.origem,
+          preparada: "sempre",
+        });
+      }
+    }
+    if (ficha.conjuracao) {
+      const { preparadas, sempre } = ficha.conjuracao;
+      for (const magia of preparadas) {
+        await ctx.db.insert("magiasDoPersonagem", {
+          personagemId,
+          magia,
+          fonte: ficha.classe!.nome,
+          preparada: "sim",
+        });
+      }
+      for (const magia of sempre) {
+        await ctx.db.insert("magiasDoPersonagem", {
+          personagemId,
+          magia,
+          fonte: ficha.subclasse?.nome ?? ficha.classe!.nome,
+          preparada: "sempre",
+        });
+      }
+    }
+
+    await ctx.db.patch("personagens", personagemId, {
+      estado: "pronto",
+      nome: personagem.nome.trim(),
+      pvAtual: ficha.pv!,
+      pvTemporario: 0,
+      dinheiro: { platina: 0, ouro: ficha.ouro!, electro: 0, prata: 0, cobre: 0 },
+    });
+  },
+});
+
+/** Joga fora um rascunho. Uma ficha pronta não se apaga por aqui. */
+export const descartar = mutation({
+  args: { personagemId: v.id("personagens") },
+  handler: async (ctx, { personagemId }) => {
+    const personagem = await exigirDono(ctx, personagemId);
+    if (personagem.estado !== "rascunho") {
+      throw new ConvexError("Só dá para descartar um rascunho.");
+    }
+    await ctx.db.delete("personagens", personagem._id);
   },
 });
