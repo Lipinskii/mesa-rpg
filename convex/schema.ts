@@ -1,6 +1,14 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { camposComuns, vEfeito, vEscolha } from "./dados/tipos";
+import {
+  camposComuns,
+  camposDaClasse,
+  camposDaHabilidade,
+  camposDoItem,
+  vEfeito,
+  vEscolha,
+  vNivel,
+} from "./dados/tipos";
 
 export default defineSchema({
   users: defineTable({
@@ -21,10 +29,39 @@ export default defineSchema({
   })
     .index("por_usuario", ["usuarioId"])
     .index("por_campanha_e_usuario", ["campanhaId", "usuarioId"]),
-    racas: defineTable({
+
+  racas: defineTable({
     ...camposComuns,
     racaMae: v.optional(v.string()),
     efeitos: v.array(vEfeito),
     escolhas: v.array(vEscolha),
   }).index("por_chave", ["campanhaId", "chave"]),
+
+  classes: defineTable({
+    ...camposComuns,
+    ...camposDaClasse,
+  }).index("por_chave", ["campanhaId", "chave"]),
+
+  subclasses: defineTable({
+    ...camposComuns,
+    classe: v.string(),
+    niveis: v.array(vNivel),
+  }).index("por_chave", ["campanhaId", "chave"]),
+
+  habilidades: defineTable({
+    ...camposComuns,
+    ...camposDaHabilidade,
+  }).index("por_chave", ["campanhaId", "chave"]),
+
+  categorias: defineTable({
+    ...camposComuns,
+    mae: v.optional(v.string()),
+  }).index("por_chave", ["campanhaId", "chave"]),
+
+  itens: defineTable({
+    ...camposComuns,
+    ...camposDoItem,
+  })
+    .index("por_chave", ["campanhaId", "chave"])
+    .index("por_categoria", ["campanhaId", "categoria"]),
 });

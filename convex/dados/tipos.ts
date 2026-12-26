@@ -16,6 +16,8 @@ export const vEfeito = v.union(
   v.object({ tipo: v.literal("idioma"), idioma: v.string() }),
   v.object({ tipo: v.literal("proficiencia"), em: v.string() }),
   v.object({ tipo: v.literal("pvPorNivel"), bonus: v.number() }),
+  v.object({ tipo: v.literal("ca"), base: v.number(), somar: v.array(vAtributo) }),
+  v.object({ tipo: v.literal("habilidade"), habilidade: v.string() }),
   v.object({ tipo: v.literal("texto"), nome: v.string(), texto: v.string() }),
 );
 
@@ -27,11 +29,81 @@ export const vEscolha = v.object({
     v.literal("pericia"),
     v.literal("ferramenta"),
     v.literal("truque"),
+    v.literal("especializacao"),
+    v.literal("subclasse"),
+    v.literal("opcao"),
   ),
   quantas: v.number(),
   opcoes: v.optional(v.array(v.string())),
   classe: v.optional(v.string()),
 });
+
+export const vNivel = v.object({
+  nivel: v.number(),
+  efeitos: v.array(vEfeito),
+  escolhas: v.array(vEscolha),
+  espacos: v.optional(v.array(v.number())),
+});
+
+export const vOpcaoDeEquipamento = v.object({
+  itens: v.array(v.object({ item: v.string(), quantidade: v.number() })),
+  escolher: v.optional(v.object({ categoria: v.string(), quantidade: v.number() })),
+});
+
+export const camposDaClasse = {
+  equipamento: v.array(v.object({ chave: v.string(), opcoes: v.array(vOpcaoDeEquipamento) })),
+  dadoDeVida: v.number(),
+  resistencias: v.array(vAtributo),
+  ouroInicial: v.object({ dados: v.number(), faces: v.number(), vezes: v.number() }),
+  conjuracao: v.optional(v.object({ atributo: vAtributo, prepara: v.boolean() })),
+  niveis: v.array(vNivel),
+};
+
+export const camposDaHabilidade = {
+  acao: v.union(
+    v.literal("acao"),
+    v.literal("bonus"),
+    v.literal("reacao"),
+    v.literal("passiva"),
+    v.literal("especial"),
+  ),
+  usos: v.optional(v.array(v.object({ nivel: v.number(), quantos: v.number() }))),
+  voltaNo: v.optional(v.union(v.literal("curto"), v.literal("longo"))),
+};
+
+export const vPropriedade = v.union(
+  v.literal("acuidade"),
+  v.literal("alcance"),
+  v.literal("arremesso"),
+  v.literal("duas-maos"),
+  v.literal("especial"),
+  v.literal("leve"),
+  v.literal("municao"),
+  v.literal("pesada"),
+  v.literal("recarga"),
+  v.literal("versatil"),
+);
+
+export const camposDoItem = {
+  categoria: v.string(),
+  preco: v.number(),
+  peso: v.number(),
+  dano: v.optional(
+    v.object({ dados: v.string(), tipo: v.string(), versatil: v.optional(v.string()) }),
+  ),
+  propriedades: v.optional(v.array(vPropriedade)),
+  alcance: v.optional(v.object({ normal: v.number(), longo: v.number() })),
+  ca: v.optional(
+    v.union(
+      v.object({ base: v.number(), maximoDestreza: v.optional(v.number()) }),
+      v.object({ bonus: v.number() }),
+    ),
+  ),
+  forcaMinima: v.optional(v.number()),
+  atrapalhaFurtividade: v.optional(v.boolean()),
+  metal: v.optional(v.boolean()),
+  conteudo: v.optional(v.array(v.object({ item: v.string(), quantidade: v.number() }))),
+};
 
 export const camposComuns = {
   chave: v.string(),
@@ -45,3 +117,4 @@ export const camposComuns = {
 
 export type Efeito = Infer<typeof vEfeito>;
 export type Escolha = Infer<typeof vEscolha>;
+export type Nivel = Infer<typeof vNivel>;
