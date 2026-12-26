@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { camposComuns, vEfeito, vEscolha } from "./dados/tipos";
 
 export default defineSchema({
   users: defineTable({
@@ -20,4 +21,10 @@ export default defineSchema({
   })
     .index("por_usuario", ["usuarioId"])
     .index("por_campanha_e_usuario", ["campanhaId", "usuarioId"]),
+    racas: defineTable({
+    ...camposComuns,
+    racaMae: v.optional(v.string()),
+    efeitos: v.array(vEfeito),
+    escolhas: v.array(vEscolha),
+  }).index("por_chave", ["campanhaId", "chave"]),
 });

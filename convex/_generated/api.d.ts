@@ -10,7 +10,10 @@
 
 import type * as auth from "../auth.js";
 import type * as campanhas from "../campanhas.js";
+import type * as catalogo from "../catalogo.js";
 import type * as codigo from "../codigo.js";
+import type * as dados_racas from "../dados/racas.js";
+import type * as dados_tipos from "../dados/tipos.js";
 import type * as permissoes from "../permissoes.js";
 import type * as users from "../users.js";
 
@@ -23,7 +26,10 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   campanhas: typeof campanhas;
+  catalogo: typeof catalogo;
   codigo: typeof codigo;
+  "dados/racas": typeof dados_racas;
+  "dados/tipos": typeof dados_tipos;
   permissoes: typeof permissoes;
   users: typeof users;
 }>;
