@@ -16,8 +16,10 @@ import type { DadosDoItem } from '../../../convex/regras/mesa'
 import { descreverItem, emQuilos, nomeDaCategoria } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 import AdicionarItem from './AdicionarItem'
+import AvisoDeRemovido from './AvisoDeRemovido'
 import { Dinheiro, Peso } from './Dinheiro'
 import { Grupo, Linha } from './Linha'
+import { useRemovidos } from './useRemovidos'
 
 type ItemGuardado = Doc<'itensDoPersonagem'>
 type Saida = { nome: string; guardar: ItemGuardado['_id'][] }
@@ -27,14 +29,13 @@ function Mochila(props: {
   itens: ItemGuardado[]
   catalogo: Catalogo
   numeros: ReturnType<typeof numerosDaMesa>
+  conjura: boolean
 }) {
   const { personagem, itens, catalogo, numeros } = props
   const devolver = useMutation(api.mochila.devolver)
   const [adicionando, setAdicionando] = useState(false)
   const [aberto, setAberto] = useState('')
-  // Os removidos nesta visita, do mais antigo ao mais novo.
-  const [removidos, setRemovidos] = useState<{ id: ItemGuardado['_id']; nome: string }[]>([])
-  const [erro, setErro] = useState('')
+  const removidos = useRemovidos()
 
   if (adicionando) {
     return (
@@ -48,19 +49,6 @@ function Mochila(props: {
         }}
       />
     )
-  }
-
-  const ultimo = removidos.at(-1)
-
-  async function aoDevolver() {
-    if (!ultimo) return
-    setErro('')
-    try {
-      await devolver({ itemId: ultimo.id })
-      setRemovidos(removidos.slice(0, -1))
-    } catch (motivo) {
-      setErro(mensagemDeErro(motivo))
-    }
   }
 
   const linhas = itens
@@ -81,9 +69,12 @@ function Mochila(props: {
           linhas={linhas}
           catalogo={catalogo}
           sintonizados={numeros.sintonizados}
+          conjura={props.conjura}
           aberta={aberto === item._id}
           aoTocar={() => setAberto(aberto === item._id ? '' : item._id)}
-          aoRemover={() => setRemovidos([...removidos, { id: item._id, nome }].slice(-10))}
+          aoRemover={() =>
+            removidos.lembrar({ nome, devolver: () => devolver({ itemId: item._id }) })
+          }
         />
       ))
   const emUso = mostrar(true)
@@ -91,13 +82,7 @@ function Mochila(props: {
 
   return (
     <>
-      {ultimo && (
-        <div className="recado" role="status">
-          <span>{ultimo.nome} saiu da ficha.</span>
-          <button type="button" onClick={aoDevolver}>Devolver</button>
-        </div>
-      )}
-      {erro && <p className="aviso" role="alert">{erro}</p>}
+      <AvisoDeRemovido removidos={removidos} />
       <Dinheiro personagemId={personagem._id} moedas={personagem.dinheiro} />
       <Peso peso={numeros.peso} forca={numeros.atributos[0].valor} />
       <button type="button" onClick={() => setAdicionando(true)}>Adicionar item</button>
@@ -118,6 +103,7 @@ function LinhaDoItem(props: {
   linhas: { item: ItemGuardado; dados: DadosDoItem | undefined; nome: string }[]
   catalogo: Catalogo
   sintonizados: number
+  conjura: boolean
   aberta: boolean
   aoTocar: () => void
   aoRemover: () => void
@@ -216,7 +202,7 @@ function LinhaDoItem(props: {
       {descricao && (
         <p><strong>{descricao.charAt(0).toUpperCase() + descricao.slice(1)}.</strong></p>
       )}
-      {dados?.resumo && <p>{dados.resumo}</p>}
+      {dados?.resumo && <p className="livre">{dados.resumo}</p>}
       {bonus > 0 && <p>O +{bonus} mágico soma por cima disso.</p>}
       {semEfeito && <p><strong>Sem efeito agora: você usa armadura ou escudo.</strong></p>}
       <p>
@@ -230,6 +216,9 @@ function LinhaDoItem(props: {
 
       {dados?.sintonia && (
         <>
+          {dados.soConjurador && !props.conjura && (
+            <p><strong>Pelas regras, só um conjurador sintoniza. O app só avisa.</strong></p>
+          )}
           <p>
             {item.sintonizado
               ? 'Sintonizado.'

@@ -151,3 +151,10 @@ test("o druida tem 7 truques, 16 magias de 1º círculo e 17 de 2º", () => {
   const quantas = [0, 1, 2].map((c) => doDruida.filter((magia) => magia.circulo === c).length);
   expect(quantas).toEqual([7, 16, 17]);
 });
+
+test("toda magia que um item lança existe, e todo item com magia tem cargas", () => {
+  for (const item of itens) {
+    for (const magia of item.magias ?? []) expect(chavesDe(magias)).toContain(magia);
+    expect(!!item.magias, item.nome).toBe(!!item.cargas);
+  }
+});

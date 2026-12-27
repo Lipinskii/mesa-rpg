@@ -156,6 +156,7 @@ export function numerosDaMesa(
     for (const parte of ficha.partes) {
       for (const efeito of parte.efeitos) {
         if (efeito.tipo !== "ca") continue;
+        if (efeito.habilidade && ficha.removidas.includes(efeito.habilidade)) continue;
         const valor = efeito.somar.reduce((soma, a) => soma + mod(a), efeito.base);
         if (valor <= ca) continue;
         ca = valor;

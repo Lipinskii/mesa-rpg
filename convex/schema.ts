@@ -12,6 +12,7 @@ import {
   vEscolha,
   vItemProprio,
   vNivel,
+  vPoderProprio,
 } from "./dados/tipos";
 
 export default defineSchema({
@@ -89,6 +90,10 @@ export default defineSchema({
     // Preenchidos quando a ficha é concluída.
     pvAtual: v.optional(v.number()),
     pvTemporario: v.optional(v.number()),
+    // Quanto já foi gasto de cada recurso, como "espaco:1" e "habilidade:furia".
+    gastos: v.optional(v.record(v.string(), v.number())),
+    // Habilidades da raça, da classe ou do antecedente que o jogador tirou da ficha.
+    habilidadesRemovidas: v.optional(v.array(v.string())),
     dinheiro: v.optional(
       v.object({
         platina: v.number(),
@@ -113,7 +118,18 @@ export default defineSchema({
     sintonizado: v.optional(v.boolean()),
     // Preenchido quando o item não é do catálogo; aí "item" fica vazio.
     proprio: v.optional(vItemProprio),
+    cargasGastas: v.optional(v.number()),
     // Saiu da ficha, mas ainda dá para devolver.
+    removidoEm: v.optional(v.number()),
+  }).index("por_personagem", ["personagemId"]),
+
+  // As que não vêm da raça, da classe nem do antecedente.
+  habilidadesDoPersonagem: defineTable({
+    personagemId: v.id("personagens"),
+    habilidade: v.string(),
+    fonte: v.string(),
+    foraDasRegras: v.optional(v.string()),
+    propria: v.optional(vPoderProprio),
     removidoEm: v.optional(v.number()),
   }).index("por_personagem", ["personagemId"]),
 
@@ -138,5 +154,9 @@ export default defineSchema({
     magia: v.string(),
     fonte: v.string(),
     preparada: v.union(v.literal("sempre"), v.literal("sim"), v.literal("nao")),
+    // Só nas que entraram depois da criação.
+    foraDasRegras: v.optional(v.string()), // o motivo, quando foi adicionada mesmo assim
+    propria: v.optional(vPoderProprio), // aí "magia" fica vazio
+    removidoEm: v.optional(v.number()),
   }).index("por_personagem", ["personagemId"]),
 });

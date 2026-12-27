@@ -227,3 +227,20 @@
 .historico li span:last-child { flex-shrink: 0; }
 
 .ficha button:focus-visible { outline: 3px solid var(--texto); outline-offset: -3px; }
+
+.painel .contador button, .linha-ficha .contador button { width: 46px; min-height: 46px; padding: 0; font-size: 22px; }
+.painel .contador button { border: 1.5px solid var(--texto-suave); background: transparent; color: var(--texto); }
+.contador output { white-space: nowrap; }
+.painel .par { align-items: baseline; }
+.caixa .circulo { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; text-align: left; }
+.caixa .circulo > span:first-child, .oferta.marcar > span { display: flex; flex-direction: column; min-width: 0; }
+.caixa .circulo > span:first-child > span { font-weight: 500; font-size: 15px; }
+.caixa .circulo > span:last-child { flex-shrink: 0; }
+.caixa .par { align-items: center; }
+.caixa .par .vazado { flex-shrink: 0; }
+.adicionar .oferta.marcar { flex-direction: row; align-items: center; gap: 12px; cursor: pointer; }
+.adicionar .oferta.marcar:has(input:disabled) { opacity: 0.55; }
+.topo-fixo .acoes { flex-wrap: nowrap; }
+.motivo { color: var(--aviso); }
+
+.livre { white-space: pre-line; overflow-wrap: anywhere; }

@@ -64,6 +64,7 @@ export function Dinheiro(props: {
         ? `São precisas ${minimo} ${moeda.sigla} para 1 ${sigla}.`
         : `Cada ${moeda.sigla} vale ${calcularTroca(moeda.chave, para, 1).recebe} ${sigla}.`
     }
+    if (quantas > tem(moeda.chave)) return `Você só tem ${tem(moeda.chave)} ${moeda.sigla}.`
     const sobra = troca.sobra > 0 ? ` Sobram ${troca.sobra} ${moeda.sigla}.` : ''
     return `${troca.usa} ${moeda.sigla} viram ${troca.recebe} ${sigla}.${sobra}`
   }

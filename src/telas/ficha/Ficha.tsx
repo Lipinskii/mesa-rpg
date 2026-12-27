@@ -5,24 +5,26 @@ import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import { montarFicha } from '../../../convex/regras/ficha'
 import type { Catalogo, FichaMontada } from '../../../convex/regras/ficha'
-import { habilidadesDaFicha } from '../../../convex/regras/habilidades'
+import { ataquesDeMagia, comBordaoMistico } from '../../../convex/regras/magias'
 import { numerosDaMesa } from '../../../convex/regras/mesa'
 import {
   comSinal,
   juntar,
   nomeDaMedida,
   nomeDe,
-  nomeDoAtributo,
 } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 import { Grupo, Linha } from './Linha'
 import Anotacoes from './Anotacoes'
+import Habilidades from './Habilidades'
+import Magias from './Magias'
 import Mochila from './Mochila'
+import Triangulo from './Triangulo'
 import Vida from './Vida'
-import { ACOES, USOS_DAS_PERICIAS, USOS_DOS_ATRIBUTOS } from './usos'
+import { USOS_DAS_PERICIAS, USOS_DOS_ATRIBUTOS } from './usos'
 import './ficha.css'
 
-type Dados = FunctionReturnType<typeof api.fichas.ver>
+export type Dados = FunctionReturnType<typeof api.fichas.ver>
 type Numeros = ReturnType<typeof numerosDaMesa>
 
 const ABAS = ['Ficha', 'Perícias', 'Habilidades', 'Magias', 'Mochila', 'Anotações'] as const
@@ -62,6 +64,14 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
     personagem.dinheiro,
   )
   const maximo = ficha.pv ?? 1
+  const ataques = [
+    ...comBordaoMistico(numeros.ataques, dados.magias, ficha, catalogo),
+    ...ataquesDeMagia(dados.magias, ficha, catalogo),
+  ]
+  const marcada = (nome: string) =>
+    visaoDoMestre &&
+    ((nome === 'Magias' && dados.magias.some((m) => m.foraDasRegras)) ||
+      (nome === 'Habilidades' && dados.habilidades.some((h) => h.foraDasRegras)))
 
   const quadros = [
     {
@@ -142,21 +152,22 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
       >
         {ABAS.filter((nome) => !visaoDoMestre || nome !== 'Anotações').map((nome) => (
           <button key={nome} type="button" aria-pressed={aba === nome} onClick={() => setAba(nome)}>
-            {nome}
+            {nome} {marcada(nome) && <Triangulo />}
           </button>
         ))}
       </div>
 
-      {aba === 'Ficha' && <AbaFicha numeros={numeros} mudancas={dados.mudancas} />}
+      {aba === 'Ficha' && <AbaFicha numeros={numeros} ataques={ataques} mudancas={dados.mudancas} />}
       {aba === 'Perícias' && <AbaPericias numeros={numeros} ficha={ficha} catalogo={catalogo} />}
-      {aba === 'Habilidades' && <AbaHabilidades ficha={ficha} catalogo={catalogo} />}
-      {aba === 'Magias' && <AbaMagias ficha={ficha} dados={dados} catalogo={catalogo} />}
+      {aba === 'Habilidades' && <Habilidades ficha={ficha} dados={dados} catalogo={catalogo} />}
+      {aba === 'Magias' && <Magias ficha={ficha} dados={dados} catalogo={catalogo} />}
       {aba === 'Mochila' && (
         <Mochila
           personagem={personagem}
           itens={dados.itens}
           catalogo={catalogo}
           numeros={numeros}
+          conjura={!!ficha.conjuracao}
         />
       )}
       {aba === 'Anotações' && !visaoDoMestre && <Anotacoes personagemId={personagem._id} />}
@@ -172,7 +183,12 @@ function origemDoPv(metodo: string | undefined, nivel: number, ficha: FichaMonta
   return `Máximo: o ${dado} inteiro no nível 1, ${depois} nos seguintes e ${constituicao}.`
 }
 
-function AbaFicha({ numeros, mudancas }: { numeros: Numeros; mudancas: Dados['mudancas'] }) {
+function AbaFicha(props: {
+  numeros: Numeros
+  ataques: Numeros['ataques']
+  mudancas: Dados['mudancas']
+}) {
+  const { numeros, ataques, mudancas } = props
   const [atributo, setAtributo] = useState('')
   const [ataque, setAtaque] = useState('')
   const [historico, setHistorico] = useState(false)
@@ -211,7 +227,7 @@ function AbaFicha({ numeros, mudancas }: { numeros: Numeros; mudancas: Dados['mu
       </Grupo>
 
       <Grupo titulo="Ataques">
-        {numeros.ataques.map((a) => (
+        {ataques.map((a) => (
           <div key={a.chave} className="linha-ficha">
             <button
               type="button"
@@ -328,109 +344,6 @@ function AbaPericias(props: { numeros: Numeros; ficha: FichaMontada; catalogo: C
           </p>
         </Grupo>
       )}
-    </>
-  )
-}
-
-function AbaHabilidades({ ficha, catalogo }: { ficha: FichaMontada; catalogo: Catalogo }) {
-  const [aberta, setAberta] = useState('')
-  const habilidades = habilidadesDaFicha(ficha, catalogo)
-  // O que vem da classe primeiro: é o que mais se usa na mesa.
-  const origens = [...new Set(ficha.partes.map((parte) => parte.origem))].reverse()
-
-  return origens.map((origem) => {
-    const desta = habilidades.filter((h) => h.origem === origem)
-    if (desta.length === 0) return null
-    return (
-      <Grupo key={origem} titulo={origem}>
-        {desta.map((h) => (
-          <Linha
-            key={h.chave}
-            nome={h.nome}
-            detalhe={h.escolhido ?? ACOES[h.acao]}
-            aberta={aberta === h.chave}
-            aoTocar={() => setAberta(aberta === h.chave ? '' : h.chave)}
-          >
-            {h.escolhido && <p><strong>{h.escolhido}.</strong></p>}
-            <p>{h.texto}</p>
-          </Linha>
-        ))}
-      </Grupo>
-    )
-  })
-}
-
-function AbaMagias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }) {
-  const [aberta, setAberta] = useState('')
-  const { ficha, dados, catalogo } = props
-  const magias = dados.magias.flatMap((minha) => {
-    const magia = catalogo.magias.find((m) => m.chave === minha.magia)
-    return magia ? [{ minha, magia }] : []
-  })
-  if (magias.length === 0) {
-    return (
-      <Grupo titulo="Nenhuma magia">
-        <p className="suave">Sua raça e sua classe não dão magias neste nível.</p>
-      </Grupo>
-    )
-  }
-  const circulos = [...new Set(magias.map(({ magia }) => magia.circulo))].sort((a, b) => a - b)
-
-  return (
-    <>
-      <p>
-        {ficha.cds.map(({ atributo, cd }) => (
-          <span key={atributo} className="par">
-            <span className="suave">Com {nomeDoAtributo(atributo)}</span>
-            <strong>CD {cd}, ataque {comSinal(cd - 8)}</strong>
-          </span>
-        ))}
-      </p>
-      {circulos.map((circulo) => {
-        const espacos = ficha.conjuracao?.espacos[circulo - 1]
-        return (
-          <Grupo
-            key={circulo}
-            titulo={circulo === 0 ? 'Truques' : `${circulo}º círculo`}
-            nota={circulo === 0 ? 'Sem gasto' : espacos ? `${espacos} espaços por dia` : undefined}
-          >
-            {magias
-              .filter(({ magia }) => magia.circulo === circulo)
-              .sort((a, b) => a.magia.nome.localeCompare(b.magia.nome))
-              .map(({ minha, magia }) => {
-                const { verbal, somatico, material } = magia.componentes
-                const componentes = [verbal && 'verbal', somatico && 'somático', material]
-                  .filter((c) => typeof c === 'string')
-                return (
-                  <Linha
-                    key={minha._id}
-                    nome={magia.nome}
-                    detalhe={`${magia.tempo}, ${magia.alcance.charAt(0).toLowerCase()}${magia.alcance.slice(1)}`}
-                    aberta={aberta === minha._id}
-                    aoTocar={() => setAberta(aberta === minha._id ? '' : minha._id)}
-                  >
-                    <p>{magia.resumo}</p>
-                    {magia.emNivelMaior && <p>Em círculo maior: {magia.emNivelMaior}</p>}
-                    <p>
-                      Duração: {magia.duracao.toLowerCase()}
-                      {magia.concentracao && !/concentra/i.test(magia.duracao)
-                        ? ', com concentração'
-                        : ''}
-                      .
-                    </p>
-                    {componentes.length > 0 && <p>Componentes: {juntar(componentes)}.</p>}
-                    <p>
-                      <strong>
-                        Vem de {minha.fonte}
-                        {circulo > 0 && minha.preparada === 'sempre' ? ', sempre preparada' : ''}.
-                      </strong>
-                    </p>
-                  </Linha>
-                )
-              })}
-          </Grupo>
-        )
-      })}
     </>
   )
 }

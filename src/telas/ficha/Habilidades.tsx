@@ -1,0 +1,134 @@
+import { useState } from 'react'
+import { useMutation } from 'convex/react'
+import { api } from '../../../convex/_generated/api'
+import type { Catalogo, FichaMontada } from '../../../convex/regras/ficha'
+import { habilidadesNaMesa } from '../../../convex/regras/habilidades'
+import type { HabilidadeDaFicha } from '../../../convex/regras/habilidades'
+import { mensagemDeErro } from '../../erros'
+import AdicionarPoder from './AdicionarPoder'
+import AvisoDeRemovido from './AvisoDeRemovido'
+import Contador from './Contador'
+import type { Dados } from './Ficha'
+import { Grupo, Linha } from './Linha'
+import { useRemovidos } from './useRemovidos'
+import { ACOES } from './usos'
+
+const VOLTA = { curto: 'curto ou longo', longo: 'longo' }
+
+function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }) {
+  const { ficha, dados, catalogo } = props
+  const { personagem, visaoDoMestre } = dados
+  const personagemId = personagem._id
+  const mudarGasto = useMutation(api.poderes.mudarGasto)
+  const remover = useMutation(api.poderes.removerHabilidade)
+  const devolver = useMutation(api.poderes.devolverHabilidade)
+  const removidos = useRemovidos()
+  const [adicionando, setAdicionando] = useState(false)
+  const [aberta, setAberta] = useState('')
+  const [erro, setErro] = useState('')
+
+  if (adicionando) {
+    return (
+      <AdicionarPoder
+        tipo="habilidade"
+        dados={dados}
+        ficha={ficha}
+        catalogo={catalogo}
+        aoFechar={() => setAdicionando(false)}
+      />
+    )
+  }
+
+  async function tentar(acao: Promise<unknown>) {
+    setErro('')
+    try {
+      await acao
+      return true
+    } catch (motivo) {
+      setErro(mensagemDeErro(motivo))
+      return false
+    }
+  }
+
+  async function aoRemover(h: HabilidadeDaFicha) {
+    const alvo = { personagemId, chave: h.chave }
+    if (await tentar(remover(alvo))) {
+      removidos.lembrar({ nome: h.nome, devolver: () => devolver(alvo) })
+    }
+  }
+
+  const habilidades = habilidadesNaMesa(
+    ficha,
+    catalogo,
+    dados.habilidades,
+    personagem.habilidadesRemovidas,
+  )
+  // O que vem da classe primeiro: é o que mais se usa na mesa.
+  const daFicha = [...new Set(ficha.partes.map((parte) => parte.origem))].reverse()
+  const origens = [...new Set([...daFicha, ...habilidades.map((h) => h.origem)])]
+
+  return (
+    <>
+      <AvisoDeRemovido removidos={removidos} />
+      <button type="button" onClick={() => setAdicionando(true)}>Adicionar habilidade</button>
+      {origens.map((origem) => {
+        const desta = habilidades.filter((h) => h.origem === origem)
+        if (desta.length === 0) return null
+        return (
+          <Grupo key={origem} titulo={origem === 'Outra' ? 'De outra fonte' : origem}>
+            {desta.map((h) => {
+              const gasto = h.usos ? (personagem.gastos?.[h.usos.recurso] ?? 0) : 0
+              const resta = h.usos ? Math.max(0, h.usos.total - gasto) : 0
+              return (
+                <Linha
+                  key={h.chave}
+                  nome={h.nome}
+                  marca={visaoDoMestre && !!h.adicionada?.foraDasRegras}
+                  detalhe={[
+                    h.escolhido ?? (h.adicionada?.propria ? '' : ACOES[h.acao]),
+                    h.adicionada?.propria && 'personalizado',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                  direita={h.usos ? `${resta} de ${h.usos.total}` : undefined}
+                  aberta={aberta === h.chave}
+                  aoTocar={() => {
+                    setAberta(aberta === h.chave ? '' : h.chave)
+                    setErro('')
+                  }}
+                >
+                  {h.escolhido && <p><strong>{h.escolhido}.</strong></p>}
+                  {h.texto && <p className="livre">{h.texto}</p>}
+                  {h.usos && (
+                    <>
+                      <Contador
+                        nome="Usos"
+                        resta={resta}
+                        total={h.usos.total}
+                        aoGastar={() =>
+                          tentar(mudarGasto({ personagemId, recurso: h.usos!.recurso, quantos: 1 }))
+                        }
+                        aoDevolver={() =>
+                          tentar(mudarGasto({ personagemId, recurso: h.usos!.recurso, quantos: -1 }))
+                        }
+                      />
+                      <p>Os usos voltam no descanso {VOLTA[h.usos.voltaNo]}.</p>
+                    </>
+                  )}
+                  {h.adicionada?.foraDasRegras && <p><strong>{h.adicionada.foraDasRegras}</strong></p>}
+                  {erro && <p role="alert"><strong>{erro}</strong></p>}
+                  <button type="button" className="remover" onClick={() => aoRemover(h)}>
+                    Remover da ficha
+                  </button>
+                </Linha>
+              )
+            })}
+          </Grupo>
+        )
+      })}
+      {habilidades.length === 0 && <p className="suave">Nenhuma habilidade na ficha.</p>}
+    </>
+  )
+}
+
+export default Habilidades

@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react'
+import Triangulo from './Triangulo'
 
 /** Uma linha que abre a caixa amarela com a explicação. Tocar de novo fecha. */
 export function Linha(props: {
   nome: string
   detalhe?: string
   direita?: string
+  /** O triângulo de "fora das regras", só na visão do mestre. */
+  marca?: boolean
+  apagada?: boolean
   aberta: boolean
   aoTocar: () => void
   children: ReactNode
@@ -13,7 +17,9 @@ export function Linha(props: {
     <div className="linha-ficha">
       <button type="button" aria-expanded={props.aberta} onClick={props.aoTocar}>
         <span>
-          <strong>{props.nome}</strong>
+          <strong className={props.apagada ? 'suave' : undefined}>
+            {props.nome} {props.marca && <Triangulo />}
+          </strong>
           {props.detalhe && <span className="suave">{props.detalhe}</span>}
         </span>
         {props.direita && <strong className="direita">{props.direita}</strong>}

@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { anotarMudanca, exigirPronta, itensDe, pvMaximoDe } from "./apoio";
+import { anotarMudanca, exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
 import { catalogoDoPersonagem } from "./catalogo";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 import { montarFicha } from "./regras/ficha";
@@ -21,10 +21,8 @@ export const ver = query({
       jogador: dono?.nome ?? "",
       campanha: campanha ? { id: campanha._id, nome: campanha.nome } : null,
       itens: await itensDe(ctx, personagem._id),
-      magias: await ctx.db
-        .query("magiasDoPersonagem")
-        .withIndex("por_personagem", (q) => q.eq("personagemId", personagem._id))
-        .take(500),
+      magias: await magiasDe(ctx, personagem._id),
+      habilidades: await habilidadesDe(ctx, personagem._id),
       mudancas: await ctx.db
         .query("mudancasDoMestre")
         .withIndex("por_personagem", (q) => q.eq("personagemId", personagem._id))
@@ -100,7 +98,12 @@ export const daCampanha = query({
     const lista = [];
     for (const personagem of await prontasNaCampanha(ctx, campanhaId)) {
       const dono = await ctx.db.get("users", personagem.donoId);
+      const poderes = [
+        ...(await magiasDe(ctx, personagem._id)),
+        ...(await habilidadesDe(ctx, personagem._id)),
+      ];
       lista.push({
+        foraDasRegras: poderes.some((p) => p.foraDasRegras),
         personagem,
         jogador: dono?.nome ?? "",
         itens: (await itensDe(ctx, personagem._id)).filter((i) => i.emUso),

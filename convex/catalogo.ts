@@ -115,7 +115,11 @@ export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"perso
     itens: [],
     magias: [],
   };
-  return { ...catalogo, lerItem: (chave: string) => ler("itens", chave) };
+  return {
+    ...catalogo,
+    lerItem: (chave: string) => ler("itens", chave),
+    lerHabilidade: (chave: string) => ler("habilidades", chave),
+  };
 }
 
 /** Tudo o que a tela de criação precisa para mostrar as opções. */

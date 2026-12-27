@@ -222,7 +222,12 @@ export const classes: Classe[] = [
           { tipo: "proficiencia", em: "armas-marciais" },
           { tipo: "habilidade", habilidade: "furia" },
           { tipo: "habilidade", habilidade: "defesa-sem-armadura" },
-          { tipo: "ca", base: 10, somar: ["destreza", "constituicao"] },
+          {
+            tipo: "ca",
+            base: 10,
+            somar: ["destreza", "constituicao"],
+            habilidade: "defesa-sem-armadura",
+          },
         ],
         escolhas: [
           {

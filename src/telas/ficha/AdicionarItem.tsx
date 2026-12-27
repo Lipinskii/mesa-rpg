@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -80,6 +80,7 @@ function DaLista(props: {
 }) {
   const { catalogo } = props
   const adicionar = useMutation(api.mochila.adicionar)
+  const ultimo = useRef({ chave: '', vezes: 0, momento: -Infinity })
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('')
   const [erro, setErro] = useState('')
@@ -94,11 +95,14 @@ function DaLista(props: {
   )
   const grupos = catalogo.categorias.filter((c) => achados.some((i) => i.categoria === c.chave))
 
-  async function aoAdicionar(item: Catalogo['itens'][number]) {
+  async function aoAdicionar(item: Catalogo['itens'][number], momento: number) {
+    if (momento - ultimo.current.momento < 500) return // toque duplo
+    const vezes = ultimo.current.chave === item.chave ? ultimo.current.vezes + 1 : 1
+    ultimo.current = { chave: item.chave, vezes, momento }
     setErro('')
     try {
       await adicionar({ personagemId: props.personagemId, item: item.chave, quantidade: 1 })
-      props.aoEntrar(`${item.nome} entrou na mochila.`)
+      props.aoEntrar(`${item.nome} entrou na mochila${vezes > 1 ? `, ${vezes} vezes` : ''}.`)
     } catch (motivo) {
       setErro(mensagemDeErro(motivo))
     }
@@ -144,7 +148,7 @@ function DaLista(props: {
                   <button
                     type="button"
                     aria-label={`Adicionar ${item.nome}`}
-                    onClick={() => aoAdicionar(item)}
+                    onClick={(e) => aoAdicionar(item, e.timeStamp)}
                   >
                     Adicionar
                   </button>

@@ -4,6 +4,7 @@ import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { montarFicha } from '../../convex/regras/ficha'
 import { numerosDaMesa } from '../../convex/regras/mesa'
+import Triangulo from './ficha/Triangulo'
 
 const ESTADOS = { bem: 'Bem', ferido: 'Ferido', caido: 'Caído' }
 
@@ -22,14 +23,16 @@ export function FichasParaOMestre({ campanhaId }: { campanhaId: Id<'campanhas'> 
         </p>
       )}
       <div className="tela-do-mestre">
-        {fichas.map(({ personagem, jogador, itens }) => {
+        {fichas.map(({ personagem, jogador, itens, foraDasRegras }) => {
           const ficha = montarFicha(personagem, catalogo)
           const numeros = numerosDaMesa(personagem, ficha, itens, catalogo)
           const maximo = ficha.pv ?? 1
           const temporarios = personagem.pvTemporario ?? 0
           return (
             <Link key={personagem._id} to={`/personagem/${personagem._id}`} className="cartao">
-              <strong>{personagem.nome}</strong>
+              <strong>
+              {personagem.nome} {foraDasRegras && <Triangulo />}
+            </strong>
               <span className="suave">
                 {[ficha.raca?.nome, ficha.classe?.nome, `nível ${personagem.nivel}`]
                   .filter(Boolean)

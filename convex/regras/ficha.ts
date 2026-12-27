@@ -23,7 +23,8 @@ export type Catalogo = {
   magias: Doc<"magias">[];
 };
 
-export type Escolhas = Pick<Doc<"personagens">, keyof typeof camposDaCriacao>;
+export type Escolhas = Pick<Doc<"personagens">, keyof typeof camposDaCriacao> &
+  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas">>;
 
 export const ETAPAS = [
   "nome",
@@ -58,7 +59,8 @@ export type EscolhaPronta = {
   invalidas: string[];
 };
 
-const ATRIBUTO_DA_LISTA: Record<string, keyof Atributos> = {
+/** O atributo de quem conjura por cada lista de classe. */
+export const ATRIBUTO_DA_LISTA: Record<string, keyof Atributos> = {
   bardo: "carisma",
   bruxo: "carisma",
   clerigo: "sabedoria",
@@ -97,6 +99,7 @@ function etapaDaEscolha(tipo: Escolha["tipo"], origem: Etapa): Etapa {
 }
 
 export function montarFicha(p: Escolhas, catalogo: Catalogo) {
+  const removidas = p.habilidadesRemovidas ?? [];
   const raca = catalogo.racas.find((r) => r.chave === p.raca);
   const racaMae = raca && catalogo.racas.find((r) => r.chave === raca.racaMae);
   const temSubRacas = !!raca && catalogo.racas.some((r) => r.racaMae === raca.chave);
@@ -213,12 +216,16 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   if (classe && atributos && !problemaAtributos && pvDefinido) {
     const porNivel =
       p.metodoPv === "rolagem" ? rolagens : rolagens.map(() => mediaDoDado(classe.dadoDeVida));
-    const extra = efeitos.reduce((n, e) => (e.tipo === "pvPorNivel" ? n + e.bonus : n), 0);
+    const extra = removidas.includes("pv-por-nivel")
+      ? 0
+      : efeitos.reduce((n, e) => (e.tipo === "pvPorNivel" ? n + e.bonus : n), 0);
     pv = pvMaximo(classe.dadoDeVida, mod("constituicao"), porNivel) + extra * p.nivel;
   }
 
   const especialistas = new Set(
-    escolhas.filter((e) => e.tipo === "especializacao").flatMap((e) => e.validas),
+    escolhas
+      .filter((e) => e.tipo === "especializacao" && !removidas.includes(e.chave))
+     .flatMap((e) => e.validas),
   );
   const periciasConhecidas = Object.entries(pericias)
     .filter(([chave]) => jaTem.has(chave))
@@ -398,6 +405,8 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const deslocamento = efeitos.reduce((d, e) => (e.tipo === "deslocamento" ? e.metros : d), 0);
 
   return {
+    nivel: p.nivel,
+    removidas,
     raca,
     racaMae,
     classe,

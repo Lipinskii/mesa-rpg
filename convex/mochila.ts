@@ -128,11 +128,12 @@ async function guardarNaMochila(
   personagem: Doc<"personagens">,
   item: string,
   quantidade: number,
+  separado: boolean,
 ) {
   const linhas = await itensDe(ctx, personagem._id);
   // Soma ao que já existe, menos nos que têm bônus: um +1 não se mistura com os comuns.
   const igual = linhas.find((l) => l.item === item && !l.proprio && !l.bonus);
-  if (igual) {
+  if (igual && !separado) {
     conferirQuantidade(igual.quantidade + quantidade, 1);
     await ctx.db.patch("itensDoPersonagem", igual._id, {
       quantidade: igual.quantidade + quantidade,
@@ -158,8 +159,12 @@ export const adicionar = mutation({
     const dados = await lerItem(item);
     if (!dados || dados.arquivado) throw new ConvexError("Este item não está no catálogo.");
 
+    if (dados.cargas && quantidade > 1) throw new ConvexError("Adicione um de cada vez.");
     for (const parte of dados.conteudo ?? [{ item, quantidade: 1 }]) {
-      await guardarNaMochila(ctx, personagem, parte.item, parte.quantidade * quantidade);
+      // Cada varinha tem as suas cargas, então não se somam.
+      await guardarNaMochila(
+        ctx, personagem, parte.item, parte.quantidade * quantidade, !!dados.cargas,
+      );
     }
     const quantos = quantidade > 1 ? `${quantidade}× ` : "";
     await anotarMudanca(ctx, personagem, quantos + dados.nome, "", "entrou na mochila");
@@ -251,9 +256,12 @@ export const adicionarProprio = mutation({
 export const mudarQuantidade = mutation({
   args: { itemId: v.id("itensDoPersonagem"), diferenca: v.number() },
   handler: async (ctx, { itemId, diferenca }) => {
-    const { guardado, personagem, nome } = await exigirItem(ctx, itemId);
+    const { guardado, personagem, dados, nome } = await exigirItem(ctx, itemId);
     if (!Number.isInteger(diferenca)) throw new ConvexError("Use um número inteiro.");
     const quantidade = Math.max(0, guardado.quantidade + diferenca);
+    if (dados?.cargas && quantidade > 1) {
+      throw new ConvexError("Cada um tem as suas cargas. Para ter outro, use Adicionar item.");
+    }
     conferirQuantidade(quantidade, 0);
     const usadas = Math.min(emUsoDe(guardado), quantidade);
     await ctx.db.patch("itensDoPersonagem", itemId, {
@@ -290,6 +298,29 @@ export const mudarBonus = mutation({
       `Bônus de ${nome}`,
       guardado.bonus ? `+${guardado.bonus}` : "nenhum",
       bonus ? `+${bonus}` : "nenhum",
+    );
+  },
+});
+
+/** Gasta (negativo) ou repõe (positivo) cargas de um item, como uma varinha. */
+export const mudarCargas = mutation({
+  args: { itemId: v.id("itensDoPersonagem"), diferenca: v.number() },
+  handler: async (ctx, { itemId, diferenca }) => {
+    const { guardado, personagem, dados, nome } = await exigirItem(ctx, itemId);
+    if (!dados?.cargas) throw new ConvexError(`${nome} não tem cargas.`);
+    if (!Number.isInteger(diferenca)) throw new ConvexError("Use um número inteiro.");
+    const { total } = dados.cargas;
+    const gastas = guardado.cargasGastas ?? 0;
+    if (diferenca < 0 && gastas - diferenca > total) {
+      throw new ConvexError(`${nome} só tem ${total - gastas} de ${total} cargas.`);
+    }
+    if (diferenca < 0 && dados.sintonia && !guardado.sintonizado) {
+      throw new ConvexError(`Sintonize ${nome} antes de usar.`);
+    }
+    const novas = Math.max(0, gastas - diferenca);
+    await ctx.db.patch("itensDoPersonagem", itemId, { cargasGastas: novas || undefined });
+    await anotarMudanca(
+      ctx, personagem, `Cargas de ${nome}`, String(total - gastas), String(total - novas),
     );
   },
 });

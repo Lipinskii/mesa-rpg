@@ -3,6 +3,7 @@ import { catalogoDeTeste as catalogo, barbaro, druida, ladina } from "./exemplos
 import { montarFicha } from "./ficha";
 import type { Escolhas } from "./ficha";
 import { habilidadesDaFicha } from "./habilidades";
+import { numerosDaMesa } from "./mesa";
 import { MOEDAS, calcularTroca } from "./moedas";
 
 const de = (escolhas: Escolhas) => habilidadesDaFicha(montarFicha(escolhas, catalogo), catalogo);
@@ -48,4 +49,24 @@ test("nenhuma troca de moedas cria nem perde dinheiro", () => {
       }
     }
   }
+});
+
+test("tirar uma habilidade da ficha muda os números dela", () => {
+  const com = (escolhas: Escolhas, ...habilidadesRemovidas: string[]) => {
+    const p = { ...escolhas, habilidadesRemovidas };
+    const ficha = montarFicha(p, catalogo);
+    return { ficha, numeros: numerosDaMesa(p, ficha, [], catalogo) };
+  };
+  expect(com(barbaro).numeros.ca.valor).toBe(14);
+  expect(com(barbaro, "defesa-sem-armadura").numeros.ca.valor).toBe(12);
+  const furtividade = (r: ReturnType<typeof com>) =>
+    r.numeros.pericias.find((p) => p.chave === "furtividade")!.bonus;
+  expect(furtividade(com(ladina))).toBe(7);
+  const semEspecializacao = com(ladina, "ladino-especializacao");
+  expect(furtividade(semEspecializacao)).toBe(5);
+  // Continua conhecida, para poder voltar.
+  const nomes = habilidadesDaFicha(semEspecializacao.ficha, catalogo).map((h) => h.nome);
+  expect(nomes).toContain("Especialização");
+  const anao = { ...barbaro, raca: "anao-da-colina" };
+  expect(com(anao).ficha.pv! - com(anao, "pv-por-nivel").ficha.pv!).toBe(3);
 });

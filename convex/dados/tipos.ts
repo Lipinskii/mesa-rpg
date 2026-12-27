@@ -16,7 +16,13 @@ export const vEfeito = v.union(
   v.object({ tipo: v.literal("idioma"), idioma: v.string() }),
   v.object({ tipo: v.literal("proficiencia"), em: v.string() }),
   v.object({ tipo: v.literal("pvPorNivel"), bonus: v.number() }),
-  v.object({ tipo: v.literal("ca"), base: v.number(), somar: v.array(vAtributo) }),
+  v.object({
+    tipo: v.literal("ca"),
+    base: v.number(),
+    somar: v.array(vAtributo),
+    // Se o jogador tirar esta habilidade da ficha, a CA deixa de valer.
+    habilidade: v.optional(v.string()),
+  }),
   v.object({ tipo: v.literal("habilidade"), habilidade: v.string() }),
   v.object({ tipo: v.literal("magia"), magia: v.string() }),
   v.object({ tipo: v.literal("texto"), nome: v.string(), texto: v.string() }),
@@ -106,9 +112,13 @@ export const camposDoItem = {
   atrapalhaFurtividade: v.optional(v.boolean()),
   metal: v.optional(v.boolean()),
   conteudo: v.optional(v.array(v.object({ item: v.string(), quantidade: v.number() }))),
+  // Itens que lançam magias, como varinhas. "voltam" explica como as cargas são repostas.
+  magias: v.optional(v.array(v.string())),
+  cargas: v.optional(v.object({ total: v.number(), voltam: v.string() })),
   // Itens mágicos. Os de vestir só valem em uso; os de sintonia, também sintonizados.
   vestivel: v.optional(v.boolean()),
   sintonia: v.optional(v.boolean()),
+  soConjurador: v.optional(v.boolean()),
   bonus: v.optional(
     v.object({
       ca: v.optional(v.number()),
@@ -117,6 +127,14 @@ export const camposDoItem = {
     }),
   ),
 };
+
+/** Uma magia ou habilidade que o jogador escreveu. */
+export const vPoderProprio = v.object({
+  nome: v.string(),
+  resumo: v.string(),
+  usos: v.optional(v.number()),
+  voltaNo: camposDaHabilidade.voltaNo,
+});
 
 /** Um item que o jogador inventou. Fica inteiro na ficha, fora do catálogo. */
 export const vItemProprio = v.object({
@@ -158,6 +176,14 @@ export const camposDaMagia = {
     consomeMaterial: v.optional(v.boolean()),
   }),
   emNivelMaior: v.optional(v.string()),
+  // Truques que atacam. O dano cresce com o nível do personagem.
+  ataque: v.optional(
+    v.object({
+      corpo: v.optional(v.boolean()),
+      dano: v.array(v.object({ nivel: v.number(), dados: v.string() })),
+      tipo: v.string(),
+    }),
+  ),
   classes: v.array(v.string()),
 };
 

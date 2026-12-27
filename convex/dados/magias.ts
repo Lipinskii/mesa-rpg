@@ -66,6 +66,10 @@ export const magias: Magia[] = [
     alcance: "Você",
     duracao: "10 minutos",
     componentes: { verbal: true, somatico: true },
+    ataque: {
+      dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
+      tipo: "fogo",
+    },
     classes: ["druida"],
   },
   {
@@ -117,6 +121,10 @@ export const magias: Magia[] = [
     alcance: "36 m",
     duracao: "1 rodada",
     componentes: { verbal: true, somatico: true },
+    ataque: {
+      dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
+      tipo: "necrotico",
+    },
     classes: ["mago"],
   },
   {
@@ -143,6 +151,10 @@ export const magias: Magia[] = [
     alcance: "36 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
+    ataque: {
+      dano: [{ nivel: 1, dados: "1d10" }, { nivel: 5, dados: "2d10" }, { nivel: 11, dados: "3d10" }, { nivel: 17, dados: "4d10" }],
+      tipo: "fogo",
+    },
     classes: ["mago"],
   },
   {
@@ -216,6 +228,10 @@ export const magias: Magia[] = [
     alcance: "18 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
+    ataque: {
+      dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
+      tipo: "frio",
+    },
     classes: ["mago"],
   },
   {
@@ -229,6 +245,11 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
+    ataque: {
+      corpo: true,
+      dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
+      tipo: "eletrico",
+    },
     classes: ["mago"],
   },
   {
@@ -782,6 +803,32 @@ export const magias: Magia[] = [
     alcance: "27 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true, material: "folha de ruibarbo em pó e estômago de víbora" },
+    classes: ["mago"],
+  },
+  {
+    chave: "misseis-magicos",
+    nome: "Mísseis mágicos",
+    resumo: "Três dardos que acertam sem rolar ataque. Cada um causa 1d4 + 1 de dano de energia, e você escolhe o alvo de cada um.",
+    emNivelMaior: "Mais um dardo por círculo acima do 1º.",
+    circulo: 1,
+    escola: "evocacao",
+    tempo: "1 ação",
+    alcance: "36 m",
+    duracao: "Instantânea",
+    componentes: { verbal: true, somatico: true },
+    classes: ["mago"],
+  },
+  {
+    chave: "teia",
+    nome: "Teia",
+    resumo: "Teias enchem um cubo de 6 m, que vira terreno difícil. Quem entra ou começa o turno ali resiste com Destreza ou fica impedido.",
+    circulo: 2,
+    escola: "conjuracao",
+    tempo: "1 ação",
+    alcance: "18 m",
+    duracao: "Até 1 hora",
+    concentracao: true,
+    componentes: { verbal: true, somatico: true, material: "um pouco de teia de aranha" },
     classes: ["mago"],
   },
 ];

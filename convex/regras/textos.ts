@@ -30,6 +30,10 @@ const DANOS: Record<string, string> = {
   concussao: "concussão",
   corte: "corte",
   perfuracao: "perfuração",
+  eletrico: "eletricidade",
+  fogo: "fogo",
+  frio: "frio",
+  necrotico: "energia necrótica",
 };
 
 const GRUPOS_DE_EQUIPAMENTO: Record<string, string> = {

@@ -1,4 +1,5 @@
 /** Tudo o que o personagem sabe fazer, para a aba Habilidades e para a revisão. */
+import type { Doc } from "../_generated/dataModel";
 import type { Catalogo, FichaMontada } from "./ficha";
 import { nomeDaResposta } from "./ficha";
 import { descreverEfeito, juntar } from "./textos";
@@ -12,7 +13,29 @@ export type HabilidadeDaFicha = {
   escolhido?: string;
   origem: string;
   acao: "acao" | "bonus" | "reacao" | "passiva" | "especial";
+  usos?: { recurso: string; total: number; voltaNo: "curto" | "longo" };
+  /** Preenchido nas que o jogador adicionou depois. */
+  adicionada?: { propria: boolean; foraDasRegras?: string };
 };
+
+type HabilidadeGuardada = Pick<
+  Doc<"habilidadesDoPersonagem">,
+  "_id" | "habilidade" | "fonte" | "foraDasRegras" | "propria"
+>;
+
+/** Quantos usos a habilidade tem neste nível: a última linha alcançada da tabela. */
+export function usosNoNivel(
+  dados: Pick<Doc<"habilidades">, "chave" | "usos" | "voltaNo"> | undefined,
+  nivel: number,
+): HabilidadeDaFicha["usos"] {
+  const linha = dados?.usos?.filter((u) => u.nivel <= nivel).at(-1);
+  if (!dados || !linha) return undefined;
+  return {
+    recurso: `habilidade:${dados.chave}`,
+    total: linha.quantos,
+    voltaNo: dados.voltaNo ?? "longo",
+  };
+}
 
 export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): HabilidadeDaFicha[] {
   const lista: HabilidadeDaFicha[] = [];
@@ -22,7 +45,12 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
       if (efeito.tipo === "habilidade") {
         const dados = catalogo.habilidades.find((h) => h.chave === efeito.habilidade);
         lista.push({
-          chave: efeito.habilidade, nome, texto, origem, acao: dados?.acao ?? "passiva",
+          chave: efeito.habilidade,
+          nome,
+          texto,
+          origem,
+          acao: dados?.acao ?? "passiva",
+          usos: usosNoNivel(dados, ficha.nivel),
         });
       } else if (efeito.tipo === "texto") {
         lista.push({ chave: `texto:${nome}`, nome, texto, origem, acao: "passiva" });
@@ -63,4 +91,54 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
     }
   }
   return lista;
+}
+
+/** As da ficha, menos as que o jogador tirou, mais as que ele adicionou. */
+export function habilidadesNaMesa(
+  ficha: FichaMontada,
+  catalogo: Catalogo,
+  adicionadas: HabilidadeGuardada[],
+  removidas: string[] = [],
+): HabilidadeDaFicha[] {
+  const lista = habilidadesDaFicha(ficha, catalogo).filter((h) => !removidas.includes(h.chave));
+  for (const linha of adicionadas) {
+    const { propria, habilidade, fonte, foraDasRegras } = linha;
+    const dados = catalogo.habilidades.find((h) => h.chave === habilidade);
+    if (!propria && !dados) continue;
+    lista.push({
+      chave: linha._id,
+      nome: propria?.nome ?? dados!.nome,
+      texto: propria?.resumo ?? dados!.resumo,
+      origem: fonte,
+      acao: dados?.acao ?? "especial",
+      usos: propria?.usos
+        ? { recurso: `propria:${linha._id}`, total: propria.usos, voltaNo: propria.voltaNo ?? "longo" }
+        : usosNoNivel(dados, ficha.nivel),
+      adicionada: { propria: !!propria, foraDasRegras },
+    });
+  }
+  return lista;
+}
+
+/** De qual classe ou subclasse vem a habilidade, e em que nível. */
+export function origemNoCatalogo(chave: string, catalogo: Catalogo) {
+  for (const classe of [...catalogo.classes, ...catalogo.subclasses]) {
+    for (const { nivel, efeitos } of classe.niveis) {
+      if (efeitos.some((e) => e.tipo === "habilidade" && e.habilidade === chave)) {
+        return { chave: classe.chave, nome: classe.nome, nivel };
+      }
+    }
+  }
+  return null;
+}
+
+/** Vazio quando a habilidade é da classe e do nível do personagem. */
+export function motivoDaHabilidade(chave: string, ficha: FichaMontada, catalogo: Catalogo): string {
+  const origem = origemNoCatalogo(chave, catalogo);
+  if (!origem) return "";
+  if (origem.chave !== ficha.classe?.chave && origem.chave !== ficha.subclasse?.chave) {
+    return `Fora da sua classe: é de ${origem.nome}, nível ${origem.nivel}.`;
+  }
+  if (origem.nivel > ficha.nivel) return `É do nível ${origem.nivel}. Você está no ${ficha.nivel}.`;
+  return "";
 }
