@@ -1,10 +1,11 @@
 /** O que muda nas magias quando a ficha está em uso. */
 import type { Doc } from "../_generated/dataModel";
+import { explicarAjustes, somarAjustes } from "./ajustes";
 import type { Atributos } from "./atributos";
 import { ATRIBUTO_DA_LISTA, categoriasDentroDe } from "./ficha";
 import type { Catalogo, FichaMontada } from "./ficha";
 import type { Ataque } from "./mesa";
-import { comSinal, juntar, nomeDoAtributo, nomeDoDano } from "./textos";
+import { comSinal, juntar, nomeDoAtributo, nomeDoDano, somarNoDado } from "./textos";
 
 type Magia = Catalogo["magias"][number];
 type MagiaGuardada = Pick<Doc<"magiasDoPersonagem">, "magia" | "fonte" | "preparada" | "propria">;
@@ -102,17 +103,25 @@ export function ataquesDeMagia(
     if (!magia?.ataque) return [];
     const atributo = atributoDaMagia(guardada, magia, ficha);
     const dano = magia.ataque.dano.filter((d) => d.nivel <= ficha.nivel).at(-1)!;
+    const alvo = `magia:${magia.chave}`;
+    const { ajustes } = ficha;
+    const acerto =
+      ficha.mod(atributo) +
+      ficha.proficiencia +
+      somarAjustes(ajustes, `cd:${atributo}`, "acerto") +
+      somarAjustes(ajustes, alvo, "acerto");
     return [
       {
         chave: `magia-${magia.chave}-${guardada.fonte}`,
         nome: magia.nome,
+        alvo,
         acaoBonus: false,
-        acerto: comSinal(ficha.mod(atributo) + ficha.proficiencia),
-        dano: dano.dados,
+        acerto: comSinal(acerto),
+        dano: somarNoDado(dano.dados, somarAjustes(ajustes, alvo, "dano")),
         tipoDeDano: nomeDoDano(magia.ataque.tipo),
         duasMaos: null,
         uso: magia.resumo,
-        origem: `Truque de ${guardada.fonte}. Para acertar: ${comSinal(ficha.mod(atributo))} de ${nomeDoAtributo(atributo)} e +${ficha.proficiencia} de proficiência. O atributo não soma no dano.`,
+        origem: `Truque de ${guardada.fonte}. Para acertar: ${comSinal(ficha.mod(atributo))} de ${nomeDoAtributo(atributo)} e +${ficha.proficiencia} de proficiência. O atributo não soma no dano.${explicarAjustes(ajustes, `cd:${atributo}`, "acerto")}`,
       },
     ];
   });
@@ -130,12 +139,11 @@ export function comBordaoMistico(
   if (!guardada || !magia) return ataques;
   const atributo = atributoDaMagia(guardada, magia, ficha);
   const mod = ficha.mod(atributo);
-  const dano = mod === 0 ? "1d8" : `1d8 ${mod < 0 ? "−" : "+"} ${Math.abs(mod)}`;
   return ataques.map((ataque) =>
     /^(bordao|clava)-\d$/.test(ataque.chave) && !ataque.acaoBonus
       ? {
           ...ataque,
-          uso: `${ataque.uso} Com Bordão místico ativo, usa ${nomeDoAtributo(atributo)}: ${comSinal(mod + ficha.proficiencia)} para acertar e ${dano} de dano.`,
+          uso: `${ataque.uso} Com Bordão místico ativo, usa ${nomeDoAtributo(atributo)}: ${comSinal(mod + ficha.proficiencia + (ataque.extra?.acerto ?? 0))} para acertar e ${somarNoDado("1d8", mod + (ataque.extra?.dano ?? 0))} de dano.`,
         }
       : ataque,
   );

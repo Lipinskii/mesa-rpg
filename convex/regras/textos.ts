@@ -56,6 +56,9 @@ const OPCOES: Record<string, string> = {
 
 export const nomeDoDano = (tipo: string) => DANOS[tipo] ?? tipo;
 export const comSinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+/** "1d8 + 3", ou só "1d8" quando não há o que somar. */
+export const somarNoDado = (dados: string, soma: number) =>
+  soma === 0 ? dados : `${dados} ${soma < 0 ? "−" : "+"} ${Math.abs(soma)}`;
 export const emNumero = (n: number) => String(n).replace(".", ",");
 /** 1250 cobres viram "12 PO e 5 PP". */
 export function escreverPreco(cobres: number): string {

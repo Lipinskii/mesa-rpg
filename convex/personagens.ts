@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
-import { pvMaximoDe } from "./apoio";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { internalMutation, mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
 import { lerCatalogo } from "./catalogo";
 import { vMudancas } from "./dados/personagem";
 import {
@@ -201,5 +202,134 @@ export const descartar = mutation({
       throw new ConvexError("Só dá para descartar um rascunho.");
     }
     await ctx.db.delete("personagens", personagem._id);
+  },
+});
+
+const MAXIMO_DE_FICHAS = 150;
+
+/** Uma cópia independente, com itens, magias e anotações, e sem campanha. */
+export const duplicar = mutation({
+  args: { personagemId: v.id("personagens") },
+  handler: async (ctx, { personagemId }) => {
+    const donoId = await exigirUsuario(ctx);
+    await exigirDono(ctx, personagemId);
+    const original = await exigirPronta(ctx, personagemId);
+    const minhas = await ctx.db
+      .query("personagens")
+      .withIndex("por_dono", (q) => q.eq("donoId", donoId))
+      .take(MAXIMO_DE_FICHAS);
+    if (minhas.length >= MAXIMO_DE_FICHAS) {
+      throw new ConvexError("São fichas demais. Apague alguma antes.");
+    }
+
+    // O histórico do mestre e o "Desfazer" do descanso ficam só na original.
+    const { _id, _creationTime, campanhaId, descanso, ...resto } = original;
+    void [_creationTime, campanhaId, descanso];
+    const copiaId = await ctx.db.insert("personagens", {
+      ...resto,
+      nome: nomeDaCopia(original.nome, minhas.map((p) => p.nome)),
+    });
+
+    // Gastos e ajustes citam itens e habilidades pelo id, que muda na cópia.
+    const novos = new Map<string, string>();
+    for (const linha of await itensDe(ctx, _id)) {
+      const { _id: antigo, _creationTime: quando, ...dados } = linha;
+      void quando;
+      novos.set(antigo, await ctx.db.insert("itensDoPersonagem", { ...dados, personagemId: copiaId }));
+    }
+    for (const linha of await habilidadesDe(ctx, _id)) {
+      const { _id: antigo, _creationTime: quando, ...dados } = linha;
+      void quando;
+      novos.set(
+        antigo,
+        await ctx.db.insert("habilidadesDoPersonagem", { ...dados, personagemId: copiaId }),
+      );
+    }
+    for (const linha of await magiasDe(ctx, _id)) {
+      const { _id: antigo, _creationTime: quando, ...dados } = linha;
+      void [antigo, quando];
+      await ctx.db.insert("magiasDoPersonagem", { ...dados, personagemId: copiaId });
+    }
+    const anotacoes = await ctx.db
+      .query("anotacoes")
+      .withIndex("por_personagem", (q) => q.eq("personagemId", _id))
+      .take(1000);
+    for (const { titulo, texto, removidaEm } of anotacoes) {
+      if (!removidaEm) await ctx.db.insert("anotacoes", { personagemId: copiaId, titulo, texto });
+    }
+
+    const trocarId = (chave: string) => {
+      const [tipo, id] = chave.split(":");
+      if (tipo !== "arma" && tipo !== "propria") return chave;
+      const novo = novos.get(id);
+      return novo && `${tipo}:${novo}`;
+    };
+    await ctx.db.patch("personagens", copiaId, {
+      gastos: Object.fromEntries(
+        Object.entries(original.gastos ?? {}).flatMap(([chave, n]) => {
+          const nova = trocarId(chave);
+          return nova ? [[nova, n]] : [];
+        }),
+      ),
+      ajustes: (original.ajustes ?? []).flatMap((a) => {
+        const alvo = trocarId(a.alvo);
+        return alvo ? [{ ...a, alvo }] : [];
+      }),
+    });
+    return copiaId;
+  },
+});
+
+/** "Nim (cópia)", e depois "Nim (cópia 2)". */
+function nomeDaCopia(nome: string, usados: string[]): string {
+  const base = nome.replace(/ \(cópia(?: \d+)?\)$/, "").slice(0, 48).trim();
+  for (let n = 1; ; n++) {
+    const novo = `${base} (cópia${n > 1 ? ` ${n}` : ""})`;
+    if (!usados.includes(novo)) return novo;
+  }
+}
+
+const DEPENDENTES = [
+  "itensDoPersonagem",
+  "magiasDoPersonagem",
+  "habilidadesDoPersonagem",
+  "anotacoes",
+  "mudancasDoMestre",
+] as const;
+const POR_VEZ = 500;
+
+/** Apaga até 500 linhas de cada tabela. Devolve se ainda sobrou algo. */
+async function apagarDependentes(ctx: MutationCtx, personagemId: Id<"personagens">) {
+  let sobrou = false;
+  for (const tabela of DEPENDENTES) {
+    const linhas = await ctx.db
+      .query(tabela)
+      .withIndex("por_personagem", (q) => q.eq("personagemId", personagemId))
+      .take(POR_VEZ);
+    for (const linha of linhas) await ctx.db.delete(tabela, linha._id);
+    if (linhas.length === POR_VEZ) sobrou = true;
+  }
+  return sobrou;
+}
+
+/** Apaga uma ficha pronta de vez. Só o dono pode; o mestre, não. */
+export const apagar = mutation({
+  args: { personagemId: v.id("personagens") },
+  handler: async (ctx, { personagemId }) => {
+    const personagem = await exigirDono(ctx, personagemId);
+    const sobrou = await apagarDependentes(ctx, personagem._id);
+    await ctx.db.delete("personagens", personagem._id);
+    if (sobrou) {
+      await ctx.scheduler.runAfter(0, internal.personagens.apagarResto, { personagemId });
+    }
+  },
+});
+
+export const apagarResto = internalMutation({
+  args: { personagemId: v.id("personagens") },
+  handler: async (ctx, { personagemId }): Promise<void> => {
+    if (await apagarDependentes(ctx, personagemId)) {
+      await ctx.scheduler.runAfter(0, internal.personagens.apagarResto, { personagemId });
+    }
   },
 });

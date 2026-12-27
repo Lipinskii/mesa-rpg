@@ -13,10 +13,18 @@ import {
   nomeDaMedida,
   nomeDe,
 } from '../../../convex/regras/textos'
+import { ajustesDe } from '../../../convex/regras/ajustes'
+import { podeDesfazer } from '../../../convex/regras/descanso'
+import type { TipoDeDescanso } from '../../../convex/regras/descanso'
 import { mensagemDeErro } from '../../erros'
+import { Ajustes } from './Ajustes'
 import { Grupo, Linha } from './Linha'
 import Anotacoes from './Anotacoes'
+import Descanso from './Descanso'
+import DescansoFeito from './DescansoFeito'
+import Exaustao from './Exaustao'
 import Habilidades from './Habilidades'
+import Lapis from './Lapis'
 import Magias from './Magias'
 import Mochila from './Mochila'
 import Triangulo from './Triangulo'
@@ -26,6 +34,22 @@ import './ficha.css'
 
 export type Dados = FunctionReturnType<typeof api.fichas.ver>
 type Numeros = ReturnType<typeof numerosDaMesa>
+
+/** Em qual aba fica cada tipo de ajuste. */
+const ABA_DO_AJUSTE: Record<string, string[]> = {
+  atributo: ['Ficha'],
+  ataque: ['Ficha'],
+  arma: ['Ficha', 'Mochila'],
+  magia: ['Ficha'],
+  pericia: ['Perícias'],
+  'percepcao-passiva': ['Perícias'],
+  habilidade: ['Habilidades'],
+  propria: ['Habilidades'],
+  cd: ['Magias'],
+  espaco: ['Magias'],
+  'limite-de-preparadas': ['Magias'],
+  carga: ['Mochila'],
+}
 
 const ABAS = ['Ficha', 'Perícias', 'Habilidades', 'Magias', 'Mochila', 'Anotações'] as const
 
@@ -55,6 +79,9 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   const { personagem, visaoDoMestre, campanha } = dados
   const [aba, setAba] = useState<(typeof ABAS)[number]>('Ficha')
   const [topo, setTopo] = useState('')
+  const [descanso, setDescanso] = useState<TipoDeDescanso | null>(null)
+  // O "Desfazer" vale para um descanso recente, mesmo se a página recarregar.
+  const [desde] = useState(() => Date.now() - 10 * 60 * 1000)
   const ficha = montarFicha(personagem, catalogo)
   const numeros = numerosDaMesa(
     personagem,
@@ -73,20 +100,34 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
     ((nome === 'Magias' && dados.magias.some((m) => m.foraDasRegras)) ||
       (nome === 'Habilidades' && dados.habilidades.some((h) => h.foraDasRegras)))
 
+  const comLapis = (alvo: string) =>
+    visaoDoMestre && ajustesDe(personagem.ajustes, alvo).length > 0
+  const lapisNaAba = (nome: string) =>
+    visaoDoMestre &&
+    (personagem.ajustes ?? []).some(({ alvo }) => {
+      const [tipo, id] = alvo.split(':')
+      if (tipo === 'arma' && !dados.itens.some((i) => i._id === id)) return false
+      if (tipo === 'propria' && !dados.habilidades.some((h) => h._id === id)) return false
+      return ABA_DO_AJUSTE[tipo]?.includes(nome)
+    })
+
   const quadros = [
     {
+      alvo: 'ca',
       nome: 'Armadura (CA)',
       valor: String(numeros.ca.valor),
       uso: 'O ataque do inimigo precisa igualar ou passar este número para acertar você.',
       origem: numeros.ca.origem,
     },
     {
+      alvo: 'iniciativa',
       nome: 'Iniciativa',
       valor: comSinal(numeros.iniciativa.valor),
       uso: 'Role 1d20 e some, no começo do combate. Quem tira mais age primeiro.',
       origem: numeros.iniciativa.origem,
     },
     {
+      alvo: 'deslocamento',
       nome: 'Deslocamento',
       valor: nomeDaMedida(numeros.deslocamento.valor),
       uso: 'Quanto você anda no seu turno. Correr usa a ação e dobra a distância.',
@@ -112,13 +153,15 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
 
       <section className="painel">
         <Vida
-          personagemId={personagem._id}
+          personagem={personagem}
           pv={Math.min(personagem.pvAtual ?? maximo, maximo)}
           maximo={maximo}
           temporarios={personagem.pvTemporario ?? 0}
-          dadosDeVida={`${personagem.nivel} de ${personagem.nivel}, d${ficha.classe?.dadoDeVida ?? 0}`}
+          dado={ficha.classe?.dadoDeVida ?? 0}
+          lapis={comLapis('pv')}
           origem={origemDoPv(personagem.metodoPv, personagem.nivel, ficha)}
         />
+        <Exaustao personagem={personagem} />
         <div className="tres">
           {quadros.map((q) => (
             <button
@@ -128,7 +171,7 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
               aria-expanded={topo === q.nome}
               onClick={() => setTopo(topo === q.nome ? '' : q.nome)}
             >
-              <strong>{q.valor}</strong>
+              <strong>{q.valor} {comLapis(q.alvo) && <Lapis />}</strong>
               <span className="suave">{q.nome}</span>
             </button>
           ))}
@@ -138,57 +181,98 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
             <p><strong>{quadro.nome}: {quadro.valor}</strong></p>
             <p>{quadro.uso}</p>
             <p><strong>{quadro.origem}</strong></p>
+            <Ajustes key={quadro.alvo} personagem={personagem} alvo={quadro.alvo} />
           </div>
         )}
         {numeros.ca.avisos.map((aviso) => (
           <p key={aviso} className="aviso">{aviso}</p>
         ))}
+        {!descanso && (
+          <div className="duas">
+            <button type="button" className="contorno" onClick={() => setDescanso('curto')}>
+              Descanso curto
+            </button>
+            <button type="button" className="contorno" onClick={() => setDescanso('longo')}>
+              Descanso longo
+            </button>
+          </div>
+        )}
       </section>
 
-      <div
-        className={visaoDoMestre ? 'abas cinco' : 'abas'}
-        role="group"
-        aria-label="Partes da ficha"
-      >
-        {ABAS.filter((nome) => !visaoDoMestre || nome !== 'Anotações').map((nome) => (
-          <button key={nome} type="button" aria-pressed={aba === nome} onClick={() => setAba(nome)}>
-            {nome} {marcada(nome) && <Triangulo />}
-          </button>
-        ))}
-      </div>
-
-      {aba === 'Ficha' && <AbaFicha numeros={numeros} ataques={ataques} mudancas={dados.mudancas} />}
-      {aba === 'Perícias' && <AbaPericias numeros={numeros} ficha={ficha} catalogo={catalogo} />}
-      {aba === 'Habilidades' && <Habilidades ficha={ficha} dados={dados} catalogo={catalogo} />}
-      {aba === 'Magias' && <Magias ficha={ficha} dados={dados} catalogo={catalogo} />}
-      {aba === 'Mochila' && (
-        <Mochila
-          personagem={personagem}
-          itens={dados.itens}
+      {!descanso && personagem.descanso && personagem.descanso.quando > desde &&
+        podeDesfazer(personagem) && (
+          <DescansoFeito personagem={personagem} prepara={!!ficha.conjuracao?.prepara} />
+        )}
+      {descanso && (
+        <Descanso
+          dados={dados}
           catalogo={catalogo}
-          numeros={numeros}
-          conjura={!!ficha.conjuracao}
+          tipo={descanso}
+          aoFechar={() => setDescanso(null)}
         />
       )}
-      {aba === 'Anotações' && !visaoDoMestre && <Anotacoes personagemId={personagem._id} />}
+
+      {/* Escondido, e não desmontado: um texto pela metade nas abas não se perde. */}
+      <div className="corpo-da-ficha" hidden={!!descanso}>
+        <div
+          className={visaoDoMestre ? 'abas cinco' : 'abas'}
+          role="group"
+          aria-label="Partes da ficha"
+        >
+          {ABAS.filter((nome) => !visaoDoMestre || nome !== 'Anotações').map((nome) => (
+            <button key={nome} type="button" aria-pressed={aba === nome} onClick={() => setAba(nome)}>
+              {nome} {marcada(nome) && <Triangulo />} {lapisNaAba(nome) && <Lapis />}
+            </button>
+          ))}
+        </div>
+
+        {aba === 'Ficha' && (
+          <AbaFicha dados={dados} numeros={numeros} ataques={ataques} comLapis={comLapis} />
+        )}
+        {aba === 'Perícias' && (
+          <AbaPericias
+            personagem={personagem}
+            numeros={numeros}
+            ficha={ficha}
+            catalogo={catalogo}
+            comLapis={comLapis}
+          />
+        )}
+        {aba === 'Habilidades' && <Habilidades ficha={ficha} dados={dados} catalogo={catalogo} />}
+        {aba === 'Magias' && <Magias ficha={ficha} dados={dados} catalogo={catalogo} />}
+        {aba === 'Mochila' && (
+          <Mochila
+            personagem={personagem}
+            itens={dados.itens}
+            catalogo={catalogo}
+            numeros={numeros}
+            conjura={!!ficha.conjuracao}
+            visaoDoMestre={visaoDoMestre}
+          />
+        )}
+        {aba === 'Anotações' && !visaoDoMestre && <Anotacoes personagemId={personagem._id} />}
+      </div>
     </div>
   )
 }
 
 function origemDoPv(metodo: string | undefined, nivel: number, ficha: FichaMontada) {
   const dado = `d${ficha.classe?.dadoDeVida}`
+  const metade = ficha.exaustao >= 4 ? ' Pela metade, por causa da exaustão.' : ''
   const constituicao = `${comSinal(ficha.mod('constituicao'))} de Constituição por nível`
-  if (nivel === 1) return `Máximo: o ${dado} inteiro no nível 1 e ${constituicao}.`
+  if (nivel === 1) return `Máximo: o ${dado} inteiro no nível 1 e ${constituicao}.${metade}`
   const depois = metodo === 'rolagem' ? 'o que você rolou' : 'a média'
-  return `Máximo: o ${dado} inteiro no nível 1, ${depois} nos seguintes e ${constituicao}.`
+  return `Máximo: o ${dado} inteiro no nível 1, ${depois} nos seguintes e ${constituicao}.${metade}`
 }
 
 function AbaFicha(props: {
+  dados: Dados
   numeros: Numeros
   ataques: Numeros['ataques']
-  mudancas: Dados['mudancas']
+  comLapis: (alvo: string) => boolean
 }) {
-  const { numeros, ataques, mudancas } = props
+  const { numeros, ataques, comLapis } = props
+  const { personagem, mudancas } = props.dados
   const [atributo, setAtributo] = useState('')
   const [ataque, setAtaque] = useState('')
   const [historico, setHistorico] = useState(false)
@@ -207,7 +291,7 @@ function AbaFicha(props: {
               onClick={() => setAtributo(atributo === a.chave ? '' : a.chave)}
             >
               <span>{a.nome}</span>
-              <strong>{comSinal(a.mod)}</strong>
+              <strong>{comSinal(a.mod)} {comLapis(`atributo:${a.chave}`) && <Lapis />}</strong>
               <span className="suave">valor {a.valor}</span>
             </button>
           ))}
@@ -222,6 +306,11 @@ function AbaFicha(props: {
               ({escolhido.resistenciaTreinada ? 'com' : 'sem'} proficiência
               {escolhido.resistenciaDeItens && `, ${escolhido.resistenciaDeItens}`})
             </p>
+            <Ajustes
+              key={escolhido.chave}
+              personagem={personagem}
+              alvo={`atributo:${escolhido.chave}`}
+            />
           </div>
         )}
       </Grupo>
@@ -235,7 +324,7 @@ function AbaFicha(props: {
               aria-expanded={ataque === a.chave}
               onClick={() => setAtaque(ataque === a.chave ? '' : a.chave)}
             >
-              <strong>{a.nome}</strong>
+              <strong>{a.nome} {comLapis(a.alvo) && <Lapis />}</strong>
               {a.acaoBonus && (
                 <span className="suave">Com a ação bônus, depois de atacar com a outra arma</span>
               )}
@@ -259,6 +348,7 @@ function AbaFicha(props: {
               <div className="caixa">
                 <p>{a.uso}</p>
                 <p><strong>{a.origem}</strong></p>
+                <Ajustes personagem={personagem} alvo={a.alvo} />
               </div>
             )}
           </div>
@@ -299,9 +389,16 @@ function AbaFicha(props: {
   )
 }
 
-function AbaPericias(props: { numeros: Numeros; ficha: FichaMontada; catalogo: Catalogo }) {
+function AbaPericias(props: {
+  personagem: Dados['personagem']
+  numeros: Numeros
+  ficha: FichaMontada
+  catalogo: Catalogo
+  comLapis: (alvo: string) => boolean
+}) {
   const [aberta, setAberta] = useState('')
-  const { numeros, ficha, catalogo } = props
+  const { personagem, numeros, ficha, catalogo, comLapis } = props
+  const PASSIVA = 'percepcao-passiva'
   const mostrar = (treinada: boolean) =>
     numeros.pericias
       .filter((p) => p.treinada === treinada)
@@ -311,21 +408,31 @@ function AbaPericias(props: { numeros: Numeros; ficha: FichaMontada; catalogo: C
           nome={p.nome}
           detalhe={p.atributo}
           direita={comSinal(p.bonus)}
+          lapis={comLapis(`pericia:${p.chave}`)}
           aberta={aberta === p.chave}
           aoTocar={() => setAberta(aberta === p.chave ? '' : p.chave)}
         >
           <p>{USOS_DAS_PERICIAS[p.chave]}</p>
           <p><strong>{p.origem}</strong></p>
+          <Ajustes personagem={personagem} alvo={`pericia:${p.chave}`} />
         </Linha>
       ))
 
   return (
     <>
       <Grupo titulo="Treinadas" nota="Role 1d20 e some">{mostrar(true)}</Grupo>
-      <p>
-        Percepção passiva: <strong>{numeros.percepcaoPassiva}</strong>{' '}
-        <span className="suave">O que você nota sem procurar.</span>
-      </p>
+      <Linha
+        nome="Percepção passiva"
+        detalhe="O que você nota sem procurar"
+        direita={String(numeros.percepcaoPassiva)}
+        lapis={comLapis(PASSIVA)}
+        aberta={aberta === PASSIVA}
+        aoTocar={() => setAberta(aberta === PASSIVA ? '' : PASSIVA)}
+      >
+        <p>O mestre compara com este número quando algo tenta passar despercebido.</p>
+        <p><strong>10 e o seu bônus de Percepção.</strong></p>
+        <Ajustes personagem={personagem} alvo={PASSIVA} />
+      </Linha>
       <Grupo titulo="Sem treino">{mostrar(false)}</Grupo>
       {ficha.idiomas.length > 0 && (
         <Grupo titulo="Idiomas"><p>{juntar(ficha.idiomas)}.</p></Grupo>

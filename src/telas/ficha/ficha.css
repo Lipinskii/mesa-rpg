@@ -104,6 +104,7 @@
 .linha-ficha .caixa { border-radius: 0; }
 .direita { flex-shrink: 0; font-size: 20px; }
 .linha-ficha > .ataque { flex-direction: column; align-items: stretch; gap: 4px; }
+.par > strong { text-align: right; }
 .par { display: flex; justify-content: space-between; gap: 12px; }
 .linha-ficha > .ataque > .par { flex-direction: row; }
 .apagado strong { opacity: 0.6; }
@@ -244,3 +245,41 @@
 .motivo { color: var(--aviso); }
 
 .livre { white-space: pre-line; overflow-wrap: anywhere; }
+
+.lapis { width: 16px; height: 16px; stroke: var(--destaque); }
+.corpo-da-ficha { display: flex; flex-direction: column; gap: 22px; }
+.corpo-da-ficha[hidden] { display: none; }
+
+.ajustes { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1.5px solid var(--profundo); }
+.ajustes > .vazado { align-self: flex-start; }
+.ajustes form { gap: 10px; padding: 0; border-radius: 0; background: transparent; color: inherit; }
+.caixa .onde { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.caixa .onde button { font-size: 15px; }
+.efeitos { padding-left: 20px; list-style: disc; }
+.efeitos li { display: list-item; padding: 2px 0; border: 0; }
+
+.painel > .discreto-texto { align-self: center; }
+.painel > .discreto-texto.aviso { color: var(--aviso); font-weight: 700; }
+.painel .contador p { font-weight: 500; font-size: 16px; }
+.painel .campo { gap: 4px; font-weight: 700; }
+.painel .marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.painel .marcar input { flex-shrink: 0; width: 22px; height: 22px; min-height: 0; accent-color: var(--destaque); }
+.o-que-muda { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--ativo); }
+.o-que-muda .par > strong { flex-shrink: 0; }
+.painel .caixa .contador button { border: 0; background: var(--fundo); color: #FFFFFF; }
+.painel .caixa .contador p { font-size: inherit; }
+.painel > .duas .contorno { padding: 0; font-size: 16px; }
+
+/* Rola junto com a página, para não cobrir as outras faixas. */
+.recado.parado { position: static; flex-wrap: wrap; padding: 12px 16px; }
+.recado .botoes { display: flex; gap: 8px; }
+.topo-fixo h2 { white-space: nowrap; }
+.ficha :is(h2, form):focus { outline: none; }
+
+@media (max-width: 360px) {
+  .painel .quadro .suave { font-size: 12px; }
+  .topo-fixo .acoes button { padding: 0 8px; font-size: 16px; }
+  .topo-fixo h2 { font-size: 21px; }
+  .abas button { padding: 0; font-size: 14px; }
+  .atributo-ficha { font-size: 14px; }
+}

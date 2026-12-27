@@ -218,6 +218,39 @@ p a {
   overflow-wrap: anywhere;
 }
 
+.abrir-ficha, .confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.abrir-ficha {
+  color: inherit;
+  text-decoration: none;
+}
+
+.opcoes {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  color: var(--destaque);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.perigo {
+  border: 1.5px solid var(--aviso);
+  background: transparent;
+  color: var(--aviso);
+}
+
+.perigo.cheio {
+  border-color: var(--combate);
+  background: var(--combate);
+  color: #FFFFFF;
+}
+
 .rascunho {
   border: 1.5px dashed var(--texto-suave);
   background: transparent;

@@ -14,6 +14,9 @@ import {
 } from "./apoio";
 import { catalogoDoPersonagem, lerCatalogo } from "./catalogo";
 import { vPoderProprio } from "./dados/tipos";
+import { exigirUsuario } from "./permissoes";
+import { somarAjustes } from "./regras/ajustes";
+import { DADOS_DE_VIDA } from "./regras/descanso";
 import { montarFicha } from "./regras/ficha";
 import {
   habilidadesDaFicha,
@@ -37,6 +40,7 @@ async function montar(ctx: QueryCtx, personagem: Personagem) {
 
 /** O nome e o total de um recurso. Recusa o que a ficha não tem. */
 async function lerRecurso(ctx: QueryCtx, personagem: Personagem, recurso: string) {
+  if (recurso === DADOS_DE_VIDA) return { nome: "Dados de vida", total: personagem.nivel };
   const [tipo, chave] = recurso.split(":");
   const parcial = await catalogoDoPersonagem(ctx, personagem);
   const ficha = montarFicha(personagem, parcial);
@@ -53,13 +57,14 @@ async function lerRecurso(ctx: QueryCtx, personagem: Personagem, recurso: string
       (daFicha && !personagem.habilidadesRemovidas?.includes(chave)) ||
       (await habilidadesDe(ctx, personagem._id)).some((h) => h.habilidade === chave);
     const dados = tem ? await parcial.lerHabilidade(chave) : undefined;
-    const usos = usosNoNivel(dados, personagem.nivel);
+    const usos = usosNoNivel(dados, personagem.nivel, personagem.ajustes);
     if (usos) return { nome: `Usos de ${dados!.nome}`, total: usos.total };
   }
   if (tipo === "propria") {
     const linha = (await habilidadesDe(ctx, personagem._id)).find((h) => h._id === chave);
     if (linha?.propria?.usos) {
-      return { nome: `Usos de ${linha.propria.nome}`, total: linha.propria.usos };
+      const total = Math.max(0, linha.propria.usos + somarAjustes(personagem.ajustes, recurso));
+      return { nome: `Usos de ${linha.propria.nome}`, total };
     }
   }
   throw new ConvexError("Esta ficha não tem esse recurso.");
@@ -135,7 +140,7 @@ export const preparar = mutation({
     const personagem = await exigirPronta(ctx, personagemId);
     const { ficha } = await montar(ctx, personagem);
     const { conjuracao } = ficha;
-    if (!conjuracao || conjuracao.limite === 0) {
+    if (!conjuracao?.prepara) {
       throw new ConvexError("Sua classe não prepara magias.");
     }
     const escolhidas = [...new Set(magias)];
@@ -154,6 +159,13 @@ export const preparar = mutation({
       (m) => m.magia && m.preparada !== "sempre",
     );
     const antes = daClasse.filter((m) => m.preparada === "sim").map((m) => m.magia);
+    const ehDono = (await exigirUsuario(ctx)) === personagem.donoId;
+    // O mestre corrige quando quiser. Quem passou do limite pode desmarcar.
+    const soDesmarca =
+      antes.length > conjuracao.limite && escolhidas.every((chave) => antes.includes(chave));
+    if (ehDono && !personagem.trocaLiberada && !soDesmarca) {
+      throw new ConvexError("A troca só é liberada depois de um descanso longo.");
+    }
     for (const linha of daClasse) {
       if (escolhidas.includes(linha.magia)) {
         await ctx.db.patch("magiasDoPersonagem", linha._id, { preparada: "sim" });
@@ -170,6 +182,9 @@ export const preparar = mutation({
         fonte: ficha.classe!.nome,
         preparada: "sim",
       });
+    }
+    if (ehDono && personagem.trocaLiberada) {
+      await ctx.db.patch("personagens", personagem._id, { trocaLiberada: false });
     }
     const mudou = antes.length !== escolhidas.length || antes.some((m) => !escolhidas.includes(m));
     if (mudou) {
@@ -213,7 +228,7 @@ export const adicionarMagia = mutation({
 
     const motivo = motivoDaMagia(magia, ficha, catalogo, minhas);
     if (motivo) conferirFonte(fonte);
-    const prepara = !motivo && magia.circulo > 0 && (ficha.conjuracao?.limite ?? 0) > 0;
+    const prepara = !motivo && magia.circulo > 0 && !!ficha.conjuracao?.prepara;
     await ctx.db.insert("magiasDoPersonagem", {
       personagemId: personagem._id,
       magia: chave,

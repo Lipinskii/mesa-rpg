@@ -6,9 +6,12 @@ import { habilidadesNaMesa } from '../../../convex/regras/habilidades'
 import type { HabilidadeDaFicha } from '../../../convex/regras/habilidades'
 import { mensagemDeErro } from '../../erros'
 import AdicionarPoder from './AdicionarPoder'
+import { ajustesDe } from '../../../convex/regras/ajustes'
+import { Ajustes } from './Ajustes'
 import AvisoDeRemovido from './AvisoDeRemovido'
 import Contador from './Contador'
 import type { Dados } from './Ficha'
+import { ContadorDeExaustao } from './Exaustao'
 import { Grupo, Linha } from './Linha'
 import { useRemovidos } from './useRemovidos'
 import { ACOES } from './usos'
@@ -83,6 +86,11 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
                 <Linha
                   key={h.chave}
                   nome={h.nome}
+                  lapis={
+                    visaoDoMestre &&
+                    !!h.usos &&
+                    ajustesDe(personagem.ajustes, h.usos.recurso).length > 0
+                  }
                   marca={visaoDoMestre && !!h.adicionada?.foraDasRegras}
                   detalhe={[
                     h.escolhido ?? (h.adicionada?.propria ? '' : ACOES[h.acao]),
@@ -113,7 +121,11 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
                         }
                       />
                       <p>Os usos voltam no descanso {VOLTA[h.usos.voltaNo]}.</p>
+                      <Ajustes personagem={personagem} alvo={h.usos.recurso} />
                     </>
+                  )}
+                  {/sofre um nível de exaustão/.test(h.texto) && (
+                    <ContadorDeExaustao personagem={personagem} />
                   )}
                   {h.adicionada?.foraDasRegras && <p><strong>{h.adicionada.foraDasRegras}</strong></p>}
                   {erro && <p role="alert"><strong>{erro}</strong></p>}

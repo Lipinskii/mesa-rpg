@@ -119,6 +119,7 @@ export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"perso
     ...catalogo,
     lerItem: (chave: string) => ler("itens", chave),
     lerHabilidade: (chave: string) => ler("habilidades", chave),
+    lerMagia: (chave: string) => ler("magias", chave),
   };
 }
 

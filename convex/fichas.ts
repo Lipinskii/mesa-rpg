@@ -103,6 +103,7 @@ export const daCampanha = query({
         ...(await habilidadesDe(ctx, personagem._id)),
       ];
       lista.push({
+        temAjuste: (personagem.ajustes ?? []).length > 0,
         foraDasRegras: poderes.some((p) => p.foraDasRegras),
         personagem,
         jogador: dono?.nome ?? "",

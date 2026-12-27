@@ -7,8 +7,10 @@ import { idiomas } from "../dados/idiomas";
 import { pericias } from "../dados/pericias";
 import type { camposDaCriacao } from "../dados/personagem";
 import type { Efeito, Escolha } from "../dados/tipos";
+import { somarAjustes } from "./ajustes";
 import { modificador, problemaNosAtributos } from "./atributos";
 import type { Atributos } from "./atributos";
+import { pvComExaustao } from "./exaustao";
 import { mediaDoDado, pvMaximo } from "./pv";
 import { ATRIBUTOS, juntar, nomeDaOpcao, nomeDe } from "./textos";
 
@@ -24,7 +26,7 @@ export type Catalogo = {
 };
 
 export type Escolhas = Pick<Doc<"personagens">, keyof typeof camposDaCriacao> &
-  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas">>;
+  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas" | "ajustes" | "exaustao">>;
 
 export const ETAPAS = [
   "nome",
@@ -100,6 +102,7 @@ function etapaDaEscolha(tipo: Escolha["tipo"], origem: Etapa): Etapa {
 
 export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const removidas = p.habilidadesRemovidas ?? [];
+  const { ajustes = [], exaustao = 0 } = p;
   const raca = catalogo.racas.find((r) => r.chave === p.raca);
   const racaMae = raca && catalogo.racas.find((r) => r.chave === raca.racaMae);
   const temSubRacas = !!raca && catalogo.racas.some((r) => r.racaMae === raca.chave);
@@ -200,7 +203,11 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       ? problemaNosAtributos(p.metodoAtributos, p.atributos)
       : "Escolha como definir os atributos.";
   const finais = {} as Atributos;
-  for (const { chave } of ATRIBUTOS) finais[chave] = (p.atributos?.[chave] ?? 0) + bonusDaRaca(chave);
+  for (const { chave } of ATRIBUTOS) {
+    const natural = (p.atributos?.[chave] ?? 0) + bonusDaRaca(chave);
+    const ajuste = somarAjustes(ajustes, `atributo:${chave}`, "valor");
+    finais[chave] = ajuste ? Math.min(30, Math.max(1, natural + ajuste)) : natural;
+  }
   const atributos = p.atributos ? finais : null;
   const mod = (chave: keyof Atributos) => (atributos ? modificador(atributos[chave]) : 0);
   const proficiencia = 2 + Math.floor((p.nivel - 1) / 4);
@@ -220,6 +227,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       ? 0
       : efeitos.reduce((n, e) => (e.tipo === "pvPorNivel" ? n + e.bonus : n), 0);
     pv = pvMaximo(classe.dadoDeVida, mod("constituicao"), porNivel) + extra * p.nivel;
+    pv = pvComExaustao(Math.max(1, pv + somarAjustes(ajustes, "pv")), exaustao);
   }
 
   const especialistas = new Set(
@@ -292,9 +300,12 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
 
   // 7. Magias.
   const espacos = [...niveisDaClasse].reverse().find((n) => n.espacos)?.espacos ?? [];
+  const espacosComAjuste = espacos.map((n, i) =>
+    Math.max(0, n + somarAjustes(ajustes, `espaco:${i + 1}`)),
+  );
   const sempre = efeitos.flatMap((e) => (e.tipo === "magia" ? [e.magia] : []));
   const conjuracao = classe?.conjuracao
-    ? montarConjuracao(classe.chave, classe.conjuracao, espacos, sempre)
+    ? montarConjuracao(classe.chave, classe.conjuracao, espacosComAjuste, sempre)
     : null;
 
   function montarConjuracao(
@@ -312,8 +323,14 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     );
     return {
       atributo: dados.atributo,
+      prepara: dados.prepara,
       cd: 8 + proficiencia + mod(dados.atributo),
-      limite: dados.prepara ? Math.max(1, p.nivel + mod(dados.atributo)) : 0,
+      limite: dados.prepara
+        ? Math.max(
+            0,
+            Math.max(1, p.nivel + mod(dados.atributo)) + somarAjustes(ajustes, "limite-de-preparadas"),
+          )
+        : 0,
       espacos: espacosDoNivel,
       lista,
       sempre: sempreProntas,
@@ -331,7 +348,8 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   }
   const cds = [...atributosDeMagia].map((atributo) => ({
     atributo,
-    cd: 8 + proficiencia + mod(atributo),
+    cd: 8 + proficiencia + mod(atributo) + somarAjustes(ajustes, `cd:${atributo}`, "cd"),
+    ataque: proficiencia + mod(atributo) + somarAjustes(ajustes, `cd:${atributo}`, "acerto"),
   }));
 
   // 8. O que falta e o que rever.
@@ -407,6 +425,8 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   return {
     nivel: p.nivel,
     removidas,
+    ajustes,
+    exaustao,
     raca,
     racaMae,
     classe,

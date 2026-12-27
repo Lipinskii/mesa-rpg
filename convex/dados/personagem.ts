@@ -9,6 +9,33 @@ export const vAtributos = v.object({
   carisma: v.number(),
 });
 
+/** Um número que o jogador ou o mestre somou à mão. "alvo" diz onde: regras/ajustes.ts. */
+export const vAjuste = v.object({
+  id: v.string(),
+  alvo: v.string(),
+  valor: v.number(),
+  motivo: v.string(),
+  onde: v.optional(
+    v.union(
+      v.literal("valor"),
+      v.literal("resistencia"),
+      v.literal("acerto"),
+      v.literal("dano"),
+      v.literal("cd"),
+      v.literal("ambos"),
+    ),
+  ),
+});
+
+/** O que um descanso muda na ficha. */
+export const vEstadoDoDescanso = v.object({
+  pvAtual: v.optional(v.number()),
+  pvTemporario: v.optional(v.number()),
+  gastos: v.optional(v.record(v.string(), v.number())),
+  exaustao: v.optional(v.number()),
+  trocaLiberada: v.optional(v.boolean()),
+});
+
 /** O que o jogador preenche na criação. É só isto que a tela pode mudar. */
 export const camposDaCriacao = {
   nome: v.string(),

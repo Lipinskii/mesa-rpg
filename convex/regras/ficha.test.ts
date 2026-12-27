@@ -21,8 +21,8 @@ test("os três personagens iniciais ficam completos, com os números de 2014", (
   expect(lia).toMatchObject({ pv: 24, deslocamento: 9 });
   expect(lia.conjuracao).toMatchObject({ cd: 12, limite: 5, espacos: [4, 2] });
   expect(lia.cds).toEqual([
-    { atributo: "sabedoria", cd: 12 },
-    { atributo: "inteligencia", cd: 11 },
+    { atributo: "sabedoria", cd: 12, ataque: 4 },
+    { atributo: "inteligencia", cd: 11, ataque: 3 },
   ]);
   expect(lia.conjuracao?.sempre).toEqual(["pele-de-arvore", "patas-de-aranha"]);
 

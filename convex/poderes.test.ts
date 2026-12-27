@@ -37,7 +37,12 @@ async function mesa(escolhas: Escolhas) {
   const magia = async (chave: string) => (await ver()).magias.find((m) => m.magia === chave)!;
   const gastar = (recurso: string, quantos: 1 | -1 = 1, quem = bia) =>
     quem.mutation(api.poderes.mudarGasto, { personagemId, recurso, quantos });
-  return { t, ana, bia, caio, campanhaId, personagemId, ver, magia, gastar };
+  /** Um descanso longo, que libera a troca das preparadas. */
+  const descansar = () =>
+    bia.mutation(api.descansos.descansar, {
+      personagemId, tipo: "longo", dados: 0, soma: 0, alimentado: true,
+    });
+  return { t, ana, bia, caio, campanhaId, personagemId, ver, magia, gastar, descansar };
 }
 
 test("conjurar gasta o espaço escolhido, a partir do círculo da magia", async () => {
@@ -55,9 +60,10 @@ test("conjurar gasta o espaço escolhido, a partir do círculo da magia", async 
 });
 
 test("sem preparo ou sem foco não conjura", async () => {
-  const { bia, personagemId, magia, ver } = await mesa(druida);
+  const { bia, personagemId, magia, ver, descansar } = await mesa(druida);
   const conjurar = async (chave: string) =>
     bia.mutation(api.poderes.conjurar, { magiaId: (await magia(chave))._id, circulo: 2 });
+  await descansar();
   await bia.mutation(api.poderes.preparar, { personagemId, magias: ["curar-ferimentos"] });
   expect(await magia("raio-lunar")).toBeUndefined(); // desmarcada, sai da ficha
   await bia.mutation(api.poderes.adicionarMagia, {
@@ -74,9 +80,11 @@ test("sem preparo ou sem foco não conjura", async () => {
 });
 
 test("preparar respeita o limite, a lista da classe e não mexe nas do terreno", async () => {
-  const { bia, personagemId, ver } = await mesa(druida);
-  const preparar = (...magias: string[]) =>
-    bia.mutation(api.poderes.preparar, { personagemId, magias });
+  const { bia, personagemId, ver, descansar } = await mesa(druida);
+  const preparar = async (...magias: string[]) => {
+    await descansar();
+    await bia.mutation(api.poderes.preparar, { personagemId, magias });
+  };
   await preparar("salto", "enredar", "bom-fruto", "raio-lunar", "falar-com-animais");
   const com = async (preparada: string) =>
     (await ver()).magias.filter((m) => m.preparada === preparada).map((m) => m.magia).sort();
@@ -131,10 +139,11 @@ test("magia da própria classe entra sem estar preparada e sem marca", async () 
 });
 
 test("magia removida volta, mas não passa do limite de preparadas", async () => {
-  const { bia, personagemId, magia } = await mesa(druida);
+  const { bia, personagemId, magia, descansar } = await mesa(druida);
   const magiaId = (await magia("raio-lunar"))._id;
   await bia.mutation(api.poderes.removerMagia, { magiaId });
   expect(await magia("raio-lunar")).toBeUndefined();
+  await descansar();
   await bia.mutation(api.poderes.preparar, {
     personagemId,
     magias: ["salto", "enredar", "bom-fruto", "curar-ferimentos", "falar-com-animais"],

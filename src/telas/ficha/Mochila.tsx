@@ -14,7 +14,9 @@ import {
 } from '../../../convex/regras/mesa'
 import type { DadosDoItem } from '../../../convex/regras/mesa'
 import { descreverItem, emQuilos, nomeDaCategoria } from '../../../convex/regras/textos'
+import { ajustesDe } from '../../../convex/regras/ajustes'
 import { mensagemDeErro } from '../../erros'
+import { Ajustes } from './Ajustes'
 import AdicionarItem from './AdicionarItem'
 import AvisoDeRemovido from './AvisoDeRemovido'
 import { Dinheiro, Peso } from './Dinheiro'
@@ -30,6 +32,7 @@ function Mochila(props: {
   catalogo: Catalogo
   numeros: ReturnType<typeof numerosDaMesa>
   conjura: boolean
+  visaoDoMestre: boolean
 }) {
   const { personagem, itens, catalogo, numeros } = props
   const devolver = useMutation(api.mochila.devolver)
@@ -63,6 +66,8 @@ function Mochila(props: {
       .map(({ item, dados, nome }) => (
         <LinhaDoItem
           key={item._id}
+          personagem={personagem}
+          visaoDoMestre={props.visaoDoMestre}
           item={item}
           dados={dados}
           nome={nome}
@@ -84,7 +89,7 @@ function Mochila(props: {
     <>
       <AvisoDeRemovido removidos={removidos} />
       <Dinheiro personagemId={personagem._id} moedas={personagem.dinheiro} />
-      <Peso peso={numeros.peso} forca={numeros.atributos[0].valor} />
+      <Peso personagem={personagem} peso={numeros.peso} forca={numeros.atributos[0].valor} />
       <button type="button" onClick={() => setAdicionando(true)}>Adicionar item</button>
       <Grupo titulo="Em uso">
         {emUso.length > 0 ? emUso : <p className="suave">Nada nas mãos nem no corpo.</p>}
@@ -97,6 +102,8 @@ function Mochila(props: {
 }
 
 function LinhaDoItem(props: {
+  personagem: Doc<'personagens'>
+  visaoDoMestre: boolean
   item: ItemGuardado
   dados: DadosDoItem | undefined
   nome: string
@@ -108,7 +115,7 @@ function LinhaDoItem(props: {
   aoTocar: () => void
   aoRemover: () => void
 }) {
-  const { item, dados, nome, linhas, catalogo, sintonizados } = props
+  const { personagem, item, dados, nome, linhas, catalogo, sintonizados } = props
   const usar = useMutation(api.mochila.usar)
   const mudarQuantidade = useMutation(api.mochila.mudarQuantidade)
   const mudarBonus = useMutation(api.mochila.mudarBonus)
@@ -118,6 +125,7 @@ function LinhaDoItem(props: {
   const [saidas, setSaidas] = useState<{ quantas: number; opcoes: Saida[] } | null>(null)
 
   const itemId = item._id
+  const alvo = `arma:${itemId}`
   const tipo = tipoDoItem(dados)
   const usadas = emUsoDe(item)
   const maos = maosDoItem(dados)
@@ -189,6 +197,7 @@ function LinhaDoItem(props: {
     <Linha
       nome={nome}
       detalhe={detalhe}
+      lapis={props.visaoDoMestre && ajustesDe(personagem.ajustes, alvo).length > 0}
       direita={
         item.quantidade === 0 ? 'Acabou' : item.quantidade > 1 ? `${item.quantidade}×` : valorDaProtecao
       }
@@ -314,6 +323,8 @@ function LinhaDoItem(props: {
           {item.quantidade > 1 && <p>Vale para as {item.quantidade} unidades.</p>}
         </div>
       )}
+
+      {tipo === 'arma' && <Ajustes personagem={personagem} alvo={alvo} />}
 
       <button type="button" className="remover" onClick={aoRemover}>Remover da ficha</button>
     </Linha>

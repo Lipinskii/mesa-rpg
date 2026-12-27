@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { camposDaCriacao } from "./dados/personagem";
+import { camposDaCriacao, vAjuste, vEstadoDoDescanso } from "./dados/personagem";
 import {
   camposComuns,
   camposDaClasse,
@@ -92,8 +92,21 @@ export default defineSchema({
     // Preenchidos quando a ficha é concluída.
     pvAtual: v.optional(v.number()),
     pvTemporario: v.optional(v.number()),
-    // Quanto já foi gasto de cada recurso, como "espaco:1" e "habilidade:furia".
+    // Quanto já foi gasto de cada recurso, como "espaco:1", "habilidade:furia" e "dados-de-vida".
     gastos: v.optional(v.record(v.string(), v.number())),
+    exaustao: v.optional(v.number()), // de 0 a 6
+    ajustes: v.optional(v.array(vAjuste)),
+    // Depois de um descanso longo, até o jogador concluir a preparação.
+    trocaLiberada: v.optional(v.boolean()),
+    // O último descanso, para dar para desfazer.
+    descanso: v.optional(
+      v.object({
+        tipo: v.union(v.literal("curto"), v.literal("longo")),
+        quando: v.number(),
+        antes: vEstadoDoDescanso,
+        depois: vEstadoDoDescanso,
+      }),
+    ),
     // Habilidades da raça, da classe ou do antecedente que o jogador tirou da ficha.
     habilidadesRemovidas: v.optional(v.array(v.string())),
     dinheiro: v.optional(

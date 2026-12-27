@@ -12,6 +12,7 @@ import {
 import { dadosDoItem } from '../../../convex/regras/mesa'
 import { comSinal, juntar, nomeDoAtributo } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
+import { AjusteAvulso } from './Ajustes'
 import AdicionarPoder from './AdicionarPoder'
 import AvisoDeRemovido from './AvisoDeRemovido'
 import Contador from './Contador'
@@ -25,7 +26,7 @@ type Magia = Catalogo['magias'][number]
 
 function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }) {
   const { ficha, dados, catalogo } = props
-  const { personagem } = dados
+  const { personagem, visaoDoMestre } = dados
   const personagemId = personagem._id
   const mudarGasto = useMutation(api.poderes.mudarGasto)
   const mudarCargas = useMutation(api.mochila.mudarCargas)
@@ -84,6 +85,8 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
     (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo),
   )
   const preparadas = dados.magias.filter((m) => m.preparada === 'sim').length
+  const podeTrocar =
+    visaoDoMestre || !!personagem.trocaLiberada || preparadas > (conjuracao?.limite ?? 0)
 
   const linha = ({ guardada, magia, nome }: (typeof magias)[number]) => (
     <LinhaDaMagia
@@ -104,29 +107,50 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
     <>
       <AvisoDeRemovido removidos={removidos} />
       {ficha.cds.length > 0 && (
-        <p>
-          {ficha.cds.map(({ atributo, cd }) => (
-            <span key={atributo} className="par">
+        <div>
+          {ficha.cds.map(({ atributo, cd, ataque }) => (
+            <p key={atributo} className="par">
               <span className="suave">Com {nomeDoAtributo(atributo)}</span>
-              <strong>CD {cd}, ataque {comSinal(cd - 8)}</strong>
-            </span>
+              <strong>CD {cd}, ataque {comSinal(ataque)}</strong>
+            </p>
           ))}
-        </p>
+          <AjusteAvulso
+            personagem={personagem}
+            titulo="Ajustar CD e ataque"
+            numeros={ficha.cds.map(({ atributo }) => ({
+              nome: `Com ${nomeDoAtributo(atributo)}`,
+              alvo: `cd:${atributo}`,
+            }))}
+          />
+        </div>
       )}
-      {conjuracao && conjuracao.limite > 0 && (
+      {conjuracao?.prepara && (
         <section className="painel">
           <div className="par">
             <strong>Magias preparadas</strong>
             <strong>{preparadas} de {conjuracao.limite}</strong>
           </div>
           <p className="suave">
-            Limite: nível mais {nomeDoAtributo(conjuracao.atributo)}. Pelas regras, a troca é depois
-            de um descanso longo.
+            Limite: nível mais {nomeDoAtributo(conjuracao.atributo)}.{' '}
+            {visaoDoMestre
+              ? 'O jogador só troca depois de um descanso longo. Você pode corrigir quando quiser.'
+              : personagem.trocaLiberada
+                ? 'Você descansou: pode trocar, se quiser.'
+                : 'A troca é liberada depois de um descanso longo.'}
           </p>
           {preparadas > conjuracao.limite && (
             <p className="aviso">Acima do limite. Desmarque {preparadas - conjuracao.limite}.</p>
           )}
-          <button type="button" onClick={() => setTela('preparar')}>Trocar magias preparadas</button>
+          {podeTrocar && (
+            <button type="button" onClick={() => setTela('preparar')}>
+              Trocar magias preparadas
+            </button>
+          )}
+          <AjusteAvulso
+            personagem={personagem}
+            titulo="Ajustar o limite"
+            numeros={[{ nome: 'Limite de preparadas', alvo: 'limite-de-preparadas' }]}
+          />
         </section>
       )}
       {conjuracao && conjuracao.espacos.length > 0 && (
@@ -146,6 +170,14 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
             )
           })}
           <p className="suave">Voltam todos no descanso longo.</p>
+          <AjusteAvulso
+            personagem={personagem}
+            titulo="Ajustar os espaços"
+            numeros={conjuracao.espacos.map((_, i) => ({
+              nome: `Espaços do ${i + 1}º círculo`,
+              alvo: `espaco:${i + 1}`,
+            }))}
+          />
         </section>
       )}
       {erro && <p className="aviso" role="alert">{erro}</p>}

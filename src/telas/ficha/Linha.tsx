@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import Lapis from './Lapis'
 import Triangulo from './Triangulo'
 
 /** Uma linha que abre a caixa amarela com a explicação. Tocar de novo fecha. */
@@ -8,6 +9,8 @@ export function Linha(props: {
   direita?: string
   /** O triângulo de "fora das regras", só na visão do mestre. */
   marca?: boolean
+  /** O lápis de "ajuste manual", só na visão do mestre. */
+  lapis?: boolean
   apagada?: boolean
   aberta: boolean
   aoTocar: () => void
@@ -18,7 +21,7 @@ export function Linha(props: {
       <button type="button" aria-expanded={props.aberta} onClick={props.aoTocar}>
         <span>
           <strong className={props.apagada ? 'suave' : undefined}>
-            {props.nome} {props.marca && <Triangulo />}
+            {props.nome} {props.marca && <Triangulo />} {props.lapis && <Lapis />}
           </strong>
           {props.detalhe && <span className="suave">{props.detalhe}</span>}
         </span>

@@ -1,21 +1,29 @@
 import { useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
-import type { Id } from '../../../convex/_generated/dataModel'
+import type { Doc } from '../../../convex/_generated/dataModel'
 import { lerInteiro } from '../../../convex/regras/textos'
+import { DADOS_DE_VIDA, dadosDeVidaQueRestam } from '../../../convex/regras/descanso'
 import { mensagemDeErro } from '../../erros'
+import { Ajustes } from './Ajustes'
+import Contador from './Contador'
+import Lapis from './Lapis'
 
 type Acao = 'dano' | 'cura' | 'temporarios'
 
 function Vida(props: {
-  personagemId: Id<'personagens'>
+  personagem: Doc<'personagens'>
   pv: number
   maximo: number
   temporarios: number
-  dadosDeVida: string
+  dado: number
+  lapis: boolean
   origem: string
 }) {
+  const { personagem } = props
+  const personagemId = personagem._id
   const mudarVida = useMutation(api.fichas.mudarVida)
+  const mudarGasto = useMutation(api.poderes.mudarGasto)
   const [aberta, setAberta] = useState(false)
   const [quantidade, setQuantidade] = useState('')
   const [erro, setErro] = useState('')
@@ -24,11 +32,21 @@ function Vida(props: {
   async function mudar(acao: Acao, quanto: number) {
     setErro('')
     try {
-      await mudarVida({ personagemId: props.personagemId, acao, quantidade: quanto })
+      await mudarVida({ personagemId, acao, quantidade: quanto })
       return true
     } catch (motivo) {
       setErro(mensagemDeErro(motivo))
       return false
+    }
+  }
+
+  const restam = dadosDeVidaQueRestam(personagem)
+  async function gastarDado(quantos: 1 | -1) {
+    setErro('')
+    try {
+      await mudarGasto({ personagemId, recurso: DADOS_DE_VIDA, quantos })
+    } catch (motivo) {
+      setErro(mensagemDeErro(motivo))
     }
   }
 
@@ -69,7 +87,7 @@ function Vida(props: {
           }}
         >
           <span className="grande">{props.pv}</span>
-          <span className="suave">de {props.maximo} pontos de vida</span>
+          <span className="suave">de {props.maximo} {props.maximo === 1 ? 'ponto' : 'pontos'} de vida {props.lapis && <Lapis />}</span>
           {props.temporarios > 0 && <strong>+ {props.temporarios} temporários</strong>}
           {props.pv === 0 && <strong className="aviso">Caído</strong>}
         </button>
@@ -84,7 +102,7 @@ function Vida(props: {
         </button>
       </div>
       <p className="centro">
-        <span className="suave">Dados de vida:</span> <strong>{props.dadosDeVida}</strong>
+        <span className="suave">Dados de vida:</span> <strong>{restam} de {personagem.nivel}, d{props.dado}</strong>
       </p>
       {aberta && (
         <div className="caixa">
@@ -114,7 +132,16 @@ function Vida(props: {
             Os temporários somem primeiro quando você sofre dano. Eles não se somam: fica o maior
             valor. Para tirar todos, use 0.
           </p>
+          <Contador
+            nome="Dados de vida"
+            resta={restam}
+            total={personagem.nivel}
+            aoGastar={() => gastarDado(1)}
+            aoDevolver={() => gastarDado(-1)}
+          />
+          <p>Cada nível dá um dado. Gaste no descanso curto; metade volta no longo.</p>
           <p><strong>{props.origem}</strong></p>
+          <Ajustes personagem={personagem} alvo="pv" />
         </div>
       )}
       {!aberta && erro && <p className="aviso" role="alert">{erro}</p>}

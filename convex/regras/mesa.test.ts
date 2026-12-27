@@ -135,5 +135,5 @@ test("peso soma itens, quantidades e moedas", () => {
     catalogo,
     { platina: 0, ouro: 50, electro: 0, prata: 50, cobre: 0 },
   );
-  expect(peso).toEqual({ itens: 1, moedas: 1, total: 2, maximo: 60, semPeso: ["Mapa"] });
+  expect(peso).toEqual({ itens: 1, moedas: 1, total: 2, maximo: 60, pelasRegras: 60, semPeso: ["Mapa"] });
 });

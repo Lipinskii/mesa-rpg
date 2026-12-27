@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as ajustes from "../ajustes.js";
 import type * as anotacoes from "../anotacoes.js";
 import type * as apoio from "../apoio.js";
 import type * as auth from "../auth.js";
@@ -26,12 +27,16 @@ import type * as dados_pericias from "../dados/pericias.js";
 import type * as dados_personagem from "../dados/personagem.js";
 import type * as dados_racas from "../dados/racas.js";
 import type * as dados_tipos from "../dados/tipos.js";
+import type * as descansos from "../descansos.js";
 import type * as fichas from "../fichas.js";
 import type * as mochila from "../mochila.js";
 import type * as permissoes from "../permissoes.js";
 import type * as personagens from "../personagens.js";
 import type * as poderes from "../poderes.js";
+import type * as regras_ajustes from "../regras/ajustes.js";
 import type * as regras_atributos from "../regras/atributos.js";
+import type * as regras_descanso from "../regras/descanso.js";
+import type * as regras_exaustao from "../regras/exaustao.js";
 import type * as regras_exemplos from "../regras/exemplos.js";
 import type * as regras_ficha from "../regras/ficha.js";
 import type * as regras_habilidades from "../regras/habilidades.js";
@@ -49,6 +54,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  ajustes: typeof ajustes;
   anotacoes: typeof anotacoes;
   apoio: typeof apoio;
   auth: typeof auth;
@@ -67,12 +73,16 @@ declare const fullApi: ApiFromModules<{
   "dados/personagem": typeof dados_personagem;
   "dados/racas": typeof dados_racas;
   "dados/tipos": typeof dados_tipos;
+  descansos: typeof descansos;
   fichas: typeof fichas;
   mochila: typeof mochila;
   permissoes: typeof permissoes;
   personagens: typeof personagens;
   poderes: typeof poderes;
+  "regras/ajustes": typeof regras_ajustes;
   "regras/atributos": typeof regras_atributos;
+  "regras/descanso": typeof regras_descanso;
+  "regras/exaustao": typeof regras_exaustao;
   "regras/exemplos": typeof regras_exemplos;
   "regras/ficha": typeof regras_ficha;
   "regras/habilidades": typeof regras_habilidades;

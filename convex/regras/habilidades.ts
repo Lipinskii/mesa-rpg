@@ -1,5 +1,7 @@
 /** Tudo o que o personagem sabe fazer, para a aba Habilidades e para a revisão. */
 import type { Doc } from "../_generated/dataModel";
+import { somarAjustes } from "./ajustes";
+import type { Ajuste } from "./ajustes";
 import type { Catalogo, FichaMontada } from "./ficha";
 import { nomeDaResposta } from "./ficha";
 import { descreverEfeito, juntar } from "./textos";
@@ -27,12 +29,14 @@ type HabilidadeGuardada = Pick<
 export function usosNoNivel(
   dados: Pick<Doc<"habilidades">, "chave" | "usos" | "voltaNo"> | undefined,
   nivel: number,
+  ajustes?: Ajuste[],
 ): HabilidadeDaFicha["usos"] {
   const linha = dados?.usos?.filter((u) => u.nivel <= nivel).at(-1);
   if (!dados || !linha) return undefined;
+  const recurso = `habilidade:${dados.chave}`;
   return {
-    recurso: `habilidade:${dados.chave}`,
-    total: linha.quantos,
+    recurso,
+    total: Math.max(0, linha.quantos + somarAjustes(ajustes, recurso)),
     voltaNo: dados.voltaNo ?? "longo",
   };
 }
@@ -50,7 +54,7 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
           texto,
           origem,
           acao: dados?.acao ?? "passiva",
-          usos: usosNoNivel(dados, ficha.nivel),
+          usos: usosNoNivel(dados, ficha.nivel, ficha.ajustes),
         });
       } else if (efeito.tipo === "texto") {
         lista.push({ chave: `texto:${nome}`, nome, texto, origem, acao: "passiva" });
@@ -105,6 +109,7 @@ export function habilidadesNaMesa(
     const { propria, habilidade, fonte, foraDasRegras } = linha;
     const dados = catalogo.habilidades.find((h) => h.chave === habilidade);
     if (!propria && !dados) continue;
+    const recurso = `propria:${linha._id}`;
     lista.push({
       chave: linha._id,
       nome: propria?.nome ?? dados!.nome,
@@ -112,8 +117,12 @@ export function habilidadesNaMesa(
       origem: fonte,
       acao: dados?.acao ?? "especial",
       usos: propria?.usos
-        ? { recurso: `propria:${linha._id}`, total: propria.usos, voltaNo: propria.voltaNo ?? "longo" }
-        : usosNoNivel(dados, ficha.nivel),
+        ? {
+            recurso,
+            total: Math.max(0, propria.usos + somarAjustes(ficha.ajustes, recurso)),
+            voltaNo: propria.voltaNo ?? "longo",
+          }
+        : usosNoNivel(dados, ficha.nivel, ficha.ajustes),
       adicionada: { propria: !!propria, foraDasRegras },
     });
   }

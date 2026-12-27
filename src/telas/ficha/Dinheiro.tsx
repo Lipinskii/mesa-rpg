@@ -7,6 +7,7 @@ import { MOEDAS, calcularTroca, minimoParaTrocar } from '../../../convex/regras/
 import type { Moeda } from '../../../convex/regras/moedas'
 import { emNumero, emQuilos, juntar, lerInteiro } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
+import { Ajustes } from './Ajustes'
 import { Grupo } from './Linha'
 
 /** Por qual moeda a pessoa mais costuma querer trocar. */
@@ -143,7 +144,11 @@ export function Dinheiro(props: {
   )
 }
 
-export function Peso(props: { peso: ReturnType<typeof numerosDaMesa>['peso']; forca: number }) {
+export function Peso(props: {
+  personagem: Doc<'personagens'>
+  peso: ReturnType<typeof numerosDaMesa>['peso']
+  forca: number
+}) {
   const [aberto, setAberto] = useState(false)
   const { peso } = props
   return (
@@ -163,10 +168,12 @@ export function Peso(props: { peso: ReturnType<typeof numerosDaMesa>['peso']; fo
           </p>
           <p>
             <strong>
-              Pelas regras, com Força {props.forca} você carrega até {emQuilos(peso.maximo)}. O app só
-              informa: nada é bloqueado pelo peso.
+              Pelas regras, com Força {props.forca} você carrega até {emQuilos(peso.pelasRegras)}.
+              {peso.maximo !== peso.pelasRegras && ` Com o ajuste, até ${emQuilos(peso.maximo)}.`} O app
+              só informa: nada é bloqueado pelo peso.
             </strong>
           </p>
+          <Ajustes personagem={props.personagem} alvo="carga" texto="Ajustar quanto você carrega" />
         </div>
       )}
     </div>
