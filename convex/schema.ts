@@ -19,6 +19,8 @@ export default defineSchema({
   users: defineTable({
     nome: v.string(),
     email: v.optional(v.string()),
+    entraComSenha: v.optional(v.boolean()),
+    senhaProvisoria: v.optional(v.boolean()),
   }),
 
   campanhas: defineTable({

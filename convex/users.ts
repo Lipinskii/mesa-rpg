@@ -23,13 +23,35 @@ export const createUser = internalMutation({
   },
 });
 
+/** O nome chega logo depois, em contas.criarConta: aqui ele ainda não é conhecido. */
+export const createUserComSenha = internalMutation({
+  args: {
+    method: v.object({ name: v.literal("usernamePassword"), profile: v.object({}) }),
+  },
+  returns: v.id("users"),
+  handler: async (ctx) =>
+    await ctx.db.insert("users", { nome: nomeDaPessoa({}), entraComSenha: true }),
+});
+
 export const eu = query({
   args: {},
-  returns: v.union(v.object({ nome: v.string() }), v.null()),
+  returns: v.union(
+    v.object({
+      nome: v.string(),
+      entraComSenha: v.boolean(),
+      senhaProvisoria: v.boolean(),
+    }),
+    v.null(),
+  ),
   handler: async (ctx) => {
     const id = await getAuthUserId(ctx);
     if (id === null) return null;
-    const pessoa = await ctx.db.get(id);
-    return pessoa && { nome: pessoa.nome };
+    const pessoa = await ctx.db.get("users", id);
+    if (!pessoa) return null;
+    return {
+      nome: pessoa.nome,
+      entraComSenha: pessoa.entraComSenha ?? false,
+      senhaProvisoria: pessoa.senhaProvisoria ?? false,
+    };
   },
 });

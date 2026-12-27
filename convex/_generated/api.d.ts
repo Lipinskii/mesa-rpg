@@ -14,6 +14,7 @@ import type * as auth from "../auth.js";
 import type * as campanhas from "../campanhas.js";
 import type * as catalogo from "../catalogo.js";
 import type * as codigo from "../codigo.js";
+import type * as contas from "../contas.js";
 import type * as dados_antecedentes from "../dados/antecedentes.js";
 import type * as dados_categorias from "../dados/categorias.js";
 import type * as dados_classes from "../dados/classes.js";
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   campanhas: typeof campanhas;
   catalogo: typeof catalogo;
   codigo: typeof codigo;
+  contas: typeof contas;
   "dados/antecedentes": typeof dados_antecedentes;
   "dados/categorias": typeof dados_categorias;
   "dados/classes": typeof dados_classes;
@@ -111,4 +113,6 @@ export declare const internal: FilterApi<
 export declare const components: {
   auth: import("@convex-dev/auth/_generated/component.js").ComponentApi<"auth">;
   authGoogle: import("@convex-dev/auth/components/google/_generated/component.js").ComponentApi<"authGoogle">;
+  authPassword: import("@convex-dev/auth/components/password/_generated/component.js").ComponentApi<"authPassword">;
+  authUsername: import("@convex-dev/auth/components/username/_generated/component.js").ComponentApi<"authUsername">;
 };

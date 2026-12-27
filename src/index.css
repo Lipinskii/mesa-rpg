@@ -62,6 +62,11 @@ header {
   margin-bottom: 24px;
 }
 
+header span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 main, form, .cartao {
   display: flex;
   flex-direction: column;
@@ -70,6 +75,7 @@ main, form, .cartao {
 
 main {
   gap: 20px;
+  overflow-wrap: break-word;
 }
 
 form, .cartao {
@@ -125,6 +131,51 @@ button:disabled {
   color: var(--texto);
 }
 
+.so-texto {
+  background: none;
+  color: var(--destaque);
+  text-decoration: underline;
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.campo-de-senha {
+  display: flex;
+  gap: 8px;
+}
+
+.campo-de-senha input {
+  flex: 1;
+  min-width: 0;
+}
+
+.campo-de-senha button {
+  flex-shrink: 0;
+  width: 112px;
+  padding: 0;
+}
+
+.dica {
+  font-size: 16px;
+}
+
+.ou {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--texto-suave);
+}
+
+.ou::before, .ou::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--ativo);
+}
+
 ul {
   margin: 0;
   padding: 0;
@@ -139,6 +190,11 @@ li {
   border-bottom: 1px solid var(--ativo);
 }
 
+.participante {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .suave {
   color: var(--texto-suave);
 }
@@ -148,8 +204,14 @@ li {
 }
 
 footer {
-  margin-top: 40px;
+  display: flex;
+  gap: 24px;
+  margin-top: 28px;
   font-size: 16px;
+}
+
+footer a {
+  padding: 12px 0;
 }
 
 p a {

@@ -8,36 +8,54 @@ import Creditos from './telas/Creditos'
 import Personagem from './telas/criacao/Criacao'
 import Entrar from './telas/Entrar'
 import MeusPersonagens from './telas/MeusPersonagens'
+import TrocarSenha from './telas/TrocarSenha'
 
 function App() {
   const { isLoading, isAuthenticated } = useConvexAuth()
   const { signOut } = useAuthActions()
-  const eu = useQuery(api.users.eu)
+  const eu = useQuery(api.users.eu, isAuthenticated ? {} : 'skip')
 
   if (isLoading) return <main><p>Carregando…</p></main>
   if (!isAuthenticated) return <Entrar />
 
+  if (eu === undefined) return <main><p>Carregando…</p></main>
+  if (eu === null) {
+    return (
+      <main>
+        <h1>Mesa de RPG</h1>
+        <p>A sua sessão terminou. Se a senha foi trocada, entre com a nova.</p>
+        <button onClick={() => signOut()}>Entrar de novo</button>
+      </main>
+    )
+  }
+
   return (
     <BrowserRouter>
       <header>
-        <span>{eu ? `Olá, ${eu.nome}!` : ''}</span>
+        <span>{`Olá, ${eu.nome}!`}</span>
         <button className="discreto" onClick={() => signOut()}>Sair</button>
       </header>
       <main>
-        <Routes>
-          <Route path="/" element={<><MeusPersonagens /><Campanhas /></>} />
-          <Route path="/personagem/:id" element={<Personagem />} />
-          <Route path="/campanha/:id" element={<Campanha />} />
-          <Route path="/creditos" element={<Creditos />} />
-          <Route
-            path="*"
-            element={<p>Esta página não existe. <Link to="/">Voltar para o início</Link></p>}
-          />
-        </Routes>
+        {eu.senhaProvisoria ? <TrocarSenha provisoria /> : (
+          <Routes>
+            <Route path="/" element={<><MeusPersonagens /><Campanhas /></>} />
+            <Route path="/personagem/:id" element={<Personagem />} />
+            <Route path="/campanha/:id" element={<Campanha />} />
+            {eu.entraComSenha && <Route path="/senha" element={<TrocarSenha />} />}
+            <Route path="/creditos" element={<Creditos />} />
+            <Route
+              path="*"
+              element={<p>Esta página não existe. <Link to="/">Voltar para o início</Link></p>}
+            />
+          </Routes>
+        )}
       </main>
-      <footer>
-        <Link to="/creditos">Créditos</Link>
-      </footer>
+      {!eu.senhaProvisoria && (
+        <footer>
+          {eu.entraComSenha && <Link to="/senha">Trocar senha</Link>}
+          <Link to="/creditos">Créditos</Link>
+        </footer>
+      )}
     </BrowserRouter>
   )
 }

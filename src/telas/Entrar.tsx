@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useOauth, useSignInWithGoogle } from '@convex-dev/auth/methods/google/react'
 import { api } from '../../convex/_generated/api'
+import EntrarComSenha from './EntrarComSenha'
 
 function Entrar() {
   const { signIn } = useSignInWithGoogle(api.auth)
@@ -29,6 +30,8 @@ function Entrar() {
       <p>Entre para ver as suas campanhas e fichas.</p>
       {aviso && <p className="aviso" role="alert">{aviso}</p>}
       <button onClick={entrar}>Entrar com Google</button>
+      <p className="ou"><span>ou</span></p>
+      <EntrarComSenha />
     </main>
   )
 }

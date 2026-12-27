@@ -68,7 +68,7 @@ function Campanha() {
       <ul>
         {participantes.map((pessoa, posicao) => (
           <li key={posicao}>
-            {pessoa.nome}
+            <span className="participante">{pessoa.nome}</span>
             <span className="suave">{pessoa.papel === 'mestre' ? 'Mestre' : 'Jogador'}</span>
           </li>
         ))}
