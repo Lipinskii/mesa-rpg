@@ -105,7 +105,7 @@ function FichaPronta(props: { ficha: Personagem; avisar: (texto: string) => void
       </Link>
       <button
         type="button"
-        className="opcoes"
+        className="mais-opcoes"
         aria-expanded={aberta}
         aria-label={`Opções de ${ficha.nome}`}
         onClick={() => {
