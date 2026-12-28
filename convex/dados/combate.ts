@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { vForma } from "./personagem";
 
 /** O que foi feito no turno, com o que gastou, para dar para desfazer. */
 const vFeito = v.object({
@@ -9,6 +10,8 @@ const vFeito = v.object({
   magia: v.optional(v.number()), // o círculo, quando foi uma magia
   concentra: v.optional(v.string()), // a magia que passou a manter
   furia: v.optional(v.boolean()),
+  forma: v.optional(v.boolean()), // virou um animal
+  formaAntes: v.optional(vForma), // deixou de ser este
 });
 
 export const vGasto = v.union(

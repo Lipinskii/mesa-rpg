@@ -21,6 +21,8 @@ export type Numeros = {
   condicoes?: string[]
   concentracao?: string
   morte?: Morte
+  /** O corpo em que o druida está. */
+  animal?: Doc<'criaturas'>
 }
 
 /** Uma linha da ordem do mestre. Tocar abre dano, cura e o resto. */

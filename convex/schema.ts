@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { camposDoCombatente } from "./dados/combate";
-import { camposDaCriacao, vAjuste, vConcentracao, vEstadoDoDescanso, vMorte } from "./dados/personagem";
+import { camposDaCriacao, vAjuste, vConcentracao, vEstadoDoDescanso, vForma, vMorte } from "./dados/personagem";
 import {
   camposComuns,
   camposDaClasse,
@@ -109,6 +109,8 @@ export default defineSchema({
     exaustao: v.optional(v.number()), // de 0 a 6
     condicoes: v.optional(v.array(v.string())),
     concentracao: v.optional(vConcentracao),
+    forma: v.optional(vForma),
+    formas: v.optional(v.array(v.string())), // os animais que o druida escolheu usar
     morte: v.optional(vMorte), // só conta enquanto o PV é 0
     // Até este nível, vale o que está em pvPorNivel, mesmo se o mestre trocou o método.
     pvFixosAte: v.optional(v.number()),

@@ -1,5 +1,6 @@
 /** O que dá para fazer no combate agora, tirado da ficha. Só informa: quem joga é o jogador. */
 import type { Doc, Id } from "../_generated/dataModel";
+import type { DadosDaCriatura } from "../dados/tipos";
 import type { Catalogo, FichaMontada } from "./ficha";
 import { habilidadesNaMesa, usosNoNivel } from "./habilidades";
 import {
@@ -15,9 +16,11 @@ import {
   soComoRitual,
 } from "./magias";
 import type { numerosDaMesa } from "./mesa";
+import { linhaDoAtaque, textoDoDeslocamento } from "./criaturas";
+import { conjuraNaForma, criteriosDaForma, custoDaForma, motivoDaForma } from "./formas";
 import { FURIA } from "./estados";
 import { dadosDoItem } from "./mesa";
-import { somarNoDado } from "./textos";
+import { comSinal, somarNoDado } from "./textos";
 
 export type Gasto = "acao" | "bonus" | "reacao" | "livre";
 
@@ -29,12 +32,18 @@ export type Forma = {
   recurso?: string;
   quantos?: number;
   itemId?: Id<"itensDoPersonagem">;
+  /** O animal para virar. */
+  forma?: string;
+  /** Volta à forma normal. */
+  voltar?: boolean;
 };
+
+type Animal = DadosDaCriatura & { chave: string; nome: string };
 
 export type Opcao = {
   chave: string;
   gasto: Gasto;
-  tipo: "ataque" | "magia" | "habilidade" | "geral";
+  tipo: "ataque" | "magia" | "habilidade" | "geral" | "forma";
   nome: string;
   detalhe: string;
   direita?: string;
@@ -204,6 +213,8 @@ export function opcoesDeCombate({
   habilidades,
   catalogo,
   emFuria = false,
+  animais = [],
+  noCorpoDe,
 }: {
   personagem: Doc<"personagens">;
   ficha: FichaMontada;
@@ -213,6 +224,10 @@ export function opcoesDeCombate({
   habilidades: Doc<"habilidadesDoPersonagem">[];
   catalogo: Catalogo;
   emFuria?: boolean;
+  /** Os que o druida escolheu usar. */
+  animais?: Animal[];
+  /** O animal em que ele está agora. */
+  noCorpoDe?: Animal;
 }): { opcoes: Opcao[]; lembretes: { chave: string; nome: string; texto: string }[] } {
   const opcoes: Opcao[] = [];
   const gastos = personagem.gastos ?? {};
@@ -235,13 +250,92 @@ export function opcoesDeCombate({
   // Ataques, com armas e com truques.
   const deMagia = ataquesDeMagia(magias, ficha, catalogo);
   const ataques = [...comBordaoMistico(numeros.ataques, magias, ficha, catalogo), ...deMagia];
+  const criterios = criteriosDaForma(ficha);
+  const conjuraAssim = (magia: Catalogo["magias"][number]) =>
+    !noCorpoDe || conjuraNaForma(criterios, magia);
+
+  if (noCorpoDe) {
+    for (const [i, a] of noCorpoDe.acoes.entries()) {
+      const linha = linhaDoAtaque({ ...a, acerto: undefined });
+      opcoes.push({
+        chave: `animal:${noCorpoDe.chave}:${i}`,
+        gasto: a.reacao ? "reacao" : "acao",
+        tipo: "ataque",
+        nome: a.nome,
+        detalhe: linha || (a.texto ?? ""),
+        direita: a.acerto === undefined ? undefined : comSinal(a.acerto),
+        textos: [linha && `${maiuscula(linha)}.`, a.texto].filter((t): t is string => !!t),
+        formas: [{ rotulo: "" }],
+      });
+    }
+    opcoes.push({
+      chave: "forma:voltar",
+      gasto: "bonus",
+      tipo: "forma",
+      nome: "Voltar à sua forma",
+      detalhe: "Com o PV que você tinha antes",
+      textos: ["Você deixa o corpo do animal e volta com os seus próprios pontos de vida."],
+      formas: [{ rotulo: "", voltar: true }],
+    });
+    if (criterios?.chave === "forma-selvagem-de-combate") {
+      const formas = (ficha.conjuracao?.espacos ?? []).flatMap((total, i) =>
+        total - (gastos[`espaco:${i + 1}`] ?? 0) > 0
+          ? [{ rotulo: `espaço do ${i + 1}º círculo, cura ${i + 1}d8`, recurso: `espaco:${i + 1}`, quantos: 1 }]
+          : [],
+      );
+      if (formas.length > 0) {
+        opcoes.push({
+          chave: "forma:curar",
+          gasto: "bonus",
+          tipo: "forma",
+          nome: "Recuperar PV do animal",
+          detalhe: "1d8 por círculo do espaço gasto",
+          textos: ["Gaste o espaço, role os dados e anote a soma como cura, na vida da sua ficha."],
+          formas,
+        });
+      }
+    }
+  } else if (criterios) {
+    const contador = pontos(criterios.chave);
+    const resta = contador?.resta ?? Infinity;
+    for (const animal of resta > 0 ? animais : []) {
+      const motivo = motivoDaForma(animal, criterios);
+      const custo = custoDaForma(animal);
+      const falta = custo > resta ? "Falta um uso: elementais gastam 2." : "";
+      opcoes.push({
+        chave: `forma:${animal.chave}`,
+        gasto: criterios.gasto,
+        tipo: "forma",
+        nome: `Virar ${animal.nome}`,
+        detalhe: `${animal.pv} PV, CA ${animal.ca}, ${textoDoDeslocamento(animal.deslocamento)}`,
+        textos: [
+          ...animal.acoes.map((a) => `${a.nome}: ${[linhaDoAtaque(a), a.texto].filter(Boolean).join(". ")}`),
+          ...(animal.tracos ?? []).map((t) => `${t.nome}: ${t.texto}`),
+          motivo || falta,
+        ].filter(Boolean),
+        formas: motivo || falta ? [] : [{ rotulo: custo > 1 ? `${custo} usos` : "", forma: animal.chave }],
+      });
+    }
+    if (resta > 0 && animais.length === 0) {
+      opcoes.push({
+        chave: "forma:nenhuma",
+        gasto: criterios.gasto,
+        tipo: "forma",
+        nome: "Escolha os seus animais primeiro",
+        detalhe: "Na ficha, aba Habilidades",
+        textos: ["Na aba Habilidades da ficha, abra “Forma selvagem”, toque em “Escolher animais” e marque os que o seu personagem já viu."],
+        formas: [],
+      });
+    }
+  }
+
   const furia = naMesa.find((h) => `habilidade:${h.chave}` === FURIA);
   const danoDaFuria = emFuria ? Number(/\+(\d+)/.exec(furia?.agora ?? "")?.[1] ?? 0) : 0;
   const deForcaEDePerto = (a: (typeof ataques)[number]) => {
     const arma = catalogo.itens.find((i) => i.chave === a.chave.replace(/-\d+$/, ""));
     return !arma?.categoria.endsWith("-distancia") && /^Para acertar: \S+ de Força/.test(a.origem);
   };
-  for (const a of ataques) {
+  for (const a of noCorpoDe ? [] : ataques) {
     const daFuria = danoDaFuria && !deMagia.includes(a) && deForcaEDePerto(a) ? danoDaFuria : 0;
     // Em fúria não dá para conjurar.
     if (emFuria && deMagia.includes(a)) continue;
@@ -278,7 +372,7 @@ export function opcoesDeCombate({
   const restaDoCirculo = (c: number) => Math.max(0, espacos[c - 1] - (gastos[`espaco:${c}`] ?? 0));
   for (const guardada of emFuria ? [] : magias) {
     const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
-    if (!magia || magia.ataque) continue;
+    if (!magia || (magia.ataque && !noCorpoDe) || !conjuraAssim(magia)) continue;
     const gasto = gastoDoTempo(magia.tempo);
     if (!gasto || soComoRitual(guardada, ficha)) continue;
     if (pedePreparo(guardada, magia, ficha) && guardada.preparada === "nao") continue;
@@ -342,7 +436,7 @@ export function opcoesDeCombate({
   }
 
   // Magias que saem de itens com cargas, como as varinhas.
-  for (const item of emFuria ? [] : itens) {
+  for (const item of emFuria || noCorpoDe ? [] : itens) {
     const dados = dadosDoItem(item, catalogo);
     if (!dados?.cargas || item.quantidade < 1 || (dados.sintonia && !item.sintonizado)) continue;
     const resta = dados.cargas.total - (item.cargasGastas ?? 0);
@@ -366,7 +460,9 @@ export function opcoesDeCombate({
   }
 
   // Habilidades.
-  const lembretes = [];
+  const lembretes: { chave: string; nome: string; texto: string }[] = (noCorpoDe?.tracos ?? []).map(
+    (t, i) => ({ chave: `animal:${i}`, nome: t.nome, texto: t.texto }),
+  );
   const daMagia = new Set(ficha.magias.map((m) => m.recurso));
   for (const h of naMesa) {
     const doCatalogo = h.adicionada?.propria ? "" : (chaveNoCatalogo(h, habilidades) ?? h.chave);
@@ -375,6 +471,8 @@ export function opcoesDeCombate({
     if (h.acao === "passiva" || FORA_DO_COMBATE.has(doCatalogo)) continue;
     // A Fúria sai da lista enquanto dura, e o Frenesi só existe dentro dela.
     if (emFuria ? doCatalogo === "furia" : doCatalogo === "frenesi") continue;
+    // A forma selvagem aparece animal por animal.
+    if (/^forma-selvagem/.test(doCatalogo)) continue;
     // As que só dão uma magia já aparecem como a própria magia.
     if (daMagia.has(doCatalogo) || /de chi para conjurar/.test(h.texto)) continue;
 

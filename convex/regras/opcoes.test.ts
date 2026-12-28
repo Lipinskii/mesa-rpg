@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Doc } from "../_generated/dataModel";
+import { criaturas } from "../dados/criaturas";
 import { habilidadesDoLivro as doLivro } from "../dados/livroDoJogador/habilidades";
 import { barbaro, catalogoDeTeste, druida, ladina } from "./exemplos";
 import type { Escolhas } from "./ficha";
@@ -84,4 +85,25 @@ test("em fúria: dano maior com Força, sem magias, sem outra Fúria e com o Fre
   expect(nomes(calmo, "bonus")).not.toContain("Frenesi");
   expect(nomes(bravo, "bonus")).toContain("Frenesi");
   expect(nomes(bravo, "bonus")).not.toContain("Fúria");
+});
+
+test("a forma selvagem lista os animais escolhidos, e no corpo de um deles só valem os ataques dele", () => {
+  const personagem = { ...druida } as unknown as Doc<"personagens">;
+  const ficha = montarFicha(personagem, catalogoDeTeste);
+  const numeros = numerosDaMesa(personagem, ficha, [], catalogoDeTeste);
+  const lobo = criaturas.find((c) => c.chave === "wolf")!;
+  const urso = criaturas.find((c) => c.chave === "brown-bear")!;
+  const magias = [{ _id: "m", fonte: "Druida", magia: "curar-ferimentos", preparada: "sim" }] as unknown as Doc<"magiasDoPersonagem">[];
+  const pedir = (resto: object) =>
+    opcoesDeCombate({ personagem, ficha, numeros, itens: [], magias, habilidades: [], catalogo: catalogoDeTeste, ...resto });
+
+  const virar = pedir({ animais: [lobo, urso] }).opcoes.filter((o) => o.tipo === "forma");
+  expect(virar.map((o) => [o.nome, o.gasto, o.formas.length])).toEqual([["Virar Lobo", "acao", 1], ["Virar Urso-pardo", "acao", 0]]);
+  expect(pedir({}).opcoes.some((o) => o.nome.startsWith("Escolha os seus animais"))).toBe(true);
+
+  const { opcoes, lembretes } = pedir({ animais: [lobo], noCorpoDe: lobo });
+  expect(opcoes.filter((o) => o.tipo === "ataque")).toMatchObject([{ nome: "Mordida", direita: "+4" }]);
+  expect(opcoes.some((o) => o.tipo === "magia")).toBe(false);
+  expect(opcoes.find((o) => o.tipo === "forma")).toMatchObject({ nome: "Voltar à sua forma", gasto: "bonus" });
+  expect(lembretes.map((l) => l.nome)).toContain("Táticas de bando");
 });

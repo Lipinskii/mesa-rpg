@@ -1,16 +1,21 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import { montarFicha } from '../../../convex/regras/ficha'
 import { numerosDaMesa } from '../../../convex/regras/mesa'
+import { textoDoDeslocamento } from '../../../convex/regras/criaturas'
+import { criteriosDaForma, numerosNaForma, textosDosCriterios, vidaDeAgora } from '../../../convex/regras/formas'
 import { magiaImpedida, opcoesDeCombate } from '../../../convex/regras/opcoes'
 import type { Forma, Gasto, Opcao } from '../../../convex/regras/opcoes'
 import { juntar, nomeDaMedida } from '../../../convex/regras/textos'
 import { condicoesDe, estaParado, oQueImpede, RODADAS_DA_FURIA } from '../../../convex/regras/estados'
 import { Concentracao, CondicoesDaFicha, ContraAMorte } from '../ficha/Estado'
 import { Linha } from '../ficha/Linha'
+import { NaForma } from '../ficha/FormaSelvagem'
+import { useAnimais } from '../ficha/useAnimais'
 import { bonusDeConstituicao } from '../ficha/usos'
 import '../ficha/ficha.css'
 import { useTentar } from './useTentar'
@@ -37,16 +42,17 @@ function Painel({ meu, rodada, varios, soReacoes }: {
   const encerrarFuria = useMutation(api.combate.encerrarFuria)
   const { tentar } = useTentar()
   const [planejando, setPlanejando] = useState(false)
-  if (!dados || !catalogo) return <p>Carregando as suas opções…</p>
+  const { animais, noCorpoDe, carregando } = useAnimais(dados?.personagem)
+  if (!dados || !catalogo || carregando) return <p>Carregando as suas opções…</p>
 
   const { personagem } = dados
   const ficha = montarFicha(personagem, catalogo)
   const numeros = numerosDaMesa(personagem, ficha, dados.itens, catalogo)
   const { opcoes, lembretes } = opcoesDeCombate({
-    ...dados, ficha, numeros, catalogo, emFuria: meu.furia !== null,
+    ...dados, ficha, numeros, catalogo, emFuria: meu.furia !== null, animais, noCorpoDe,
   })
-  const maximo = ficha.pv ?? 1
-  const pv = Math.min(personagem.pvAtual ?? maximo, maximo)
+  const { pv, maximo } = vidaDeAgora(personagem, ficha.pv ?? 1)
+  const criterios = criteriosDaForma(ficha)
   const temporarios = personagem.pvTemporario ?? 0
   const naVez = meu.vez !== null
   const de = (gasto: Gasto) => opcoes.filter((o) => o.gasto === gasto)
@@ -60,6 +66,7 @@ function Painel({ meu, rodada, varios, soReacoes }: {
       meu={meu}
       naVez={naVez}
       concentrando={personagem.concentracao?.nome}
+      criterios={criterios && textosDosCriterios(criterios)}
     />
   )
 
@@ -82,7 +89,8 @@ function Painel({ meu, rodada, varios, soReacoes }: {
             : meu.rolouMorte ? 'Teste desta vez feito. Pode terminar a vez.' : undefined}
         />
       )}
-      <Concentracao personagem={personagem} bonus={bonusDeConstituicao(numeros)} />
+      <Concentracao personagem={personagem} bonus={bonusDeConstituicao(noCorpoDe ? numerosNaForma(numeros, noCorpoDe) : numeros)} />
+      <NaForma personagem={personagem} ficha={ficha} noCombate />
       {meu.furia !== null && pv > 0 && (
         <section className="estado-atual">
           <strong>Em fúria, rodada {rodada - meu.furia + 1} de {RODADAS_DA_FURIA}</strong>
@@ -129,11 +137,13 @@ function Painel({ meu, rodada, varios, soReacoes }: {
           {pv > 0 && (
             <span>
               {!impede && (falta.length > 0 ? `Falta: ${juntar(falta)}. ` : 'Você já usou tudo. ')}
-              {parado ? 'Não dá para andar.' : `Andar até ${nomeDaMedida(numeros.deslocamento.valor)}.`}
+              {parado ? 'Não dá para andar.' : `Andar até ${
+                noCorpoDe ? textoDoDeslocamento(noCorpoDe.deslocamento) : nomeDaMedida(numeros.deslocamento.valor)
+              }.`}
             </span>
           )}
         </section>
-        {numeros.ca.avisos.map((aviso) => <p key={aviso} className="aviso">{aviso}</p>)}
+        {!noCorpoDe && numeros.ca.avisos.map((aviso) => <p key={aviso} className="aviso">{aviso}</p>)}
         {estados}
         {pv > 0 && !impede && (
           <>
@@ -212,6 +222,8 @@ function Secao(props: {
   naVez: boolean
   /** O nome da magia que está sendo mantida. */
   concentrando?: string
+  /** O que a forma selvagem aceita, para ler junto dos animais. */
+  criterios?: string[]
 }) {
   const { gasto, opcoes, meu, naVez } = props
   const usar = useMutation(api.combate.usar)
@@ -234,11 +246,12 @@ function Secao(props: {
   }
 
   async function aoUsar(opcao: Opcao, forma: Forma) {
-    const { magiaId, circulo, recurso, quantos, itemId } = forma
+    const { magiaId, circulo, recurso, quantos, itemId, forma: animal, voltar } = forma
     const nome = opcao.nome.slice(0, 80)
     const { concentra, furia, circulo: magia } = opcao
     if (await tentar(() => usar({
       combatenteId, gasto, nome, magiaId, circulo, recurso, quantos, itemId, magia, concentra, furia,
+      forma: animal, voltar,
     }))) {
       setAberta('')
     }
@@ -291,7 +304,7 @@ function Secao(props: {
     )
   }
 
-  const abrirPasta = (chave: string, nome: string, detalhe: string, dentro: Opcao[]) => {
+  const abrirPasta = (chave: string, nome: string, detalhe: string, dentro: Opcao[], antes?: ReactNode) => {
     if (dentro.length === 0) return null
     return (
       <div className="pasta">
@@ -302,6 +315,7 @@ function Secao(props: {
           </span>
           <strong aria-hidden="true">{pasta === chave ? '−' : '+'}</strong>
         </button>
+        {pasta === chave && antes}
         {pasta === chave && dentro.map(linha)}
       </div>
     )
@@ -313,7 +327,8 @@ function Secao(props: {
   const comPastas = gasto === 'acao'
   const magias = comPastas ? resto.filter((o) => o.tipo === 'magia') : []
   const gerais = comPastas ? resto.filter((o) => o.tipo === 'geral') : []
-  const soltas = resto.filter((o) => !magias.includes(o) && !gerais.includes(o))
+  const viradas = resto.filter((o) => o.tipo === 'forma' && o.chave !== 'forma:voltar' && o.chave !== 'forma:curar')
+  const soltas = resto.filter((o) => ![...magias, ...gerais, ...viradas].includes(o))
 
   return (
     <section className="grupo">
@@ -332,6 +347,10 @@ function Secao(props: {
           {planejadas.map(linha)}
           {soltas.filter((o) => o.tipo === 'ataque').map(linha)}
           {abrirPasta('magias', 'Conjurar uma magia', magias.length === 1 ? '1 pronta' : `${magias.length} prontas`, magias)}
+          {abrirPasta(
+            'formas', 'Forma selvagem', 'Virar um dos seus animais', viradas,
+            props.criterios && <ul className="criterios">{props.criterios.map((t) => <li key={t}>{t}</li>)}</ul>,
+          )}
           {soltas.filter((o) => o.tipo !== 'ataque').map(linha)}
           {abrirPasta('gerais', 'Outras ações', 'Esquivar, correr, ajudar, esconder e mais', gerais)}
         </>

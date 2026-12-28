@@ -13,6 +13,7 @@ import {
   exigirPersonagem,
   exigirUsuario,
 } from "./permissoes";
+import { vidaDeAgora } from "./regras/formas";
 import { abrirPacotes, montarFicha } from "./regras/ficha";
 import { primeirosEmUso } from "./regras/mesa";
 
@@ -80,7 +81,8 @@ async function nomeNoCatalogo(
 
 async function vidaDe(ctx: QueryCtx, personagem: Doc<"personagens">) {
   const maximo = await pvMaximoDe(ctx, personagem);
-  return { pv: Math.min(personagem.pvAtual ?? maximo, maximo), maximo };
+  const vida = vidaDeAgora(personagem, maximo);
+  return { pv: vida.pv, maximo: vida.maximo };
 }
 
 export const meus = query({

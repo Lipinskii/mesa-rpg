@@ -6,6 +6,7 @@ import { avancar, combateDa, combatentesDe, tirar } from "./apoioDoCombate";
 import { catalogoDoPersonagem } from "./catalogo";
 import { lerCriatura } from "./criaturas";
 import { vGasto } from "./dados/combate";
+import { assumirForma } from "./formas";
 import { gastarCargas } from "./mochila";
 import { exigirDono, exigirParticipacao } from "./permissoes";
 import { gastar, gastarEspaco } from "./poderes";
@@ -23,6 +24,7 @@ import {
 } from "./regras/combate";
 import { modificador } from "./regras/criaturas";
 import { CONDICOES, condicoesDe, estaMorto, mudarNaLista, oQueImpede } from "./regras/estados";
+import { vidaDeAgora } from "./regras/formas";
 import { montarFicha } from "./regras/ficha";
 import { SURTO_DE_ACAO, magiaImpedida } from "./regras/opcoes";
 
@@ -60,10 +62,13 @@ const fichasDa = async (ctx: QueryCtx, campanhaId: Id<"campanhas">) =>
 async function fichaDe(ctx: QueryCtx, personagem: Doc<"personagens">) {
   const ficha = montarFicha(personagem, await catalogoDoPersonagem(ctx, personagem));
   const maximo = ficha.pv ?? 1;
-  const pv = Math.min(personagem.pvAtual ?? maximo, maximo);
+  const { pv, maximo: total } = vidaDeAgora(personagem, maximo);
+  const animal = personagem.forma &&
+    (await lerCriatura(ctx, personagem.campanhaId, personagem.forma.criatura));
+  const daForma = animal ? modificador(animal.atributos.destreza) - ficha.mod("destreza") : 0;
   return {
-    bonus: ficha.iniciativa + somarAjustes(personagem.ajustes, "iniciativa"),
-    estado: estaMorto(pv, personagem.morte) ? "morto" as const : estadoDe(pv, maximo),
+    bonus: ficha.iniciativa + somarAjustes(personagem.ajustes, "iniciativa") + daForma,
+    estado: estaMorto(pv, personagem.morte) ? "morto" as const : estadoDe(pv, total),
   };
 }
 
@@ -357,9 +362,11 @@ export const usar = mutation({
     magia: v.optional(v.number()),
     concentra: v.optional(v.string()),
     furia: v.optional(v.boolean()),
+    forma: v.optional(v.string()), // o animal para virar
+    voltar: v.optional(v.boolean()), // volta à forma normal
   },
   handler: async (ctx, args) => {
-    const { combatenteId, gasto, nome, magiaId, circulo, itemId, magia, concentra, furia } = args;
+    const { combatenteId, gasto, nome, magiaId, circulo, itemId, magia, concentra, furia, forma, voltar } = args;
     const { combatente, personagem, combate } = await exigirMeu(ctx, combatenteId);
     if (combate.estado !== "rodando") throw new ConvexError("O combate ainda não começou.");
     if ((gasto === "acao" || gasto === "bonus") && combate.vez !== combatente.grupo) {
@@ -375,6 +382,8 @@ export const usar = mutation({
     const impedida = magiaImpedida({ gasto, circulo: magia }, usou);
     if (impedida) throw new ConvexError(impedida);
     let { recurso, quantos } = args;
+    if (forma) ({ recurso, quantos } = await assumirForma(ctx, personagem, forma));
+    if (voltar) await ctx.db.patch("personagens", personagem._id, { forma: undefined });
     if (magiaId && circulo !== undefined) {
       if ((await gastarEspaco(ctx, magiaId, circulo)) !== personagem._id) {
         throw new ConvexError("Esta magia não é desta ficha.");
@@ -400,7 +409,10 @@ export const usar = mutation({
     }
     // Em fúria não dá para manter uma magia.
     if (furia) await ctx.db.patch("personagens", personagem._id, { concentracao: undefined });
-    usou[gasto] = { nome, recurso, quantos, itemId, magia, concentra, furia };
+    usou[gasto] = {
+      nome, recurso, quantos, itemId, magia, concentra, furia, forma: !!forma || undefined,
+      formaAntes: voltar ? personagem.forma : undefined,
+    };
     if (recurso === SURTO_DE_ACAO) delete usou.acao;
     await ctx.db.patch("combatentes", combatenteId, { usou, ...(furia && { furia: combate.rodada }) });
   },
@@ -412,6 +424,9 @@ export const desfazer = mutation({
     const { combatente, personagem } = await exigirMeu(ctx, combatenteId);
     const feito = combatente.usou?.[gasto];
     if (!feito) return;
+    if (feito.forma && !personagem.forma) {
+      throw new ConvexError("Você já voltou à sua forma: não dá mais para desfazer.");
+    }
     // O item ou a habilidade pode ter saído da ficha: aí só desmarca.
     if (feito.itemId) {
       const item = await ctx.db.get("itensDoPersonagem", feito.itemId);
@@ -422,6 +437,10 @@ export const desfazer = mutation({
     if (feito.concentra && personagem.concentracao?.magia === feito.concentra) {
       await ctx.db.patch("personagens", personagem._id, { concentracao: undefined });
     }
+    if (feito.formaAntes && !personagem.forma) {
+      await ctx.db.patch("personagens", personagem._id, { forma: feito.formaAntes });
+    }
+    if (feito.forma) await ctx.db.patch("personagens", personagem._id, { forma: undefined });
     await ctx.db.patch("combatentes", combatenteId, {
       usou: { ...combatente.usou, [gasto]: undefined },
       ...(feito.furia && { furia: undefined }),
@@ -483,7 +502,9 @@ export const doJogador = query({
       const ficha = personagem && (await fichaDe(ctx, personagem));
       combatentes.push({
         ...c,
-        nome: personagem ? personagem.nome : c.nome,
+        nome: personagem
+          ? personagem.nome + (personagem.forma ? ` (${personagem.forma.nome})` : "")
+          : c.nome,
         condicoes: personagem ? personagem.condicoes : c.condicoes,
         meu: !!personagem && personagem.donoId === usuarioId,
         bonus: ficha && c.iniciativa === undefined ? ficha.bonus : c.bonus,

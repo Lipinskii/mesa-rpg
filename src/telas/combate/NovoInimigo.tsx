@@ -49,6 +49,8 @@ function NovoInimigo({ combateId, criaturas, aoFechar }: {
     const pv = lerInteiro(campos.pv)
     const ca = campos.ca.trim() ? lerInteiro(campos.ca) : undefined
     const iniciativa = campos.iniciativa.trim() ? lerComSinal(campos.iniciativa) : undefined
+    // O segundo toque de um toque duplo encontra o formulário já vazio.
+    if (feito && campos === VAZIO) return
     if (campos.nome.trim() === '') return setErro('Dê um nome ao inimigo.')
     if (Number.isNaN(pv)) return setErro('Diga quantos pontos de vida cada um tem.')
     if ([quantidade, ca, iniciativa].some((n) => Number.isNaN(n))) return setErro('Use só números inteiros.')

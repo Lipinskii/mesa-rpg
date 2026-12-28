@@ -2,6 +2,7 @@ import { useQuery } from 'convex/react'
 import { Link } from 'react-router'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
+import { vidaDeAgora } from '../../convex/regras/formas'
 import { montarFicha } from '../../convex/regras/ficha'
 import { numerosDaMesa } from '../../convex/regras/mesa'
 import Lapis from './ficha/Lapis'
@@ -26,7 +27,7 @@ export function FichasParaOMestre({ campanhaId }: { campanhaId: Id<'campanhas'> 
         {fichas.map(({ personagem, jogador, itens, foraDasRegras, temAjuste }) => {
           const ficha = montarFicha(personagem, catalogo)
           const numeros = numerosDaMesa(personagem, ficha, itens, catalogo)
-          const maximo = ficha.pv ?? 1
+          const vida = vidaDeAgora(personagem, ficha.pv ?? 1)
           const temporarios = personagem.pvTemporario ?? 0
           return (
             <Link key={personagem._id} to={`/personagem/${personagem._id}`} className="cartao">
@@ -42,10 +43,10 @@ export function FichasParaOMestre({ campanhaId }: { campanhaId: Id<'campanhas'> 
               <span className="numeros-do-grupo">
                 <span>
                   <strong>
-                    {Math.min(personagem.pvAtual ?? maximo, maximo)} / {maximo}
+                    {vida.pv} / {vida.maximo}
                   </strong>
                   <span className="suave">
-                    {temporarios > 0 ? `PV, + ${temporarios} temp.` : 'Pontos de vida'}
+                    {vida.forma ? `PV, ${vida.forma}` : temporarios > 0 ? `PV, + ${temporarios} temp.` : 'Pontos de vida'}
                   </span>
                 </span>
                 <span>

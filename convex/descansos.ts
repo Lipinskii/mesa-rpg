@@ -26,6 +26,7 @@ export const descansar = mutation({
     if (problema) throw new ConvexError(problema);
     await ctx.db.patch("personagens", personagem._id, {
       ...depois,
+      ...(pedido.tipo === "longo" && { forma: undefined }),
       descanso: { tipo: pedido.tipo, quando: Date.now(), antes: estadoDe(personagem), depois },
     });
     await anotarMudanca(ctx, personagem, `Descanso ${pedido.tipo}`, "", "feito");

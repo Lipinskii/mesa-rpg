@@ -49,6 +49,23 @@ export const listar = query({
   },
 });
 
+/** Só as pedidas, como os animais que o druida escolheu. */
+export const varias = query({
+  args: { campanhaId: v.optional(v.id("campanhas")), chaves: v.array(v.string()) },
+  handler: async (ctx, { campanhaId, chaves }) => {
+    await exigirUsuario(ctx);
+    const mestre = campanhaId
+      ? (await exigirParticipacao(ctx, campanhaId)).papel === "mestre"
+      : false;
+    const achadas = [];
+    for (const chave of [...new Set(chaves)].slice(0, 150)) {
+      const c = await lerCriatura(ctx, campanhaId, chave);
+      if (c && (mestre || c.tipo === "animal" || c.tipo === "elemental")) achadas.push(c);
+    }
+    return achadas;
+  },
+});
+
 async function exigirMestreDa(ctx: QueryCtx, campanhaId: Id<"campanhas">) {
   const { papel } = await exigirParticipacao(ctx, campanhaId);
   if (papel !== "mestre") throw new ConvexError("Só o mestre cria criaturas.");

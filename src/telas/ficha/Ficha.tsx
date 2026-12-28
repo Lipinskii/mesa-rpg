@@ -14,6 +14,7 @@ import {
   nomeDe,
 } from '../../../convex/regras/textos'
 import { ajustesDe } from '../../../convex/regras/ajustes'
+import { numerosNaForma, vidaDeAgora } from '../../../convex/regras/formas'
 import { condicoesDe } from '../../../convex/regras/estados'
 import { podeDesfazer } from '../../../convex/regras/descanso'
 import type { TipoDeDescanso } from '../../../convex/regras/descanso'
@@ -27,6 +28,8 @@ import DescansoFeito from './DescansoFeito'
 import { Concentracao, CondicoesDaFicha, ContraAMorte } from './Estado'
 import { bonusDeConstituicao } from './usos'
 import Exaustao from './Exaustao'
+import { NaForma } from './FormaSelvagem'
+import { useAnimais } from './useAnimais'
 import Habilidades from './Habilidades'
 import Lapis from './Lapis'
 import Magias from './Magias'
@@ -90,16 +93,18 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   // O "Desfazer" vale para um descanso recente, mesmo se a página recarregar.
   const [desde] = useState(() => Date.now() - 10 * 60 * 1000)
   const ficha = montarFicha(personagem, catalogo)
-  const numeros = numerosDaMesa(
+  const { noCorpoDe } = useAnimais(personagem)
+  const daPessoa = numerosDaMesa(
     personagem,
     ficha,
     dados.itens,
     catalogo,
     personagem.dinheiro,
   )
+  const numeros = noCorpoDe ? numerosNaForma(daPessoa, noCorpoDe) : daPessoa
   const maximo = ficha.pv ?? 1
-  const pv = Math.min(personagem.pvAtual ?? maximo, maximo)
-  const ataques = [
+  const vida = vidaDeAgora(personagem, maximo)
+  const ataques = noCorpoDe ? numeros.ataques : [
     ...comBordaoMistico(numeros.ataques, dados.magias, ficha, catalogo),
     ...ataquesDeMagia(dados.magias, ficha, catalogo),
   ]
@@ -200,8 +205,9 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
       <section className="painel">
         <Vida
           personagem={personagem}
-          pv={pv}
-          maximo={maximo}
+          pv={vida.pv}
+          maximo={vida.maximo}
+          forma={vida.forma}
           temporarios={personagem.pvTemporario ?? 0}
           dado={ficha.classe?.dadoDeVida ?? 0}
           lapis={comLapis('pv')}
@@ -249,8 +255,9 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
         )}
       </section>
 
-      {pv === 0 && <ContraAMorte personagem={personagem} />}
+      {vida.pv === 0 && <ContraAMorte personagem={personagem} />}
       <Concentracao personagem={personagem} bonus={bonusDeConstituicao(numeros)} />
+      <NaForma personagem={personagem} ficha={ficha} />
 
       {!descanso && personagem.descanso && personagem.descanso.quando > desde &&
         podeDesfazer(personagem) && (
@@ -388,10 +395,10 @@ function AbaFicha(props: {
               {a.acaoBonus && (
                 <span className="suave">Com a ação bônus, depois de atacar com a outra arma</span>
               )}
-              <span className="par">
+              {a.acerto && <span className="par">
                 <span className="suave">{a.resiste ? `O alvo resiste com ${a.resiste}` : 'Para acertar'}</span>
                 <strong>{a.acerto}</strong>
-              </span>
+              </span>}
               {a.dano && <span className="par">
                 <span className="suave">{a.duasMaos ? 'Dano com uma mão' : 'Dano'}</span>
                 <strong>{a.dano} de {a.tipoDeDano}</strong>
@@ -406,9 +413,9 @@ function AbaFicha(props: {
             </button>
             {ataque === a.chave && (
               <div className="caixa">
-                <p>{a.uso}</p>
+                {a.uso && <p>{a.uso}</p>}
                 <p><strong>{a.origem}</strong></p>
-                <Ajustes personagem={personagem} alvo={a.alvo} />
+                {a.alvo && <Ajustes personagem={personagem} alvo={a.alvo} />}
               </div>
             )}
           </div>

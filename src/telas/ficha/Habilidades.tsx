@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Catalogo, FichaMontada } from '../../../convex/regras/ficha'
+import { criteriosDaForma } from '../../../convex/regras/formas'
 import { habilidadesNaMesa } from '../../../convex/regras/habilidades'
 import type { HabilidadeDaFicha } from '../../../convex/regras/habilidades'
 import { mensagemDeErro } from '../../erros'
@@ -12,6 +13,7 @@ import AvisoDeRemovido from './AvisoDeRemovido'
 import Contador from './Contador'
 import type { Dados } from './Ficha'
 import { ContadorDeExaustao } from './Exaustao'
+import FormaSelvagem, { ResumoDaForma } from './FormaSelvagem'
 import GastarVarios from './GastarVarios'
 import { Grupo, Linha } from './Linha'
 import { useRemovidos } from './useRemovidos'
@@ -28,9 +30,22 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
   const devolver = useMutation(api.poderes.devolverHabilidade)
   const removidos = useRemovidos()
   const [adicionando, setAdicionando] = useState(false)
+  const [nosAnimais, setNosAnimais] = useState(false)
   const [aberta, setAberta] = useState('')
   const [erro, setErro] = useState('')
 
+  const criterios = criteriosDaForma(ficha)
+  if (nosAnimais && criterios) {
+    return (
+      <FormaSelvagem
+        personagem={personagem}
+        ficha={ficha}
+        catalogo={catalogo}
+        criterios={criterios}
+        aoFechar={() => setNosAnimais(false)}
+      />
+    )
+  }
   if (adicionando) {
     return (
       <AdicionarPoder
@@ -108,7 +123,14 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
                 >
                   {h.escolhido && <p><strong>{h.escolhido}.</strong></p>}
                   {h.texto && <p className="livre">{h.texto}</p>}
-                  {h.agora && <p><strong>No seu nível: {h.agora}.</strong></p>}
+                  {h.agora && criterios?.chave !== h.chave && <p><strong>No seu nível: {h.agora}.</strong></p>}
+                  {criterios?.chave === h.chave && (
+                    <ResumoDaForma
+                      criterios={criterios}
+                      quantos={personagem.formas?.length ?? 0}
+                      aoAbrir={() => setNosAnimais(true)}
+                    />
+                  )}
                   {h.usos && (
                     <>
                       <Contador

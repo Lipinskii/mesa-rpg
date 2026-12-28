@@ -44,6 +44,9 @@ test("o mestre cria, muda e usa no combate; o jogador só vê animais", async ()
   const args = { campanhaId, nome: "  Lobo  cinzento ", dados: lobo };
   await expect(bia.mutation(api.criaturas.salvar, args)).rejects.toThrow("Só o mestre");
   await expect(ana.mutation(api.criaturas.salvar, { ...args, dados: { ...lobo, pv: 0 } })).rejects.toThrow("pontos de vida");
+  await expect(
+    ana.mutation(api.criaturas.salvar, { ...args, dados: { ...lobo, acoes: [{ nome: "Mordida", dano: "2d6+" }] } }),
+  ).rejects.toThrow("1d6 + 2");
   await ana.mutation(api.criaturas.salvar, args);
   const minha = async () =>
     (await ana.query(api.criaturas.listar, { campanhaId })).find((c) => c.campanhaId === campanhaId);

@@ -17,6 +17,8 @@ function Vida(props: {
   pv: number
   maximo: number
   temporarios: number
+  /** O animal em que está transformado: o PV é dele. */
+  forma?: string
   dado: number
   lapis: boolean
   /** Só o mestre troca o jeito de ganhar PV. */
@@ -100,7 +102,7 @@ function Vida(props: {
           }}
         >
           <span className="grande">{props.pv}</span>
-          <span className="suave">de {props.maximo} {props.maximo === 1 ? 'ponto' : 'pontos'} de vida {props.lapis && <Lapis />}</span>
+          <span className="suave">de {props.maximo} {props.maximo === 1 ? 'ponto' : 'pontos'} de vida{props.forma && `, na forma de ${props.forma}`} {props.lapis && <Lapis />}</span>
           {props.temporarios > 0 && <strong>+ {props.temporarios} temporários</strong>}
           {props.pv === 0 && <strong className="aviso">{estaMorto(0, personagem.morte) ? 'Morto' : 'Caído'}</strong>}
         </button>

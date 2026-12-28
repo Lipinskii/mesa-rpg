@@ -42,6 +42,9 @@ export function textoDoDeslocamento(d: DadosDaCriatura["deslocamento"]): string 
 export const resumoDaCriatura = (c: Pick<Doc<"criaturas">, "tipo" | "enxame" | "tamanho" | "nd">) =>
   `${c.enxame ? "Enxame de animais" : (TIPOS_DE_CRIATURA[c.tipo] ?? c.tipo)}, ${c.tamanho.toLowerCase()}, desafio ${nomeDoDesafio(c.nd)}.`;
 
+/** "7", "1d6 + 2", "2d6 + 1d4 + 3" */
+const DANO = /^\d+(d\d+)?(\s*[+−-]\s*\d+(d\d+)?)*$/i;
+
 /** Vazio quando está tudo certo. */
 export function problemaDaCriatura(nome: string, c: DadosDaCriatura): string {
   const inteiro = (n: number, de: number, ate: number) => Number.isInteger(n) && n >= de && n <= ate;
@@ -66,6 +69,7 @@ export function problemaDaCriatura(nome: string, c: DadosDaCriatura): string {
   if (c.acoes.some((a) => a.acerto !== undefined && !inteiro(a.acerto, -10, 30))) {
     return "O bônus para acertar vai de −10 a 30.";
   }
+  if (c.acoes.some((a) => a.dano && !DANO.test(a.dano))) return "Escreva o dano como 1d6 + 2.";
   const longos = [
     ...textos.map((t) => t.texto ?? ""), c.sentidos ?? "", c.defesas ?? "", c.dadosDeVida ?? "",
     ...c.acoes.flatMap((a) => [a.dano ?? "", a.alcance ?? "", a.tipoDeDano ?? ""]),

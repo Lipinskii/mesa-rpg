@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Doc, Id } from '../../../convex/_generated/dataModel'
 import { nomeDoTurno, ordemDoCombate, vezSeguinte } from '../../../convex/regras/combate'
+import { vidaDeAgora } from '../../../convex/regras/formas'
 import { montarFicha } from '../../../convex/regras/ficha'
 import { numerosDaMesa } from '../../../convex/regras/mesa'
 import '../ficha/ficha.css'
@@ -40,20 +41,24 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
 /** A vida e a defesa dos personagens saem das fichas, ao vivo. */
 function useNumerosDasFichas(campanhaId: Id<'campanhas'>) {
   const fichas = useQuery(api.fichas.daCampanha, { campanhaId })
+  const formas = (fichas ?? []).flatMap(({ personagem: p }) => (p.forma ? [p.forma.criatura] : []))
+  const criaturas = useQuery(api.criaturas.varias, formas.length > 0 ? { campanhaId, chaves: formas } : 'skip')
   const catalogo = useQuery(api.catalogo.paraCriacao, { campanhaId })
   const numeros = new Map<string, Numeros>()
   if (!fichas || !catalogo) return numeros
   for (const { personagem, itens } of fichas) {
     const ficha = montarFicha(personagem, catalogo)
     const daMesa = numerosDaMesa(personagem, ficha, itens, catalogo)
-    const maximo = ficha.pv ?? 1
+    const vida = vidaDeAgora(personagem, ficha.pv ?? 1)
+    const animal = personagem.forma && criaturas?.find((c) => c.chave === personagem.forma!.criatura)
     numeros.set(personagem._id, {
-      nome: personagem.nome,
-      pv: Math.min(personagem.pvAtual ?? maximo, maximo),
-      maximo,
+      nome: personagem.nome + (vida.forma ? ` (${vida.forma})` : ''),
+      pv: vida.pv,
+      maximo: vida.maximo,
+      animal,
       temporarios: personagem.pvTemporario ?? 0,
-      ca: daMesa.ca.valor,
-      percepcao: daMesa.percepcaoPassiva,
+      ca: animal?.ca ?? daMesa.ca.valor,
+      percepcao: Math.max(daMesa.percepcaoPassiva, animal?.percepcaoPassiva ?? 0),
       condicoes: personagem.condicoes,
       concentracao: personagem.concentracao?.nome,
       morte: personagem.morte,
@@ -65,8 +70,14 @@ function useNumerosDasFichas(campanhaId: Id<'campanhas'>) {
 function Aberto({ dados }: { dados: Dados }) {
   const { combate, combatentes, fora } = dados
   const combateId = combate._id
-  const fichas = useNumerosDasFichas(combate.campanhaId)
   const criaturas = useQuery(api.criaturas.listar, { campanhaId: combate.campanhaId })
+  // Uma criatura tirada da lista continua valendo para quem já está no combate.
+  const chaves = [...new Set(combatentes.flatMap((c) => c.criatura ?? []))].sort()
+  const noCombate = useQuery(
+    api.criaturas.varias,
+    chaves.length > 0 ? { campanhaId: combate.campanhaId, chaves } : 'skip',
+  )
+  const fichas = useNumerosDasFichas(combate.campanhaId)
   const iniciar = useMutation(api.combate.iniciar)
   const passar = useMutation(api.combate.passar)
   const voltar = useMutation(api.combate.voltar)
@@ -113,7 +124,9 @@ function Aberto({ dados }: { dados: Dados }) {
           ? fichas.get(c.personagemId)
           : { nome: c.nome, pv: c.pv ?? 0, maximo: c.pvMaximo ?? 1, temporarios: 0, ca: c.ca, condicoes: c.condicoes }
       }
-      criatura={c.criatura ? criaturas?.findLast((x) => x.chave === c.criatura) : undefined}
+      criatura={c.criatura
+        ? noCombate?.find((x) => x.chave === c.criatura)
+        : c.personagemId && fichas.get(c.personagemId)?.animal}
       aberto={aberto === c._id}
       aoTocar={() => setAberto(aberto === c._id ? null : c._id)}
       agindo={rodando && c.grupo === combate.vez}

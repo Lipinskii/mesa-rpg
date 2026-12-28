@@ -31,6 +31,8 @@ export const mudarCondicao = mutation({
     await ctx.db.patch("personagens", personagem._id, {
       condicoes,
       ...(tem && dados.semAgir && { concentracao: undefined }),
+      // Inconsciente, o druida volta à forma normal.
+      ...(tem && condicao === "inconsciente" && { forma: undefined }),
     });
     if (tem && condicao === "inconsciente") await acabarFuria(ctx, personagem._id);
     await anotarMudanca(ctx, personagem, "Condições", nomesDas(personagem.condicoes), nomesDas(condicoes));

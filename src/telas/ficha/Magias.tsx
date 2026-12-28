@@ -14,6 +14,7 @@ import {
   recursoDaMagia,
   soComoRitual,
 } from '../../../convex/regras/magias'
+import { conjuraNaForma, criteriosDaForma } from '../../../convex/regras/formas'
 import { usosNoNivel } from '../../../convex/regras/habilidades'
 import { dadosDoItem } from '../../../convex/regras/mesa'
 import { comSinal, escreverPreco, juntar, nomeDoAtributo } from '../../../convex/regras/textos'
@@ -375,6 +376,8 @@ function LinhaDaMagia(props: {
 
   const magiaId = guardada._id
   const circulo = magia?.circulo ?? 0
+  const naForma =
+    personagem.forma && !conjuraNaForma(criteriosDaForma(props.ficha), magia) && personagem.forma.nome
   const naoPreparada = pedePreparo(guardada, magia, props.ficha) && guardada.preparada === 'nao'
   const deItem = guardada.fonte === FONTE_DE_ITEM
   const resta = (c: number) =>
@@ -467,6 +470,14 @@ function LinhaDaMagia(props: {
   }
 
   function comoConjurar() {
+    if (naForma) {
+      return (
+        <div className="bloqueio">
+          <strong>Na forma de {naForma} não dá para conjurar esta magia</strong>
+          <p>Volte à sua forma primeiro. Se já estava concentrado em uma, ela continua.</p>
+        </div>
+      )
+    }
     if (naoPreparada) {
       return (
         <div className="bloqueio">
@@ -558,7 +569,7 @@ function LinhaDaMagia(props: {
     <Linha
       nome={nome}
       marca={visaoDoMestre && !!guardada.foraDasRegras}
-      apagada={naoPreparada}
+      apagada={naoPreparada || !!naForma}
       detalhe={detalhe}
       aberta={props.aberta}
       aoTocar={() => {
@@ -592,7 +603,7 @@ function LinhaDaMagia(props: {
       </p>
       {guardada.foraDasRegras && <p><strong>{guardada.foraDasRegras}</strong></p>}
       {comoConjurar()}
-      {magia?.concentracao && !naoPreparada && (
+      {magia?.concentracao && !naoPreparada && !naForma && (
         personagem.concentracao?.magia === magia.chave ? (
           <p><strong>Você está se concentrando nela agora.</strong></p>
         ) : (

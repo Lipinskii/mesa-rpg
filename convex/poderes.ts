@@ -18,6 +18,7 @@ import { exigirUsuario } from "./permissoes";
 import { somarAjustes } from "./regras/ajustes";
 import { DADOS_DE_VIDA } from "./regras/descanso";
 import { montarFicha } from "./regras/ficha";
+import { conjuraNaForma, criteriosDaForma } from "./regras/formas";
 import {
   habilidadesDaFicha,
   motivoDaHabilidade,
@@ -138,6 +139,9 @@ export async function gastarEspaco(
   const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
   if (!magia || magia.circulo === 0) throw new ConvexError("Esta magia não gasta espaço.");
   const ficha = montarFicha(personagem, catalogo);
+  if (personagem.forma && !conjuraNaForma(criteriosDaForma(ficha), magia)) {
+    throw new ConvexError(`Na forma de ${personagem.forma.nome} não dá para conjurar ${magia.nome}.`);
+  }
   if (pedePreparo(guardada, magia, ficha) && guardada.preparada === "nao") {
     throw new ConvexError(`${magia.nome} não está preparada hoje.`);
   }

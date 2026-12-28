@@ -46,6 +46,14 @@ export const vConcentracao = v.object({
   golpes: v.array(v.object({ dano: v.number(), quando: v.number(), avulso: v.boolean() })),
 });
 
+/** O animal em que o druida está transformado. */
+export const vForma = v.object({
+  criatura: v.string(), // a chave no catálogo
+  nome: v.string(),
+  pv: v.number(),
+  maximo: v.number(),
+});
+
 /** O que o jogador preenche na criação. É só isto que a tela pode mudar. */
 export const camposDaCriacao = {
   nome: v.string(),
