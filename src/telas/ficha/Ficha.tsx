@@ -14,6 +14,7 @@ import {
   nomeDe,
 } from '../../../convex/regras/textos'
 import { ajustesDe } from '../../../convex/regras/ajustes'
+import { condicoesDe } from '../../../convex/regras/estados'
 import { podeDesfazer } from '../../../convex/regras/descanso'
 import type { TipoDeDescanso } from '../../../convex/regras/descanso'
 import { mensagemDeErro } from '../../erros'
@@ -23,6 +24,8 @@ import { Grupo, Linha } from './Linha'
 import Anotacoes from './Anotacoes'
 import Descanso from './Descanso'
 import DescansoFeito from './DescansoFeito'
+import { Concentracao, CondicoesDaFicha, ContraAMorte } from './Estado'
+import { bonusDeConstituicao } from './usos'
 import Exaustao from './Exaustao'
 import Habilidades from './Habilidades'
 import Lapis from './Lapis'
@@ -95,6 +98,7 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
     personagem.dinheiro,
   )
   const maximo = ficha.pv ?? 1
+  const pv = Math.min(personagem.pvAtual ?? maximo, maximo)
   const ataques = [
     ...comBordaoMistico(numeros.ataques, dados.magias, ficha, catalogo),
     ...ataquesDeMagia(dados.magias, ficha, catalogo),
@@ -117,6 +121,8 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
       return ABA_DO_AJUSTE[tipo]?.includes(nome)
     })
 
+  const preso = condicoesDe(personagem.condicoes).find((c) => c.parado)
+
   const quadros = [
     {
       alvo: 'ca',
@@ -135,9 +141,11 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
     {
       alvo: 'deslocamento',
       nome: 'Deslocamento',
-      valor: nomeDaMedida(numeros.deslocamento.valor),
+      valor: preso ? '0 m' : nomeDaMedida(numeros.deslocamento.valor),
       uso: 'Quanto você anda no seu turno. Correr usa a ação e dobra a distância.',
-      origem: numeros.deslocamento.origem,
+      origem: preso
+        ? `Zero por causa da condição: ${preso.nome.toLowerCase()}. Sem ela, ${nomeDaMedida(numeros.deslocamento.valor)}.`
+        : numeros.deslocamento.origem,
     },
   ]
   const quadro = quadros.find((q) => q.nome === topo)
@@ -192,7 +200,7 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
       <section className="painel">
         <Vida
           personagem={personagem}
-          pv={Math.min(personagem.pvAtual ?? maximo, maximo)}
+          pv={pv}
           maximo={maximo}
           temporarios={personagem.pvTemporario ?? 0}
           dado={ficha.classe?.dadoDeVida ?? 0}
@@ -200,7 +208,10 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
           mudaMetodo={dados.ehMestre && personagem.nivel > 1}
           origem={origemDoPv(personagem, ficha)}
         />
-        <Exaustao personagem={personagem} />
+        <div className="linha-de-estados">
+          <Exaustao personagem={personagem} />
+          <CondicoesDaFicha personagem={personagem} />
+        </div>
         <div className="tres">
           {quadros.map((q) => (
             <button
@@ -237,6 +248,9 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
           </div>
         )}
       </section>
+
+      {pv === 0 && <ContraAMorte personagem={personagem} />}
+      <Concentracao personagem={personagem} bonus={bonusDeConstituicao(numeros)} />
 
       {!descanso && personagem.descanso && personagem.descanso.quando > desde &&
         podeDesfazer(personagem) && (

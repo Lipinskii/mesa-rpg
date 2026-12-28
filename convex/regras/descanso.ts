@@ -1,4 +1,5 @@
 /** O que um descanso recupera. A tela mostra antes, e o servidor refaz a conta ao confirmar. */
+import { estaMorto } from "./estados";
 import type { Doc } from "../_generated/dataModel";
 import type { Catalogo } from "./ficha";
 import { montarFicha } from "./ficha";
@@ -73,7 +74,11 @@ export function calcularDescanso(
   const restam = dadosDeVidaQueRestam(personagem);
 
   let problema = "";
-  if (curto && (!Number.isInteger(dados) || dados < 0 || dados > restam)) {
+  if (estaMorto(pv, personagem.morte)) {
+    problema = "Quem morreu não descansa. Se voltou à vida, marque isso primeiro.";
+  } else if (!curto && pv === 0) {
+    problema = "Com 0 pontos de vida, o descanso longo não vale. Recupere ao menos 1 antes.";
+  } else if (curto && (!Number.isInteger(dados) || dados < 0 || dados > restam)) {
     problema = `Você tem ${restam} ${restam === 1 ? "dado" : "dados"} de vida para gastar.`;
   } else if (curto && dados > 0 && (!Number.isInteger(soma) || soma < dados || soma > dados * dado)) {
     problema = `Digite ${dados > 1 ? "a soma" : "o resultado"}, de ${dados} a ${dados * dado}.`;

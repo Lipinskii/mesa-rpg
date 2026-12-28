@@ -66,7 +66,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
       ))}
       {!rodando && meus.length === 0 && <p>Nenhum personagem seu está neste combate.</p>}
 
-      {naVez.map((m) => <Painel key={m.combatenteId} meu={m} varios={meus.length > 1} />)}
+      {naVez.map((m) => <Painel key={m.combatenteId} meu={m} rodada={rodada} varios={meus.length > 1} />)}
 
       {rodando && naVez.length === 0 && (
         <section className="vez" aria-live="polite">
@@ -88,6 +88,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
                 <span>
                   <strong>{c.nome}</strong>
                   {c.meu && <span className="suave"> (você)</span>}
+                  {c.condicoes.length > 0 && <span className="suave condicoes-na-lista">{c.condicoes.join(', ')}</span>}
                 </span>
                 <span className={`estado ${c.estado}`}>{ESTADOS[c.estado]}</span>
               </li>
@@ -98,7 +99,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
 
       {rodando
         ? meus.filter((m) => m.vez === null).map((m) => (
-            <Painel key={m.combatenteId} meu={m} varios={meus.length > 1} soReacoes={naVez.length > 0} />
+            <Painel key={m.combatenteId} meu={m} rodada={rodada} varios={meus.length > 1} soReacoes={naVez.length > 0} />
           ))
         : meus.map((m) => (
             <Link key={m.personagemId} to={`/personagem/${m.personagemId}`} className="botao">

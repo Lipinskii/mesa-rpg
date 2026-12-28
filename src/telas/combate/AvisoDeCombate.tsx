@@ -31,6 +31,11 @@ function AvisoDeCombate(props: { campanhaId: Id<'campanhas'>; personagemId?: Id<
     >
       <strong>{titulo}</strong>
       <span>{detalhe}</span>
+      {meus.some((m) => m.furia !== null) && (
+        <span className="aviso">
+          Em fúria: com Força, o dano é maior do que aparece na ficha. Veja os números no combate.
+        </span>
+      )}
       <span className="acao">Abrir o combate</span>
     </Link>
   )

@@ -301,7 +301,7 @@ p a {
   color: var(--profundo);
 }
 
-.estado.caido {
+.estado.caido, .estado.morto {
   background: var(--combate);
 }
 

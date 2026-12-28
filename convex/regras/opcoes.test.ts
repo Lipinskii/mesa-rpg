@@ -5,19 +5,20 @@ import { barbaro, catalogoDeTeste, druida, ladina } from "./exemplos";
 import type { Escolhas } from "./ficha";
 import { montarFicha } from "./ficha";
 import { numerosDaMesa } from "./mesa";
-import { CUSTOS, FORA_DO_COMBATE, LEMBRETES, magiaImpedida, opcoesDeCombate } from "./opcoes";
+import { CUSTOS, FORA_DO_COMBATE, LEMBRETES, magiaImpedida, opcoesDeCombate, somarNaConta } from "./opcoes";
 
 const opcoesDe = (escolhas: Escolhas, resto: {
   gastos?: Record<string, number>;
   magias?: { magia: string; preparada: "sempre" | "sim" | "nao"; fonte?: string }[];
   itens?: { item: string; emUso?: boolean }[];
+  emFuria?: boolean;
 } = {}) => {
   const personagem = { ...escolhas, gastos: resto.gastos } as unknown as Doc<"personagens">;
   const ficha = montarFicha(personagem, catalogoDeTeste);
   const itens = (resto.itens ?? []).map((i, n) => ({ _id: `i${n}`, quantidade: 1, ...i })) as unknown as Doc<"itensDoPersonagem">[];
   const magias = (resto.magias ?? []).map((m, n) => ({ _id: `m${n}`, fonte: ficha.classe!.nome, ...m })) as unknown as Doc<"magiasDoPersonagem">[];
   const numeros = numerosDaMesa(personagem, ficha, itens, catalogoDeTeste);
-  return opcoesDeCombate({ personagem, ficha, numeros, itens, magias, habilidades: [], catalogo: catalogoDeTeste });
+  return opcoesDeCombate({ personagem, ficha, numeros, itens, magias, habilidades: [], catalogo: catalogoDeTeste, emFuria: resto.emFuria });
 };
 const nomes = (r: ReturnType<typeof opcoesDe>, gasto: string, tipo?: string) =>
   r.opcoes.filter((o) => o.gasto === gasto && (!tipo || o.tipo === tipo)).map((o) => o.nome);
@@ -69,4 +70,18 @@ test("magia com a ação bônus só combina com truque na ação", () => {
   expect(magiaImpedida({ gasto: "bonus", circulo: 1 }, { acao: { magia: 2 } })).not.toBe("");
   expect(magiaImpedida({ gasto: "bonus", circulo: 1 }, { acao: { magia: 0 } })).toBe("");
   expect(magiaImpedida({ gasto: "bonus" }, { acao: { magia: 2 } })).toBe("");
+});
+
+test("em fúria: dano maior com Força, sem magias, sem outra Fúria e com o Frenesi", () => {
+  expect(somarNaConta("1d8 − 1", 2)).toBe("1d8 + 1");
+  expect(somarNaConta("1d8", 2)).toBe("1d8 + 2");
+  const itens = [{ item: "machado-grande", emUso: true }];
+  const calmo = opcoesDe(barbaro, { itens });
+  const bravo = opcoesDe(barbaro, { itens, emFuria: true });
+  const machado = (r: typeof calmo) => r.opcoes.find((o) => o.nome === "Atacar com Machado grande")!.detalhe;
+  expect(machado(calmo)).toContain("1d12 + 3");
+  expect(machado(bravo)).toContain("1d12 + 5");
+  expect(nomes(calmo, "bonus")).not.toContain("Frenesi");
+  expect(nomes(bravo, "bonus")).toContain("Frenesi");
+  expect(nomes(bravo, "bonus")).not.toContain("Fúria");
 });

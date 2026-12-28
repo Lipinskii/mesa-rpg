@@ -365,6 +365,7 @@ function LinhaDaMagia(props: {
   const { guardada, magia, nome, dados, espacos } = props
   const { personagem, visaoDoMestre } = dados
   const conjurar = useMutation(api.poderes.conjurar)
+  const concentrar = useMutation(api.estados.concentrar)
   const mudarGasto = useMutation(api.poderes.mudarGasto)
   const remover = useMutation(api.poderes.removerMagia)
   const devolver = useMutation(api.poderes.devolverMagia)
@@ -591,6 +592,27 @@ function LinhaDaMagia(props: {
       </p>
       {guardada.foraDasRegras && <p><strong>{guardada.foraDasRegras}</strong></p>}
       {comoConjurar()}
+      {magia?.concentracao && !naoPreparada && (
+        personagem.concentracao?.magia === magia.chave ? (
+          <p><strong>Você está se concentrando nela agora.</strong></p>
+        ) : (
+          <>
+            {personagem.concentracao && (
+              <p>
+                <strong>Conjurar esta encerra {personagem.concentracao.nome}</strong>, porque só dá
+                para se concentrar em uma magia por vez.
+              </p>
+            )}
+            <button
+              type="button"
+              className="vazado"
+              onClick={() => tentar(concentrar({ personagemId: personagem._id, magia: magia.chave }))}
+            >
+              Já conjurei: marcar a concentração
+            </button>
+          </>
+        )
+      )}
       {erro && <p role="alert"><strong>{erro}</strong></p>}
       <button type="button" className="remover" onClick={aoRemover}>Remover da ficha</button>
     </Linha>

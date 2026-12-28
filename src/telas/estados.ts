@@ -1,1 +1,1 @@
-export const ESTADOS = { bem: 'Bem', ferido: 'Ferido', caido: 'Caído' }
+export const ESTADOS = { bem: 'Bem', ferido: 'Ferido', caido: 'Caído', morto: 'Morto' }

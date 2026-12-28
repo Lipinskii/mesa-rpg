@@ -123,7 +123,11 @@ function Descanso(props: {
 
       <div className="o-que-muda">
         <strong>O que muda</strong>
-        {previa.problema && <p className="suave">Digite o resultado dos dados para ver.</p>}
+        {previa.problema && (
+          previa.problema.startsWith('Digite')
+            ? <p className="suave">Digite o resultado dos dados para ver.</p>
+            : <p className="aviso">{previa.problema}</p>
+        )}
         {!previa.problema && previa.mudancas.map(({ nome, de, para }) => (
           <div key={nome} className="par">
             <span>{nome}</span>

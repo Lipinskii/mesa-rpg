@@ -20,6 +20,7 @@ import {
   primeiraVez,
   vezSeguinte,
 } from "./regras/combate";
+import { CONDICOES, condicoesDe, estaMorto, mudarNaLista, oQueImpede } from "./regras/estados";
 import { montarFicha } from "./regras/ficha";
 import { SURTO_DE_ACAO, magiaImpedida } from "./regras/opcoes";
 
@@ -57,9 +58,10 @@ const fichasDa = async (ctx: QueryCtx, campanhaId: Id<"campanhas">) =>
 async function fichaDe(ctx: QueryCtx, personagem: Doc<"personagens">) {
   const ficha = montarFicha(personagem, await catalogoDoPersonagem(ctx, personagem));
   const maximo = ficha.pv ?? 1;
+  const pv = Math.min(personagem.pvAtual ?? maximo, maximo);
   return {
     bonus: ficha.iniciativa + somarAjustes(personagem.ajustes, "iniciativa"),
-    estado: estadoDe(Math.min(personagem.pvAtual ?? maximo, maximo), maximo),
+    estado: estaMorto(pv, personagem.morte) ? "morto" as const : estadoDe(pv, maximo),
   };
 }
 
@@ -263,6 +265,19 @@ export const mudarVida = mutation({
   },
 });
 
+export const mudarCondicao = mutation({
+  args: { combatenteId: v.id("combatentes"), condicao: v.string(), tem: v.boolean() },
+  handler: async (ctx, { combatenteId, condicao, tem }) => {
+    const c = await exigirCombatente(ctx, combatenteId);
+    await exigirMestre(ctx, c.combateId);
+    if (c.tipo !== "inimigo") throw new ConvexError("As condições do personagem ficam na ficha dele.");
+    if (!CONDICOES.some((x) => x.chave === condicao)) throw new ConvexError("Esta condição não existe.");
+    await ctx.db.patch("combatentes", combatenteId, {
+      condicoes: mudarNaLista(c.condicoes, condicao, tem),
+    });
+  },
+});
+
 /** Revelar com o combate rodando já põe o inimigo na lista dos jogadores. */
 export const esconder = mutation({
   args: { combatenteId: v.id("combatentes"), escondido: v.boolean(), grupoTodo: v.boolean() },
@@ -334,8 +349,11 @@ export const usar = mutation({
     quantos: v.optional(v.number()),
     itemId: v.optional(v.id("itensDoPersonagem")),
     magia: v.optional(v.number()),
+    concentra: v.optional(v.string()),
+    furia: v.optional(v.boolean()),
   },
-  handler: async (ctx, { combatenteId, gasto, nome, magiaId, circulo, itemId, magia, ...args }) => {
+  handler: async (ctx, args) => {
+    const { combatenteId, gasto, nome, magiaId, circulo, itemId, magia, concentra, furia } = args;
     const { combatente, personagem, combate } = await exigirMeu(ctx, combatenteId);
     if (combate.estado !== "rodando") throw new ConvexError("O combate ainda não começou.");
     if ((gasto === "acao" || gasto === "bonus") && combate.vez !== combatente.grupo) {
@@ -346,6 +364,8 @@ export const usar = mutation({
     if (gasto !== "livre" && usou[gasto]) {
       throw new ConvexError(`Você já usou ${NOME_DO_GASTO[gasto]}.`);
     }
+    const parada = oQueImpede(personagem.condicoes);
+    if (parada) throw new ConvexError(`${parada.nome}: não dá para agir nem reagir.`);
     const impedida = magiaImpedida({ gasto, circulo: magia }, usou);
     if (impedida) throw new ConvexError(impedida);
     let { recurso, quantos } = args;
@@ -365,9 +385,18 @@ export const usar = mutation({
       if (!inteiro(quantos, 1, 100)) throw new ConvexError("Use um número inteiro, de 1 a 100.");
       await gastar(ctx, personagem, recurso, quantos);
     }
-    usou[gasto] = { nome, recurso, quantos, itemId, magia };
+    if (concentra) {
+      const dados = await (await catalogoDoPersonagem(ctx, personagem)).lerMagia(concentra);
+      if (!dados?.concentracao) throw new ConvexError("Esta magia não pede concentração.");
+      await ctx.db.patch("personagens", personagem._id, {
+        concentracao: { magia: concentra, nome: dados.nome, golpes: [] },
+      });
+    }
+    // Em fúria não dá para manter uma magia.
+    if (furia) await ctx.db.patch("personagens", personagem._id, { concentracao: undefined });
+    usou[gasto] = { nome, recurso, quantos, itemId, magia, concentra, furia };
     if (recurso === SURTO_DE_ACAO) delete usou.acao;
-    await ctx.db.patch("combatentes", combatenteId, { usou });
+    await ctx.db.patch("combatentes", combatenteId, { usou, ...(furia && { furia: combate.rodada }) });
   },
 });
 
@@ -384,9 +413,21 @@ export const desfazer = mutation({
     } else if (feito.recurso && (personagem.gastos?.[feito.recurso] ?? 0) > 0) {
       await gastar(ctx, personagem, feito.recurso, -(feito.quantos ?? 1));
     }
+    if (feito.concentra && personagem.concentracao?.magia === feito.concentra) {
+      await ctx.db.patch("personagens", personagem._id, { concentracao: undefined });
+    }
     await ctx.db.patch("combatentes", combatenteId, {
       usou: { ...combatente.usou, [gasto]: undefined },
+      ...(feito.furia && { furia: undefined }),
     });
+  },
+});
+
+export const encerrarFuria = mutation({
+  args: { combatenteId: v.id("combatentes") },
+  handler: async (ctx, { combatenteId }) => {
+    await exigirMeu(ctx, combatenteId);
+    await ctx.db.patch("combatentes", combatenteId, { furia: undefined });
   },
 });
 
@@ -437,6 +478,7 @@ export const doJogador = query({
       combatentes.push({
         ...c,
         nome: personagem ? personagem.nome : c.nome,
+        condicoes: personagem ? personagem.condicoes : c.condicoes,
         meu: !!personagem && personagem.donoId === usuarioId,
         bonus: ficha && c.iniciativa === undefined ? ficha.bonus : c.bonus,
         estado: ficha ? ficha.estado : estadoDe(c.pv ?? 1, c.pvMaximo ?? 1),
@@ -469,6 +511,8 @@ export const doJogador = query({
           proximo: c.grupo === depois && c.grupo !== combate.vez,
           usou: c.usou ?? {},
           plano: c.plano ?? [],
+          furia: c.furia ?? null,
+          rolouMorte: c.rolouMorte === combate.rodada,
         })),
       lista: rodando
         ? ordem.flatMap((t) =>
@@ -480,6 +524,7 @@ export const doJogador = query({
                 meu: c.meu,
                 inimigo: c.tipo === "inimigo",
                 estado: c.estado,
+                condicoes: condicoesDe(c.condicoes).map((x) => x.nome),
                 agindo: t === daVez,
               })),
           )

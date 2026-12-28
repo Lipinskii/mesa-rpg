@@ -279,3 +279,107 @@ test("usar gasta e marca, desfazer devolve, e o plano é só do dono", async () 
   expect((await ve(caio)).meus[0].usou).toEqual({});
   expect(await ana.query(api.combate.doJogador, { campanhaId })).not.toBeNull();
 });
+
+test("cair a 0, rolar contra a morte e perder a vez depois de morto", async () => {
+  const { ana, bia, caio, campanhaId, combateId, nim, kor, fichas, passar, ve, mestre } = await mesa();
+  const personagemId = fichas[0];
+  await bia.mutation(api.combate.rolar, { combatenteId: nim, d20: 20 });
+  await caio.mutation(api.combate.rolar, { combatenteId: kor, d20: 1 });
+  await ana.mutation(api.combate.iniciar, { combateId });
+  const ficha = async () => (await bia.query(api.fichas.ver, { personagemId })).personagem;
+  const dano = (quantidade: number) =>
+    ana.mutation(api.fichas.mudarVida, { personagemId, acao: "dano", quantidade });
+
+  await expect(bia.mutation(api.estados.rolarMorte, { personagemId, d20: 10 })).rejects.toThrow("não está mais com 0");
+  await dano(24);
+  await expect(caio.mutation(api.estados.reviver, { personagemId })).rejects.toThrow("não é sua");
+  expect((await ficha()).morte).toEqual({ sucessos: 0, falhas: 0 });
+  await bia.mutation(api.estados.rolarMorte, { personagemId, d20: 12 });
+  await dano(2);
+  expect((await ficha()).morte).toEqual({ sucessos: 1, falhas: 1 });
+  await expect(caio.mutation(api.estados.rolarMorte, { personagemId, d20: 12 })).rejects.toThrow("não é sua");
+  // Um teste por vez.
+  await expect(bia.mutation(api.estados.rolarMorte, { personagemId, d20: 20 })).rejects.toThrow("já foi feito");
+  await passar(bia);
+  await expect(bia.mutation(api.estados.rolarMorte, { personagemId, d20: 20 })).rejects.toThrow("chegar a sua vez");
+  await passar(caio);
+  await bia.mutation(api.estados.rolarMorte, { personagemId, d20: 20 });
+  expect(await ficha()).toMatchObject({ pvAtual: 1 });
+  expect((await ficha()).morte).toBeUndefined();
+
+  await dano(1);
+  await passar(bia);
+  await passar(caio);
+  await bia.mutation(api.estados.rolarMorte, { personagemId, d20: 1 });
+  await passar(bia);
+  await passar(caio); // caída, a Nim ainda tem a vez dela
+  expect((await ve(bia)).meus[0].vez).not.toBeNull();
+  await bia.mutation(api.estados.rolarMorte, { personagemId, d20: 5 });
+  await expect(bia.mutation(api.estados.rolarMorte, { personagemId, d20: 5 })).rejects.toThrow("três falhas");
+  expect((await ve(caio)).lista[0].estado).toBe("morto");
+  await passar(bia);
+  const { rodada } = (await mestre()).combate;
+  await passar(caio); // morta, é pulada
+  expect((await ve(caio)).meus[0].vez).not.toBeNull();
+  expect((await mestre()).combate.rodada).toBe(rodada + 1);
+
+  await expect(
+    bia.mutation(api.fichas.mudarVida, { personagemId, acao: "cura", quantidade: 5 }),
+  ).rejects.toThrow("a cura não funciona");
+  for (const tipo of ["curto", "longo"] as const) {
+    await expect(
+      bia.mutation(api.descansos.descansar, { personagemId, tipo, dados: 0, soma: 0, alimentado: true }),
+    ).rejects.toThrow("morreu não descansa");
+  }
+  await bia.mutation(api.estados.reviver, { personagemId });
+  expect(await ficha()).toMatchObject({ pvAtual: 1 });
+  expect((await ana.query(api.fichas.grupo, { campanhaId })).find((p) => p.id === personagemId)!.estado).toBe("ferido");
+});
+
+test("condições, concentração e Fúria", async () => {
+  const { ana, bia, caio, combateId, nim, kor, fichas, inimigos, achar, ve, mestre } = await mesa();
+  const [daNim, doKor] = fichas;
+  await caio.mutation(api.combate.rolar, { combatenteId: kor, d20: 20 });
+  await inimigos("Orc", 1, 1);
+  await ana.mutation(api.combate.iniciar, { combateId });
+  const ficha = async () => (await caio.query(api.fichas.ver, { personagemId: doKor })).personagem;
+  const dano = (quantidade: number) =>
+    ana.mutation(api.fichas.mudarVida, { personagemId: doKor, acao: "dano", quantidade });
+
+  await expect(caio.mutation(api.estados.concentrar, { personagemId: doKor, magia: "luz" })).rejects.toThrow("não pede");
+  await caio.mutation(api.estados.concentrar, { personagemId: doKor, magia: "bencao" });
+  await dano(4);
+  await dano(5);
+  expect((await ficha()).concentracao!.golpes.map((g) => g.dano)).toEqual([4, 5]);
+  await caio.mutation(api.estados.testarConcentracao, { personagemId: doKor, manteve: true });
+  expect((await ficha()).concentracao!.golpes).toHaveLength(1);
+  await caio.mutation(api.estados.testarConcentracao, { personagemId: doKor, manteve: false });
+  expect((await ficha()).concentracao).toBeUndefined();
+
+  // A Fúria encerra a magia, fica marcada e acaba quando ele cai.
+  await caio.mutation(api.estados.concentrar, { personagemId: doKor, magia: "bencao" });
+  const furia = { combatenteId: kor, gasto: "bonus" as const, nome: "Fúria", recurso: "habilidade:furia", furia: true };
+  await caio.mutation(api.combate.usar, furia);
+  expect((await ficha()).concentracao).toBeUndefined();
+  expect((await ve(caio)).meus[0].furia).toBe(1);
+  await caio.mutation(api.combate.desfazer, { combatenteId: kor, gasto: "bonus" });
+  expect((await ve(caio)).meus[0].furia).toBeNull();
+  await caio.mutation(api.combate.usar, furia);
+
+  await ana.mutation(api.estados.mudarCondicao, { personagemId: doKor, condicao: "atordoado", tem: true });
+  await expect(
+    caio.mutation(api.combate.usar, { combatenteId: kor, gasto: "acao", nome: "Atacar" }),
+  ).rejects.toThrow("Atordoado");
+  expect((await ve(bia)).lista[0].condicoes).toEqual(["Atordoado"]);
+  await caio.mutation(api.estados.mudarCondicao, { personagemId: doKor, condicao: "atordoado", tem: false });
+  await expect(bia.mutation(api.estados.mudarCondicao, { personagemId: doKor, condicao: "cego", tem: true })).rejects.toThrow("não é sua");
+  await dano(30);
+  expect((await ve(caio)).meus[0].furia).toBeNull();
+
+  const orc = (await achar("Orc"))._id;
+  await ana.mutation(api.combate.mudarCondicao, { combatenteId: orc, condicao: "cego", tem: true });
+  expect((await achar("Orc")).condicoes).toEqual(["cego"]);
+  await expect(bia.mutation(api.combate.mudarCondicao, { combatenteId: orc, condicao: "cego", tem: false })).rejects.toThrow("Só o mestre");
+  expect((await mestre()).combatentes.length).toBe(3);
+  void [nim, daNim];
+});

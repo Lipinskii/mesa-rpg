@@ -7,6 +7,8 @@ const vFeito = v.object({
   quantos: v.optional(v.number()),
   itemId: v.optional(v.id("itensDoPersonagem")),
   magia: v.optional(v.number()), // o círculo, quando foi uma magia
+  concentra: v.optional(v.string()), // a magia que passou a manter
+  furia: v.optional(v.boolean()),
 });
 
 export const vGasto = v.union(
@@ -38,6 +40,9 @@ export const camposDoCombatente = {
     }),
   ),
   plano: v.optional(v.array(v.string())), // só o dono da ficha vê
+  rolouMorte: v.optional(v.number()), // a rodada do último teste contra a morte
+  furia: v.optional(v.number()), // a rodada em que a Fúria começou
+  condicoes: v.optional(v.array(v.string())), // só dos inimigos: as do personagem ficam na ficha
   escondido: v.optional(v.boolean()),
   agiuNa: v.optional(v.number()), // a última rodada em que terminou o turno
   apareceu: v.optional(v.boolean()), // os jogadores já viram agir

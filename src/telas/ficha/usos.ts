@@ -1,3 +1,5 @@
+import type { numerosDaMesa } from '../../../convex/regras/mesa'
+
 /** Para que serve cada número, em uma frase. */
 export const USOS_DOS_ATRIBUTOS: Record<string, string> = {
   forca: 'Empurrar, escalar, erguer peso.',
@@ -36,3 +38,7 @@ export const ACOES: Record<string, string> = {
   passiva: 'Sempre ativo',
   especial: 'Quando a situação permite',
 }
+
+/** Para manter a concentração depois de um golpe. */
+export const bonusDeConstituicao = (numeros: ReturnType<typeof numerosDaMesa>) =>
+  numeros.atributos.find((a) => a.chave === 'constituicao')?.resistencia ?? 0

@@ -54,6 +54,9 @@ function useNumerosDasFichas(campanhaId: Id<'campanhas'>) {
       temporarios: personagem.pvTemporario ?? 0,
       ca: daMesa.ca.valor,
       percepcao: daMesa.percepcaoPassiva,
+      condicoes: personagem.condicoes,
+      concentracao: personagem.concentracao?.nome,
+      morte: personagem.morte,
     })
   }
   return numeros
@@ -107,7 +110,7 @@ function Aberto({ dados }: { dados: Dados }) {
       numeros={
         c.personagemId
           ? fichas.get(c.personagemId)
-          : { nome: c.nome, pv: c.pv ?? 0, maximo: c.pvMaximo ?? 1, temporarios: 0, ca: c.ca }
+          : { nome: c.nome, pv: c.pv ?? 0, maximo: c.pvMaximo ?? 1, temporarios: 0, ca: c.ca, condicoes: c.condicoes }
       }
       aberto={aberto === c._id}
       aoTocar={() => setAberto(aberto === c._id ? null : c._id)}

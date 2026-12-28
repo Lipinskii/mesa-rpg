@@ -15,7 +15,9 @@ import {
   soComoRitual,
 } from "./magias";
 import type { numerosDaMesa } from "./mesa";
+import { FURIA } from "./estados";
 import { dadosDoItem } from "./mesa";
+import { somarNoDado } from "./textos";
 
 export type Gasto = "acao" | "bonus" | "reacao" | "livre";
 
@@ -38,6 +40,10 @@ export type Opcao = {
   direita?: string;
   /** O círculo, quando é magia. Truque é zero. */
   circulo?: number;
+  /** A magia, quando pede concentração. */
+  concentra?: string;
+  /** Começa a Fúria. */
+  furia?: boolean;
   textos: string[];
   /** Vazio quando algo impede, e o texto diz o quê. */
   formas: Forma[];
@@ -197,6 +203,7 @@ export function opcoesDeCombate({
   magias,
   habilidades,
   catalogo,
+  emFuria = false,
 }: {
   personagem: Doc<"personagens">;
   ficha: FichaMontada;
@@ -205,6 +212,7 @@ export function opcoesDeCombate({
   magias: Doc<"magiasDoPersonagem">[];
   habilidades: Doc<"habilidadesDoPersonagem">[];
   catalogo: Catalogo;
+  emFuria?: boolean;
 }): { opcoes: Opcao[]; lembretes: { chave: string; nome: string; texto: string }[] } {
   const opcoes: Opcao[] = [];
   const gastos = personagem.gastos ?? {};
@@ -227,7 +235,17 @@ export function opcoesDeCombate({
   // Ataques, com armas e com truques.
   const deMagia = ataquesDeMagia(magias, ficha, catalogo);
   const ataques = [...comBordaoMistico(numeros.ataques, magias, ficha, catalogo), ...deMagia];
+  const furia = naMesa.find((h) => `habilidade:${h.chave}` === FURIA);
+  const danoDaFuria = emFuria ? Number(/\+(\d+)/.exec(furia?.agora ?? "")?.[1] ?? 0) : 0;
+  const deForcaEDePerto = (a: (typeof ataques)[number]) => {
+    const arma = catalogo.itens.find((i) => i.chave === a.chave.replace(/-\d+$/, ""));
+    return !arma?.categoria.endsWith("-distancia") && /^Para acertar: \S+ de Força/.test(a.origem);
+  };
   for (const a of ataques) {
+    const daFuria = danoDaFuria && !deMagia.includes(a) && deForcaEDePerto(a) ? danoDaFuria : 0;
+    // Em fúria não dá para conjurar.
+    if (emFuria && deMagia.includes(a)) continue;
+    const dano = (texto: string) => (daFuria ? somarNaConta(texto, daFuria) : texto);
     opcoes.push({
       chave: `ataque:${a.chave}`,
       gasto: a.acaoBonus ? "bonus" : "acao",
@@ -235,8 +253,8 @@ export function opcoesDeCombate({
       nome: `Atacar com ${a.nome}`,
       ...(deMagia.includes(a) && { circulo: 0 }),
       detalhe: [
-        a.dano && `${a.dano} de ${a.tipoDeDano}`,
-        a.duasMaos && `${a.duasMaos.dano} com duas mãos`,
+        a.dano && `${dano(a.dano)} de ${a.tipoDeDano}`,
+        a.duasMaos && `${dano(a.duasMaos.dano)} com duas mãos`,
         a.resiste && `o alvo resiste com ${a.resiste}`,
         furtivo && serveParaFurtivo(a.chave) &&
           `+${furtivo.agora?.split(" ")[0]} com vantagem ou um aliado junto do alvo`,
@@ -246,6 +264,7 @@ export function opcoesDeCombate({
         ...(a.acaoBonus ? ["Só depois de usar a ação para atacar com a outra arma."] : []),
         a.uso,
         a.origem,
+        daFuria ? `Já com +${daFuria} no dano, da Fúria.` : "",
       ].filter(Boolean),
       formas: [{ rotulo: "" }],
     });
@@ -257,7 +276,7 @@ export function opcoesDeCombate({
   );
   const espacos = ficha.conjuracao?.espacos ?? [];
   const restaDoCirculo = (c: number) => Math.max(0, espacos[c - 1] - (gastos[`espaco:${c}`] ?? 0));
-  for (const guardada of magias) {
+  for (const guardada of emFuria ? [] : magias) {
     const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
     if (!magia || magia.ataque) continue;
     const gasto = gastoDoTempo(magia.tempo);
@@ -304,6 +323,7 @@ export function opcoesDeCombate({
       tipo: "magia",
       nome: magia.nome,
       circulo: magia.circulo,
+      ...(magia.concentracao && { concentra: magia.chave }),
       detalhe: [
         magia.circulo === 0 ? "Truque" : `${magia.circulo}º círculo`,
         magia.alcance.charAt(0).toLowerCase() + magia.alcance.slice(1),
@@ -322,7 +342,7 @@ export function opcoesDeCombate({
   }
 
   // Magias que saem de itens com cargas, como as varinhas.
-  for (const item of itens) {
+  for (const item of emFuria ? [] : itens) {
     const dados = dadosDoItem(item, catalogo);
     if (!dados?.cargas || item.quantidade < 1 || (dados.sintonia && !item.sintonizado)) continue;
     const resta = dados.cargas.total - (item.cargasGastas ?? 0);
@@ -337,6 +357,7 @@ export function opcoesDeCombate({
         tipo: "magia",
         nome: magia.nome,
         circulo: magia.circulo,
+        ...(magia.concentracao && { concentra: magia.chave }),
         detalhe: `${dados.nome}, ${resta} ${resta === 1 ? "carga" : "cargas"}`,
         textos: [magia.resumo, dados.resumo],
         formas: [{ rotulo: "1 carga", itemId: item._id }],
@@ -352,6 +373,8 @@ export function opcoesDeCombate({
     const texto = [h.texto, h.agora && `No seu nível: ${h.agora}.`].filter(Boolean).join(" ");
     if (LEMBRETES.has(doCatalogo)) lembretes.push({ chave: h.chave, nome: h.nome, texto });
     if (h.acao === "passiva" || FORA_DO_COMBATE.has(doCatalogo)) continue;
+    // A Fúria sai da lista enquanto dura, e o Frenesi só existe dentro dela.
+    if (emFuria ? doCatalogo === "furia" : doCatalogo === "frenesi") continue;
     // As que só dão uma magia já aparecem como a própria magia.
     if (daMagia.has(doCatalogo) || /de chi para conjurar/.test(h.texto)) continue;
 
@@ -378,6 +401,7 @@ export function opcoesDeCombate({
       nome: h.nome,
       detalhe: maiuscula(h.escolhido ?? h.agora ?? primeiraFrase(h.texto)),
       direita,
+      ...(doCatalogo === "furia" && { furia: true }),
       textos: [texto],
       // Reservas grandes, como a cura do paladino, a pessoa gasta aos poucos na ficha.
       ...(h.usos && h.usos.total >= 10 && {
@@ -413,6 +437,13 @@ export function magiaImpedida(opcao: Pick<Opcao, "gasto" | "circulo">, usou: Fei
     return "Você já conjurou uma magia com a ação: neste turno, não dá para conjurar com a ação bônus.";
   }
   return "";
+}
+
+/** "1d12 + 3" com mais 2 vira "1d12 + 5". */
+export function somarNaConta(texto: string, soma: number): string {
+  const [, dados, sinal, valor] = /^(\S+)(?: ([+−]) (\d+))?$/.exec(texto) ?? [];
+  if (!dados) return texto;
+  return somarNoDado(dados, (sinal === "−" ? -1 : 1) * Number(valor ?? 0) + soma);
 }
 
 const primeiraFrase = (texto: string) => /^.*?[.](?=\s|$)/.exec(texto)?.[0].replace(/[.]$/, "") ?? texto;

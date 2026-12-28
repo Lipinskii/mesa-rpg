@@ -155,6 +155,11 @@ export async function gastarEspaco(
     throw new ConvexError(`${magia.nome} pede um espaço do ${magia.circulo}º círculo ou maior.`);
   }
   await gastar(ctx, personagem, `espaco:${circulo}`, 1);
+  if (magia.concentracao) {
+    await ctx.db.patch("personagens", personagem._id, {
+      concentracao: { magia: magia.chave, nome: magia.nome, golpes: [] },
+    });
+  }
   return personagem._id;
 }
 

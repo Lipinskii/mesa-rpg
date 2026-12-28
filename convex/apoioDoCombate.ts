@@ -2,6 +2,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { MAXIMO_DE_COMBATENTES, ordemDoCombate, vezSeguinte } from "./regras/combate";
+import { RODADAS_DA_FURIA, estaMorto } from "./regras/estados";
 
 export const combateDa = (ctx: QueryCtx, campanhaId: Id<"campanhas">) =>
   ctx.db
@@ -9,11 +10,30 @@ export const combateDa = (ctx: QueryCtx, campanhaId: Id<"campanhas">) =>
     .withIndex("por_campanha", (q) => q.eq("campanhaId", campanhaId))
     .first();
 
-export const combatentesDe = (ctx: QueryCtx, combateId: Id<"combates">) =>
-  ctx.db
+/** Com "morto" lido da ficha, para a vez pular quem já morreu. */
+export async function combatentesDe(ctx: QueryCtx, combateId: Id<"combates">) {
+  const linhas = await ctx.db
     .query("combatentes")
     .withIndex("por_combate", (q) => q.eq("combateId", combateId))
     .take(MAXIMO_DE_COMBATENTES);
+  return await Promise.all(
+    linhas.map(async (c) => {
+      const ficha = c.personagemId && (await ctx.db.get("personagens", c.personagemId));
+      return { ...c, morto: !!ficha && estaMorto(ficha.pvAtual ?? 1, ficha.morte) };
+    }),
+  );
+}
+
+/** Quando cai inconsciente. */
+export async function acabarFuria(ctx: MutationCtx, personagemId: Id<"personagens">) {
+  const linhas = await ctx.db
+    .query("combatentes")
+    .withIndex("por_personagem", (q) => q.eq("personagemId", personagemId))
+    .take(10);
+  for (const c of linhas) {
+    if (c.furia !== undefined) await ctx.db.patch("combatentes", c._id, { furia: undefined });
+  }
+}
 
 const VEZES_PARA_VOLTAR = 30;
 
@@ -45,6 +65,8 @@ export async function avancar(
     if (c.grupo === destino.vez) {
       await ctx.db.patch("combatentes", c._id, {
         usou: undefined,
+        ...(c.furia !== undefined &&
+          destino.rodada - c.furia >= RODADAS_DA_FURIA && { furia: undefined }),
         ...(c.grupo === combate.vez && { plano: undefined }),
       });
     } else if (c.grupo === combate.vez) {

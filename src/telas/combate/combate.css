@@ -80,3 +80,5 @@
 .botao-da-pasta[aria-expanded='true'] { background: var(--ativo); }
 .feito { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 16px; border: 1.5px dashed var(--ativo); border-radius: 12px; color: var(--texto-suave); }
 .feito .mais-opcoes { flex-shrink: 0; align-self: center; }
+.condicoes-na-lista { display: block; font-size: 16px; }
+.condicoes-do-membro { color: var(--aviso); font-size: 16px; font-weight: 700; }

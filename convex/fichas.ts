@@ -3,8 +3,11 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { anotarMudanca, exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
+import { acabarFuria } from "./apoioDoCombate";
 import { catalogoDoPersonagem } from "./catalogo";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
+import { estadoDe } from "./regras/combate";
+import { estaMorto, morteDepoisDoDano, somarGolpe } from "./regras/estados";
 import { montarFicha } from "./regras/ficha";
 
 export const ver = query({
@@ -51,13 +54,25 @@ export const mudarVida = mutation({
     const temporarios = personagem.pvTemporario ?? 0;
     let novoPv = pv;
     let novosTemporarios = temporarios;
+    let { morte, concentracao } = personagem;
 
     if (acao === "dano") {
       const absorvido = Math.min(temporarios, quantidade);
       novosTemporarios = temporarios - absorvido;
-      novoPv = Math.max(0, pv - (quantidade - absorvido));
+      const sobra = quantidade - absorvido;
+      novoPv = Math.max(0, pv - sobra);
+      morte = morteDepoisDoDano(pv, maximo, sobra, morte);
+      if (novoPv === 0) concentracao = undefined;
+      else if (concentracao) {
+        const golpes = somarGolpe(concentracao.golpes, quantidade, Date.now(), quantidade === 1);
+        concentracao = { ...concentracao, golpes };
+      }
     } else if (acao === "cura") {
+      if (estaMorto(pv, morte)) {
+        throw new ConvexError(`${personagem.nome} morreu: a cura não funciona. Se voltou à vida, marque isso na ficha.`);
+      }
       novoPv = Math.min(maximo, pv + quantidade);
+      morte = undefined;
     } else {
       // Não se somam: fica o maior valor. Zero tira todos.
       if (quantidade > 0 && quantidade < temporarios) {
@@ -71,7 +86,10 @@ export const mudarVida = mutation({
     await ctx.db.patch("personagens", personagem._id, {
       pvAtual: novoPv,
       pvTemporario: novosTemporarios,
+      morte,
+      concentracao,
     });
+    if (novoPv === 0) await acabarFuria(ctx, personagem._id);
     await anotarMudanca(ctx, personagem, "Pontos de vida", String(pv), String(novoPv));
     await anotarMudanca(
       ctx,
@@ -127,8 +145,7 @@ export const grupo = query({
       const ficha = montarFicha(personagem, await catalogoDoPersonagem(ctx, personagem));
       const maximo = ficha.pv ?? 1;
       const pv = Math.min(personagem.pvAtual ?? maximo, maximo);
-      const estado: "bem" | "ferido" | "caido" =
-        pv === 0 ? "caido" : pv * 2 <= maximo ? "ferido" : "bem";
+      const estado = estaMorto(pv, personagem.morte) ? "morto" as const : estadoDe(pv, maximo);
       lista.push({
         id: personagem._id,
         nome: personagem.nome,

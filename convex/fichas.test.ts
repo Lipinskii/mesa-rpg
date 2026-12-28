@@ -54,7 +54,7 @@ test("dano tira primeiro os temporários e para em zero; a cura para no máximo"
   await vida(bia, "temporarios", 4);
   await vida(bia, "temporarios", 0);
   expect(await pv()).toEqual([22, 0]);
-  await vida(bia, "dano", 100);
+  await vida(bia, "dano", 40);
   expect(await pv()).toEqual([0, 0]);
   await vida(bia, "cura", 100);
   expect(await pv()).toEqual([24, 0]);

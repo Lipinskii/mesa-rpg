@@ -4,6 +4,9 @@ import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Doc } from '../../../convex/_generated/dataModel'
 import { lerInteiro } from '../../../convex/regras/textos'
+import { condicoesDe, estaEstavel, estaMorto, resumoDaMorte } from '../../../convex/regras/estados'
+import type { Morte } from '../../../convex/regras/estados'
+import { Condicoes } from '../ficha/Estado'
 import { lerComSinal } from './lerComSinal'
 import { useTentar } from './useTentar'
 
@@ -14,6 +17,9 @@ export type Numeros = {
   temporarios: number
   ca?: number
   percepcao?: number
+  condicoes?: string[]
+  concentracao?: string
+  morte?: Morte
 }
 
 /** Uma linha da ordem do mestre. Tocar abre dano, cura e o resto. */
@@ -31,6 +37,10 @@ function Membro(props: {
   const { combatente: c, grupo, numeros } = props
   const vidaDoInimigo = useMutation(api.combate.mudarVida)
   const vidaDaFicha = useMutation(api.fichas.mudarVida)
+  const condicaoDoInimigo = useMutation(api.combate.mudarCondicao)
+  const condicaoDaFicha = useMutation(api.estados.mudarCondicao)
+  const marcarMorte = useMutation(api.estados.marcarMorte)
+  const reviver = useMutation(api.estados.reviver)
   const definir = useMutation(api.combate.definirIniciativa)
   const esconder = useMutation(api.combate.esconder)
   const separar = useMutation(api.combate.separar)
@@ -62,7 +72,12 @@ function Membro(props: {
   const mudarEscondido = (escondido: boolean, grupoTodo: boolean) =>
     tentar(() => esconder({ combatenteId: c._id, escondido, grupoTodo }))
 
+  const caido = !inimigo && numeros?.pv === 0
+  const condicoes = condicoesDe(numeros?.condicoes).map((x) => x.nome).join(', ')
   const detalhes = [
+    caido && resumoDaMorte(numeros.morte),
+    numeros?.concentracao && `Concentrando em ${numeros.concentracao}`,
+    c.furia !== undefined && 'Em fúria',
     c.escondido && (props.agindo ? 'Escondido, se revela ao passar a vez' : 'Escondido'),
     props.aindaNaoVisto && 'Aparece quando agir',
     numeros?.ca !== undefined && `CA ${numeros.ca}`,
@@ -82,10 +97,11 @@ function Membro(props: {
         </span>
         <span className="quem">
           <strong>{props.nome}</strong>
+          {condicoes && <span className="condicoes-do-membro">{condicoes}</span>}
           <span className="suave">{detalhes.join(', ')}</span>
         </span>
         <strong className="pv">
-          {!numeros ? '…' : numeros.pv === 0 ? 'Caído' : `${numeros.pv} / ${numeros.maximo}`}
+          {!numeros ? '…' : numeros.pv === 0 ? (caido && estaMorto(0, numeros.morte) ? 'Morto' : 'Caído') : `${numeros.pv} / ${numeros.maximo}`}
           {!!numeros?.temporarios && ` +${numeros.temporarios}`}
         </strong>
       </button>
@@ -106,6 +122,37 @@ function Membro(props: {
             <button type="button" onClick={() => mudarVida('cura')}>Cura</button>
           </div>
           {erro && <p role="alert"><strong>{erro}</strong></p>}
+
+          {caido && !estaEstavel(numeros.morte) && !estaMorto(0, numeros.morte) && (
+            <button
+              type="button"
+              className="vazado"
+              onClick={() => tentar(() => marcarMorte({
+                personagemId: c.personagemId!, sucessos: 3, falhas: numeros.morte?.falhas ?? 0,
+              }))}
+            >
+              Estabilizar
+            </button>
+          )}
+          {caido && estaMorto(0, numeros.morte) && (
+            <button
+              type="button"
+              className="vazado"
+              onClick={() => {
+                if (window.confirm(`Trazer ${props.nome} de volta com 1 ponto de vida?`)) {
+                  void tentar(() => reviver({ personagemId: c.personagemId! }))
+                }
+              }}
+            >
+              Voltou à vida
+            </button>
+          )}
+          <Condicoes
+            ativas={numeros?.condicoes}
+            aoMudar={(condicao, tem) => c.personagemId
+              ? condicaoDaFicha({ personagemId: c.personagemId, condicao, tem })
+              : condicaoDoInimigo({ combatenteId: c._id, condicao, tem })}
+          />
 
           {inimigo && (
             <button type="button" className="vazado" onClick={() => mudarEscondido(!c.escondido, false)}>

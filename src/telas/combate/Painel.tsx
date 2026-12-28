@@ -8,7 +8,10 @@ import { numerosDaMesa } from '../../../convex/regras/mesa'
 import { magiaImpedida, opcoesDeCombate } from '../../../convex/regras/opcoes'
 import type { Forma, Gasto, Opcao } from '../../../convex/regras/opcoes'
 import { juntar, nomeDaMedida } from '../../../convex/regras/textos'
+import { condicoesDe, estaParado, oQueImpede, RODADAS_DA_FURIA } from '../../../convex/regras/estados'
+import { Concentracao, CondicoesDaFicha, ContraAMorte } from '../ficha/Estado'
 import { Linha } from '../ficha/Linha'
+import { bonusDeConstituicao } from '../ficha/usos'
 import '../ficha/ficha.css'
 import { useTentar } from './useTentar'
 
@@ -19,8 +22,9 @@ const NOMES: Record<Gasto, string> = {
 }
 
 /** Tudo o que este personagem pode fazer. Na vez, dá para usar; fora dela, para planejar. */
-function Painel({ meu, varios, soReacoes }: {
+function Painel({ meu, rodada, varios, soReacoes }: {
   meu: Meu
+  rodada: number
   varios: boolean
   /** Enquanto outro personagem da mesma pessoa está na vez. */
   soReacoes?: boolean
@@ -30,13 +34,17 @@ function Painel({ meu, varios, soReacoes }: {
     api.catalogo.paraCriacao,
     dados ? { campanhaId: dados.personagem.campanhaId } : 'skip',
   )
+  const encerrarFuria = useMutation(api.combate.encerrarFuria)
+  const { tentar } = useTentar()
   const [planejando, setPlanejando] = useState(false)
   if (!dados || !catalogo) return <p>Carregando as suas opções…</p>
 
   const { personagem } = dados
   const ficha = montarFicha(personagem, catalogo)
   const numeros = numerosDaMesa(personagem, ficha, dados.itens, catalogo)
-  const { opcoes, lembretes } = opcoesDeCombate({ ...dados, ficha, numeros, catalogo })
+  const { opcoes, lembretes } = opcoesDeCombate({
+    ...dados, ficha, numeros, catalogo, emFuria: meu.furia !== null,
+  })
   const maximo = ficha.pv ?? 1
   const pv = Math.min(personagem.pvAtual ?? maximo, maximo)
   const temporarios = personagem.pvTemporario ?? 0
@@ -44,7 +52,15 @@ function Painel({ meu, varios, soReacoes }: {
   const de = (gasto: Gasto) => opcoes.filter((o) => o.gasto === gasto)
 
   const secao = (gasto: Gasto, titulo: string) => (
-    <Secao key={gasto} titulo={titulo} gasto={gasto} opcoes={de(gasto)} meu={meu} naVez={naVez} />
+    <Secao
+      key={gasto}
+      titulo={titulo}
+      gasto={gasto}
+      opcoes={de(gasto)}
+      meu={meu}
+      naVez={naVez}
+      concentrando={personagem.concentracao?.nome}
+    />
   )
 
   const falta = [
@@ -52,15 +68,46 @@ function Painel({ meu, varios, soReacoes }: {
     !meu.usou.bonus && de('bonus').length > 0 && 'ação bônus',
   ].filter((f) => typeof f === 'string')
 
-  const caido = (
-    <section className="vez">
-      <strong>{meu.nome} está com 0 pontos de vida</strong>
-      <span>
-        {naVez
-          ? 'Nesta vez, só o teste contra a morte: role um d20, sem somar nada. Com 10 ou mais, é um sucesso. Conte ao mestre o que saiu.'
-          : 'Não dá para agir nem reagir até recuperar vida.'}
-      </span>
-    </section>
+  const impede = oQueImpede(personagem.condicoes)
+  const parado = estaParado(personagem.condicoes)
+
+  // O que muda o turno vem antes das opções.
+  const estados = (
+    <>
+      {pv === 0 && (
+        <ContraAMorte
+          personagem={personagem}
+          espera={!naVez
+            ? 'Role quando chegar a sua vez.'
+            : meu.rolouMorte ? 'Teste desta vez feito. Pode terminar a vez.' : undefined}
+        />
+      )}
+      <Concentracao personagem={personagem} bonus={bonusDeConstituicao(numeros)} />
+      {meu.furia !== null && pv > 0 && (
+        <section className="estado-atual">
+          <strong>Em fúria, rodada {rodada - meu.furia + 1} de {RODADAS_DA_FURIA}</strong>
+          <span className="suave">
+            Metade do dano de concussão, corte e perfuração. Vantagem em testes e resistências de
+            Força. Acaba se você terminar a vez sem ter atacado um inimigo nem sofrido dano desde a
+            última.
+          </span>
+          <button
+            type="button"
+            className="mais-opcoes"
+            onClick={() => tentar(() => encerrarFuria({ combatenteId: meu.combatenteId }))}
+          >
+            A fúria acabou
+          </button>
+        </section>
+      )}
+      {pv > 0 && condicoesDe(personagem.condicoes).map((c) => (
+        <section key={c.chave} className="estado-atual urgente">
+          <strong>{c.nome}</strong>
+          <span>{c.texto}</span>
+        </section>
+      ))}
+      {pv > 0 && <div className="linha-de-estados"><CondicoesDaFicha personagem={personagem} semTexto /></div>}
+    </>
   )
 
   const abrirFicha = (
@@ -81,13 +128,14 @@ function Painel({ meu, varios, soReacoes }: {
           </div>
           {pv > 0 && (
             <span>
-              {falta.length > 0 ? `Falta: ${juntar(falta)}. ` : 'Você já usou tudo. '}
-              Andar até {nomeDaMedida(numeros.deslocamento.valor)}.
+              {!impede && (falta.length > 0 ? `Falta: ${juntar(falta)}. ` : 'Você já usou tudo. ')}
+              {parado ? 'Não dá para andar.' : `Andar até ${nomeDaMedida(numeros.deslocamento.valor)}.`}
             </span>
           )}
         </section>
         {numeros.ca.avisos.map((aviso) => <p key={aviso} className="aviso">{aviso}</p>)}
-        {pv === 0 ? caido : (
+        {estados}
+        {pv > 0 && !impede && (
           <>
             {secao('acao', 'Ação, escolha uma')}
             {secao('bonus', 'Ação bônus, se quiser')}
@@ -104,9 +152,10 @@ function Painel({ meu, varios, soReacoes }: {
   return (
     <>
       {varios && <h2>{meu.nome}</h2>}
-      {pv === 0 ? caido : (
+      {estados}
+      {pv > 0 && (
         <>
-          {secao('reacao', 'Você pode reagir')}
+          {!impede && secao('reacao', 'Você pode reagir')}
           {!soReacoes && <button
             type="button"
             className="discreto"
@@ -155,7 +204,15 @@ function Lembretes({ lembretes }: { lembretes: ReturnType<typeof opcoesDeCombate
   )
 }
 
-function Secao(props: { titulo: string; gasto: Gasto; opcoes: Opcao[]; meu: Meu; naVez: boolean }) {
+function Secao(props: {
+  titulo: string
+  gasto: Gasto
+  opcoes: Opcao[]
+  meu: Meu
+  naVez: boolean
+  /** O nome da magia que está sendo mantida. */
+  concentrando?: string
+}) {
   const { gasto, opcoes, meu, naVez } = props
   const usar = useMutation(api.combate.usar)
   const desfazer = useMutation(api.combate.desfazer)
@@ -179,7 +236,10 @@ function Secao(props: { titulo: string; gasto: Gasto; opcoes: Opcao[]; meu: Meu;
   async function aoUsar(opcao: Opcao, forma: Forma) {
     const { magiaId, circulo, recurso, quantos, itemId } = forma
     const nome = opcao.nome.slice(0, 80)
-    if (await tentar(() => usar({ combatenteId, gasto, nome, magiaId, circulo, recurso, quantos, itemId, magia: opcao.circulo }))) {
+    const { concentra, furia, circulo: magia } = opcao
+    if (await tentar(() => usar({
+      combatenteId, gasto, nome, magiaId, circulo, recurso, quantos, itemId, magia, concentra, furia,
+    }))) {
       setAberta('')
     }
   }
@@ -206,6 +266,9 @@ function Secao(props: { titulo: string; gasto: Gasto; opcoes: Opcao[]; meu: Meu;
         >
           {opcao.textos.map((texto) => <p key={texto}>{texto}</p>)}
           {impedida && <p><strong>{impedida}</strong></p>}
+          {opcao.concentra && props.concentrando && (
+            <p><strong>Conjurar esta encerra {props.concentrando}: só dá para se concentrar em uma por vez.</strong></p>
+          )}
           {gastavel && formas.map((forma) => (
             <button key={forma.rotulo} type="button" onClick={() => aoUsar(opcao, forma)}>
               {nomeDaForma(forma)}

@@ -4,6 +4,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Doc } from '../../../convex/_generated/dataModel'
 import { lerInteiro } from '../../../convex/regras/textos'
 import { DADOS_DE_VIDA, dadosDeVidaQueRestam } from '../../../convex/regras/descanso'
+import { estaMorto } from '../../../convex/regras/estados'
 import { mensagemDeErro } from '../../erros'
 import { Ajustes } from './Ajustes'
 import Contador from './Contador'
@@ -101,7 +102,7 @@ function Vida(props: {
           <span className="grande">{props.pv}</span>
           <span className="suave">de {props.maximo} {props.maximo === 1 ? 'ponto' : 'pontos'} de vida {props.lapis && <Lapis />}</span>
           {props.temporarios > 0 && <strong>+ {props.temporarios} temporários</strong>}
-          {props.pv === 0 && <strong className="aviso">Caído</strong>}
+          {props.pv === 0 && <strong className="aviso">{estaMorto(0, personagem.morte) ? 'Morto' : 'Caído'}</strong>}
         </button>
         <button
           type="button"

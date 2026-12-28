@@ -293,3 +293,22 @@
 
 .gastar-varios { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
 .gastar-varios p { grid-column: 1 / -1; }
+
+/* Condições, concentração e testes contra a morte */
+.condicoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.caixa .condicoes button { min-height: 44px; }
+.estado-atual { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border: 2px solid transparent; border-radius: 14px; background: var(--superficie); }
+.estado-atual.urgente { border-color: var(--aviso); }
+.estado-atual > strong { font-size: 21px; overflow-wrap: anywhere; }
+.estado-atual label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+.estado-atual .suave { font-size: 16px; }
+.estado-atual .quantia { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.estado-atual .contador .redondo { min-height: 46px; width: 46px; }
+.marcas { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 700; }
+.marcas > span:last-child { display: flex; gap: 8px; }
+.marcas i { width: 22px; height: 22px; border: 2px solid var(--texto-suave); border-radius: 50%; }
+.marcas i.cheia { border-color: var(--destaque); background: var(--destaque); }
+.linha-de-estados { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.linha-de-estados > .caixa { align-self: stretch; }
+.caixa .discreto-texto { min-height: 44px; padding: 0; background: transparent; color: var(--profundo); text-align: left; }
+.caixa .caixa { padding: 0; }

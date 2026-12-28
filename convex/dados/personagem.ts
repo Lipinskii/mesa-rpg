@@ -36,6 +36,16 @@ export const vEstadoDoDescanso = v.object({
   trocaLiberada: v.optional(v.boolean()),
 });
 
+/** Os testes de quem está com 0 PV. Três sucessos: estável. Três falhas: morto. */
+export const vMorte = v.object({ sucessos: v.number(), falhas: v.number() });
+
+/** A magia que está sendo mantida, e os golpes que ainda esperam o teste. */
+export const vConcentracao = v.object({
+  magia: v.string(),
+  nome: v.string(),
+  golpes: v.array(v.object({ dano: v.number(), quando: v.number(), avulso: v.boolean() })),
+});
+
 /** O que o jogador preenche na criação. É só isto que a tela pode mudar. */
 export const camposDaCriacao = {
   nome: v.string(),
