@@ -115,6 +115,9 @@ export function EscolherAlguns(props: {
       notaOk={validas.length === quantas}
       explica={explicacoes.join(' ')}
     >
+      {livres.length === 0 && (
+        <p className="aviso">Não há nada para escolher aqui. Mude a escolha que abriu esta lista.</p>
+      )}
       <div className={comResumo ? 'opcoes' : 'chips'}>
         {livres.filter((o) => !comResumo || !recolhida || validas.includes(o.chave)).map((opcao) => {
           const ativo = validas.includes(opcao.chave)

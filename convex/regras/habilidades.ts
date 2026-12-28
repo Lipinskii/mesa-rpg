@@ -39,14 +39,24 @@ export function usosNoNivel(
   dados:
     | Pick<Doc<"habilidades">, "chave" | "usos" | "voltaNo" | "usosSomam" | "voltaNoCurtoDesde">
     | undefined,
-  { nivel, ajustes, mod }: Pick<FichaMontada, "nivel" | "ajustes" | "mod">,
+  {
+    nivel,
+    ajustes,
+    mod,
+    usosExtras,
+    soComExtras,
+  }: Pick<FichaMontada, "nivel" | "ajustes" | "mod" | "usosExtras" | "soComExtras">,
 ): HabilidadeDaFicha["usos"] {
-  const linha = dados?.usos?.filter((u) => u.nivel <= nivel).at(-1);
-  if (!dados || !linha || linha.quantos < 0) return undefined;
+  if (!dados) return undefined;
+  const linha = soComExtras.has(dados.chave)
+    ? { quantos: 0 }
+    : dados.usos?.filter((u) => u.nivel <= nivel).at(-1);
+  if (!linha || linha.quantos < 0) return undefined;
   const recurso = `habilidade:${dados.chave}`;
-  const total = dados.usosSomam
+  const daTabela = dados.usosSomam
     ? Math.max(1, linha.quantos + mod(dados.usosSomam))
     : linha.quantos;
+  const total = daTabela + (usosExtras[dados.chave] ?? 0);
   return {
     recurso,
     total: Math.max(0, total + somarAjustes(ajustes, recurso)),
@@ -58,7 +68,7 @@ function agoraDe(dados: Doc<"habilidades"> | undefined, ficha: FichaMontada) {
   const { nivel, proficiencia, mod } = ficha;
   const partes = [
     valorNoNivel(dados, nivel),
-    dados?.cd && `CD ${8 + proficiencia + mod(dados.cd)}`,
+    dados?.cd && `CD ${8 + proficiencia + Math.max(...[dados.cd].flat().map(mod))}`,
     semLimiteNoNivel(dados, nivel) && "sem limite de usos",
   ].filter(Boolean);
   return partes.length > 0 ? partes.join(", ") : undefined;
@@ -70,6 +80,23 @@ const soAtributos = (opcoes: { chave: string }[]) =>
 
 export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): HabilidadeDaFicha[] {
   const lista: HabilidadeDaFicha[] = [];
+  // Uma habilidade melhor pode tomar o lugar de outra, como a forma selvagem do Círculo da Lua.
+  const substituidas = new Set(
+    ficha.partes.flatMap(({ efeitos }) =>
+      efeitos.flatMap((e) =>
+        e.tipo === "habilidade" && !ficha.removidas.includes(e.habilidade)
+          ? (catalogo.habilidades.find((h) => h.chave === e.habilidade)?.substitui ?? [])
+          : [],
+      ),
+    ),
+  );
+  // As magias que o mago escolheu para Dominar magia ou para as assinaturas.
+  const doGrimorio = (chave: string) =>
+    juntar(
+      ficha.escolhas
+        .filter((e) => e.doGrimorio && e.recurso === chave)
+        .flatMap((e) => e.validas.map((v) => nomeDaResposta(v, e, catalogo))),
+    );
   const foraDe = (origem: string) =>
     ficha.talentosForaDasRegras.find((t) => t.origem === origem)?.motivo;
   for (const { origem, efeitos } of ficha.partes) {
@@ -78,7 +105,11 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
       if (efeito.tipo === "habilidade") {
         const dados = catalogo.habilidades.find((h) => h.chave === efeito.habilidade);
         // A Escuridão do tiefling só aparece quando já dá para usar.
-        if (dados?.usos && dados.usos[0].nivel > ficha.nivel) continue;
+        const soComExtras = ficha.soComExtras.has(efeito.habilidade);
+        if (dados?.usos && dados.usos[0].nivel > ficha.nivel && !soComExtras) continue;
+        if (substituidas.has(efeito.habilidade)) continue;
+        // Um talento pego duas vezes aparece uma vez só.
+        if (lista.some((h) => h.chave === efeito.habilidade && h.origem === origem)) continue;
         lista.push({
           chave: efeito.habilidade,
           nome,
@@ -88,6 +119,7 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
           agora: agoraDe(dados, ficha),
           adicionada: foraDe(origem) ? { propria: false, foraDasRegras: foraDe(origem) } : undefined,
           usos: usosNoNivel(dados, ficha),
+          escolhido: doGrimorio(efeito.habilidade) || undefined,
         });
       } else if (efeito.tipo === "texto") {
         lista.push({ chave: `texto:${nome}`, nome, texto, origem, acao: "passiva" });
@@ -106,6 +138,18 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
   // O que se ganha escolhendo também é habilidade.
   for (const escolha of ficha.escolhas) {
     if (escolha.validas.length === 0) continue;
+    if (escolha.dobro) {
+      const nomes = juntar(escolha.validas.map((v) => nomeDaResposta(v, escolha, catalogo)));
+      lista.push({
+        chave: escolha.chave,
+        nome: "Especialização",
+        texto: "A proficiência conta em dobro nestas escolhas. O bônus já aparece somado na aba Perícias.",
+        escolhido: nomes,
+        origem: escolha.origem,
+        acao: "passiva",
+      });
+      continue;
+    }
     const escolhido = juntar(escolha.validas.map((v) => nomeDaResposta(v, escolha, catalogo)));
     if (escolha.tipo === "especializacao") {
       lista.push({
@@ -192,7 +236,9 @@ export function motivoDaHabilidade(chave: string, ficha: FichaMontada, catalogo:
   const origem = origemNoCatalogo(chave, catalogo, ficha);
   if (!origem) {
     const talento = catalogo.talentos.find((t) =>
-      t.efeitos.some((e) => e.tipo === "habilidade" && e.habilidade === chave),
+      t.efeitos.some(
+        (e) => (e.tipo === "habilidade" || e.tipo === "maisUsos") && e.habilidade === chave,
+      ),
     );
     return talento ? `Vem do talento ${talento.nome}, que se escolhe ao subir de nível.` : "";
   }

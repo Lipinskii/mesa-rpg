@@ -661,16 +661,24 @@ export const habilidadesMagicas: Habilidade[] = [
     chave: "dominar-magia",
     nome: "Dominar magia",
     resumo:
-      "Escolha uma magia do 1º e uma do 2º círculo do seu grimório. Quando estiverem preparadas, conjure-as no menor círculo sem gastar espaço. Dá para trocá-las com 8 horas de estudo.",
+      "Uma magia do 1º e uma do 2º círculo do seu grimório saem à vontade, no menor círculo, quando estão preparadas. Na aba Magias, elas mostram isso. Dá para trocá-las com 8 horas de estudo.",
     acao: "passiva",
   },
   {
     chave: "assinatura-magica",
     nome: "Assinatura mágica",
     resumo:
-      "Escolha duas magias do 3º círculo do grimório. Elas ficam sempre preparadas, fora do limite, e cada uma pode ser conjurada uma vez sem gastar espaço.",
+      "Duas magias do 3º círculo do grimório ficam sempre preparadas, fora do limite, e cada uma sai uma vez sem gastar espaço. Este contador é o da primeira.",
     acao: "especial",
-    usos: [{ nivel: 20, quantos: 2 }],
+    usos: [{ nivel: 20, quantos: 1 }],
+    voltaNo: "curto",
+  },
+  {
+    chave: "segunda-assinatura-magica",
+    nome: "Segunda assinatura mágica",
+    resumo: "O uso sem gastar espaço da outra magia que você escolheu.",
+    acao: "especial",
+    usos: [{ nivel: 20, quantos: 1 }],
     voltaNo: "curto",
   },
 ];

@@ -56,6 +56,7 @@ export const magias: Magia[] = [
     alcance: "3 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
+    ataque: { resiste: "constituicao", dano: [{ nivel: 1, dados: "1d12" }, { nivel: 5, dados: "2d12" }, { nivel: 11, dados: "3d12" }, { nivel: 17, dados: "4d12" }], tipo: "veneno" },
     classes: ["bruxo", "druida", "feiticeiro", "mago"],
   },
   {
@@ -111,6 +112,7 @@ export const magias: Magia[] = [
     alcance: "18 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
+    ataque: { resiste: "destreza", dano: [{ nivel: 1, dados: "1d6" }, { nivel: 5, dados: "2d6" }, { nivel: 11, dados: "3d6" }, { nivel: 17, dados: "4d6" }], tipo: "acido" },
     classes: ["feiticeiro", "mago"],
   },
   {

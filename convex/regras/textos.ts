@@ -31,6 +31,11 @@ const DANOS: Record<string, string> = {
   corte: "corte",
   perfuracao: "perfuração",
   eletrico: "eletricidade",
+  acido: "ácido",
+  veneno: "veneno",
+  radiante: "luz radiante",
+  psiquico: "dano psíquico",
+  trovao: "trovão",
   fogo: "fogo",
   frio: "frio",
   necrotico: "energia necrótica",
@@ -88,6 +93,17 @@ const OPCOES: Record<string, string> = {
   "dragao-vermelho": "Vermelho: fogo",
 };
 
+const ESCOLAS: Record<string, string> = {
+  abjuracao: "abjuração",
+  adivinhacao: "adivinhação",
+  conjuracao: "conjuração",
+  encantamento: "encantamento",
+  evocacao: "evocação",
+  ilusao: "ilusão",
+  necromancia: "necromancia",
+  transmutacao: "transmutação",
+};
+export const nomeDaEscola = (escola: string) => ESCOLAS[escola] ?? escola;
 export const nomeDoDano = (tipo: string) => DANOS[tipo] ?? tipo;
 export const comSinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 /** "1d8 + 3", ou só "1d8" quando não há o que somar. */
@@ -197,7 +213,9 @@ export function descreverEfeito(
     case "deslocamentoExtra":
       return {
         nome: "Deslocamento",
-        texto: `Mais ${emNumero(efeito.metros)} m sem armadura${efeito.semArmadura ? "" : " pesada"}.`,
+        texto: `Mais ${emNumero(efeito.metros)} m${
+          efeito.comPesada ? "" : ` sem armadura${efeito.semArmadura ? "" : " pesada"}`
+        }.`,
       };
     case "meiaProficiencia":
       return { nome: "Testes sem proficiência", texto: "Soma metade da proficiência." };
@@ -205,6 +223,25 @@ export function descreverEfeito(
       return { nome: "Estilo de luta", texto: "Já entra nas contas." };
     case "artesMarciais":
       return { nome: "Artes marciais", texto: `${efeito.dado} de dano.` };
+    case "desarmado":
+      return { nome: "Golpe desarmado", texto: `${efeito.dado} de dano.` };
+    case "iniciativa":
+      return {
+        nome: "Iniciativa",
+        texto: `Soma ${juntar([
+          ...(efeito.bonus ? [String(efeito.bonus)] : []),
+          ...(efeito.atributo ? [nomeDoAtributo(efeito.atributo)] : []),
+        ])}.`,
+      };
+    case "percepcaoPassiva":
+      return { nome: "Percepção passiva", texto: `${comSinal(efeito.bonus)}.` };
+    case "danoDeTruque":
+      return { nome: "Truques", texto: `Somam ${nomeDoAtributo(efeito.atributo)} no dano.` };
+    case "maisUsos":
+      return {
+        nome: catalogo.habilidades.find((h) => h.chave === efeito.habilidade)?.nome ?? efeito.habilidade,
+        texto: `${comSinal(efeito.quantos)} ${Math.abs(efeito.quantos) === 1 ? "uso" : "usos"}.`,
+      };
     case "magiaNaLista":
       return {
         nome: "Magia na lista",
@@ -229,7 +266,14 @@ export function descreverEfeito(
     }
     case "magia": {
       const magia = catalogo.magias.find((m) => m.chave === efeito.magia);
-      return { nome: magia?.nome ?? efeito.magia, texto: "Já vem pronta, fora do limite." };
+      return {
+        nome: magia?.nome ?? efeito.magia,
+        texto: efeito.noGrimorio
+          ? "Entra no seu grimório."
+          : efeito.soRitual
+            ? "Só como ritual, sem gastar espaço."
+            : "Já vem pronta, fora do limite.",
+      };
     }
     case "texto":
       return { nome: efeito.nome, texto: efeito.texto };
@@ -241,7 +285,8 @@ export function descreverEfeitos(efeitos: Efeito[], catalogo: Catalogo) {
   // Estes já aparecem na habilidade que os dá.
   const naHabilidade = [
     "idioma", "proficiencia", "resistencia", "somaNasResistencias", "deslocamentoExtra",
-    "meiaProficiencia", "estilo", "artesMarciais", "magiaNaLista",
+    "meiaProficiencia", "estilo", "artesMarciais", "magiaNaLista", "desarmado", "iniciativa",
+    "percepcaoPassiva", "danoDeTruque", "maisUsos",
   ];
   const linhas = efeitos
     .filter(

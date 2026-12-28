@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { VALORES_FIXOS, modificador, pontosGastos } from '../../../convex/regras/atributos'
 import type { Atributos, MetodoAtributos } from '../../../convex/regras/atributos'
 import { chaveDoGrupo, nivelMaximo } from '../../../convex/regras/ficha'
-import type { Escolhas, Etapa, FichaMontada } from '../../../convex/regras/ficha'
+import type { EscolhaPronta, Escolhas, Etapa, FichaMontada } from '../../../convex/regras/ficha'
 import { habilidadesDaFicha } from '../../../convex/regras/habilidades'
 import { mediaDoDado } from '../../../convex/regras/pv'
 import {
@@ -24,6 +24,10 @@ import ListaDeItens from './ListaDeItens'
 import { Bloco, CampoNumero, CampoTexto, Cartao, Chip, EscolherAlguns, Resumo } from './pecas'
 import { NOMES } from './tipos'
 import type { PropsDaEtapa } from './tipos'
+
+/** As escolhas de um talento aparecem longe dele: dizem de onde vieram. */
+const doTalento = (e: EscolhaPronta) =>
+  e.etapaDeOrigem === 'atributos' && e.etapa !== 'atributos' ? `Vem do talento ${e.origem}.` : undefined
 
 /** As escolhas do catálogo que pertencem a uma etapa. */
 function EscolhasDaEtapa(props: PropsDaEtapa & { etapa: Etapa; explicas?: Record<string, string> }) {
@@ -48,7 +52,7 @@ function EscolhasDaEtapa(props: PropsDaEtapa & { etapa: Etapa; explicas?: Record
         <EscolherAlguns
           key={escolha.chave}
           {...comum}
-          explica={props.explicas?.[escolha.tipo]}
+          explica={[doTalento(escolha), props.explicas?.[escolha.tipo]].filter(Boolean).join(' ')}
         />
       )
     })
@@ -59,8 +63,8 @@ function Tracos({ ficha, catalogo, etapa }: Pick<PropsDaEtapa, 'ficha' | 'catalo
     .filter((parte) => parte.etapa === etapa)
     .flatMap((parte) => parte.efeitos)
   // O que esta etapa dá, mas se escolhe em outra, como a especialização do ladino.
-  const melhorias = ficha.escolhas.filter((e) => e.tipo === 'melhoria')
-  const niveis = melhorias.map((e) => e.chave.split('-')[1])
+  const melhorias = ficha.escolhas.filter((e) => e.tipo === 'melhoria' && !e.soTalento)
+  const niveis = melhorias.map((e) => String(e.nivel))
   const dasMagias = ficha.escolhas.filter(
     (e) => e.grupo === 'magias' && e.tipo === 'magia' && e.classe,
   )
@@ -70,9 +74,9 @@ function Tracos({ ficha, catalogo, etapa }: Pick<PropsDaEtapa, 'ficha' | 'catalo
     // As magias de vários níveis viram uma linha só.
     .filter((e) => e.grupo !== 'magias' || !e.classe || e === dasMagias[0])
     // Várias melhorias viram uma linha só, com os níveis.
-    .filter((e) => e.tipo !== 'melhoria' || e === melhorias[0])
+    .filter((e) => e.tipo !== 'melhoria' || e.soTalento || e === melhorias[0])
     .map((e) => {
-      if (e.tipo === 'melhoria') {
+      if (e.tipo === 'melhoria' && !e.soTalento) {
         const quais = `${niveis.length > 1 ? 'níveis' : 'nível'} ${juntar(niveis)}`
         return { nome: e.titulo, texto: `Você escolhe na etapa ${NOMES[e.etapa]} (${quais}).` }
       }
@@ -89,7 +93,7 @@ function Tracos({ ficha, catalogo, etapa }: Pick<PropsDaEtapa, 'ficha' | 'catalo
             nome: 'Especialização',
             texto: `Em ${e.quantas} das suas perícias, a proficiência conta em dobro.${ficha.proficiencias.includes('ferramentas-de-ladrao') ? ' As ferramentas de ladrão também valem.' : ''} Você escolhe ${onde}.`,
           }
-        : { nome: e.titulo, texto: `Você escolhe ${e.quantas} ${onde}.` }
+        : { nome: e.titulo, texto: `Você escolhe ${e.soTalento ? 1 : e.quantas} ${onde}.` }
     })
   const tracos = [...escolhidosDepois, ...descreverEfeitos(efeitos, catalogo)]
   if (tracos.length === 0) return null
@@ -146,6 +150,7 @@ export function EtapaNome({ escolhas, catalogo, salvar }: PropsDaEtapa) {
 
 /** Uma lista longa que recolhe depois da escolha, para o resto ficar à vista. */
 function EscolherUm(props: {
+  titulo?: string
   opcoes: { chave: string; nome: string; resumo: string; extra?: string }[]
   escolhida: string | undefined
   trocar: string
@@ -153,9 +158,11 @@ function EscolherUm(props: {
 }) {
   const [aberta, setAberta] = useState(false)
   const atual = props.opcoes.find((o) => o.chave === props.escolhida)
-  const lista = atual && !aberta ? [atual] : props.opcoes
+  // Com poucas opções, não vale a pena recolher.
+  const curta = props.opcoes.length < 4
+  const lista = atual && !aberta && !curta ? [atual] : props.opcoes
   return (
-    <Bloco>
+    <Bloco titulo={props.titulo}>
       <div className="opcoes">
         {lista.map((o) => (
           <Cartao
@@ -166,13 +173,13 @@ function EscolherUm(props: {
             ativo={o === atual}
             aoTocar={() => {
               if (o !== atual) props.aoEscolher(o.chave)
-              if (lista.length > 1) window.scrollTo(0, 0)
+              if (lista.length > 3) window.scrollTo(0, 0)
               setAberta(false)
             }}
           />
         ))}
       </div>
-      {atual && !aberta && (
+      {atual && !aberta && !curta && (
         <button type="button" className="contorno" onClick={() => setAberta(true)}>
           {props.trocar}
         </button>
@@ -379,7 +386,8 @@ export function EtapaAtributos(props: PropsDaEtapa) {
               const bonus = daRaca + dosNiveis
               const somas = [
                 daRaca && `${comSinal(daRaca)} da raça`,
-                dosNiveis && `${comSinal(dosNiveis)} dos níveis`,
+                dosNiveis &&
+                  `${comSinal(dosNiveis)} ${escolhas.nivel > 1 ? 'dos níveis' : 'do talento'}`,
               ].filter(Boolean)
               const valido = metodo !== 'rolagem' || (Number.isInteger(base) && base >= 3 && base <= 18)
               const menos = metodo === 'rolagem' ? null : mexer(chave, -1)
@@ -447,21 +455,20 @@ export function EtapaAtributos(props: PropsDaEtapa) {
 export function EtapaPericias(props: PropsDaEtapa) {
   const { escolhas, ficha, catalogo, salvar } = props
   const personalizado = ficha.antecedente && ficha.antecedente.ouro === undefined
+  // O personalizado fica por último, e os outros em ordem.
+  const antecedentes = [...catalogo.antecedentes].sort(
+    (a, b) =>
+      Number(a.ouro === undefined) - Number(b.ouro === undefined) || a.nome.localeCompare(b.nome),
+  )
   return (
     <>
-      <Bloco titulo="Antecedente">
-        <div className="opcoes">
-          {catalogo.antecedentes.map((a) => (
-            <Cartao
-              key={a.chave}
-              nome={a.nome}
-              detalhe={a.resumo}
-              ativo={ficha.antecedente?.chave === a.chave}
-              aoTocar={() => salvar({ antecedente: a.chave })}
-            />
-          ))}
-        </div>
-      </Bloco>
+      <EscolherUm
+        titulo="Antecedente"
+        opcoes={antecedentes}
+        escolhida={ficha.antecedente?.chave}
+        trocar="Escolher outro antecedente"
+        aoEscolher={(antecedente) => salvar({ antecedente })}
+      />
       {personalizado && (
         <CampoTexto
           rotulo="Nome do antecedente"
@@ -486,8 +493,11 @@ export function EtapaEquipamento({ escolhas, ficha, catalogo, salvar }: PropsDaE
 
   const { dados, faces, vezes } = classe.ouroInicial
   const compra = !!escolhas.trocaPorOuro
-  const guardar = (grupo: string, opcao: number, escolhidos: string[]) =>
-    salvar({ equipamento: { [chaveDoGrupo(classe.chave, grupo)]: { opcao, escolhidos } } })
+  const guardar = (
+    { dono, chave }: { dono: string; chave: string },
+    opcao: number,
+    escolhidos: string[],
+  ) => salvar({ equipamento: { [chaveDoGrupo(dono, chave)]: { opcao, escolhidos } } })
   const nomes = (itens: { item: string; quantidade: number }[]) =>
     itens.map(({ item, quantidade }) => {
       const nome = nomeDe(item, catalogo)
@@ -541,7 +551,10 @@ export function EtapaEquipamento({ escolhas, ficha, catalogo, salvar }: PropsDaE
       ) : (
         <>
           {ficha.grupos.map((grupo) => (
-            <Bloco key={`${classe.chave}:${grupo.chave}`} titulo={nomeDoGrupo(grupo.chave)}>
+            <Bloco
+              key={`${grupo.dono}:${grupo.chave}`}
+              titulo={grupo.nome ?? nomeDoGrupo(grupo.chave)}
+            >
               {grupo.opcoes.length > 1 ? (
                 <div className="opcoes">
                   {grupo.opcoes.map((opcao, i) => (
@@ -577,18 +590,19 @@ export function EtapaEquipamento({ escolhas, ficha, catalogo, salvar }: PropsDaE
                       desativado={grupo.semProficiencia[i]}
                       ativo={grupo.opcao === i}
                       aoTocar={() => {
-                        if (grupo.opcao !== i) guardar(grupo.chave, i, [])
+                        if (grupo.opcao !== i) guardar(grupo, i, [])
                       }}
                     />
                   ))}
                 </div>
               ) : (
-                <p>{juntar(nomes(grupo.opcoes[0].itens))}.</p>
+                grupo.opcoes[0].itens.length > 0 && <p>{juntar(nomes(grupo.opcoes[0].itens))}.</p>
               )}
               {grupo.opcoes.length === 1 && grupo.escolher && (
                 <p>
                   <strong>
-                    E mais um item à sua escolha: {nomeDaCategoria(grupo.escolher.categoria, catalogo).toLowerCase()}.
+                    {grupo.opcoes[0].itens.length > 0 ? 'E mais um item' : 'Um item'} à sua escolha:{' '}
+                    {nomeDaCategoria(grupo.escolher.categoria, catalogo).toLowerCase()}.
                   </strong>
                 </p>
               )}
@@ -606,7 +620,7 @@ export function EtapaEquipamento({ escolhas, ficha, catalogo, salvar }: PropsDaE
                       aoEscolher={(item) => {
                         const novos = [...grupo.escolhidos]
                         novos[i] = item
-                        guardar(grupo.chave, grupo.opcao, novos)
+                        guardar(grupo, grupo.opcao, novos)
                       }}
                     />
                   ),
@@ -649,9 +663,13 @@ export function EtapaMagias(props: PropsDaEtapa) {
   const { ficha, catalogo, salvar } = props
   const { conjuracao, classe } = ficha
   const daEtapa = ficha.escolhas.filter((e) => e.etapa === 'magias')
-  const daRaca = ficha.magias.filter((m) => m.fonte === ficha.raca?.nome || m.fonte === ficha.racaMae?.nome)
-  const escolhidas = daEtapa.flatMap((e) => e.validas)
-  const jaVem = daRaca.filter((m) => !escolhidas.includes(m.magia))
+  const escolhidas = daEtapa.flatMap((e) => (e.doGrimorio ? [] : e.validas))
+  // As que ninguém escolhe: da raça, de um talento ou de uma habilidade da subclasse.
+  const jaVem = ficha.magias.filter(
+    (m) => !escolhidas.includes(m.magia) && !conjuracao?.sempre.includes(m.magia),
+  )
+  const fontes = [...new Set(jaVem.map((m) => m.fonte))]
+  const deRaca = (fonte: string) => [ficha.raca?.nome, ficha.racaMae?.nome].includes(fonte)
 
   if (!classe) return <p className="suave">Escolha a classe primeiro: as magias dependem dela.</p>
   if (!conjuracao && daEtapa.length === 0 && jaVem.length === 0) {
@@ -665,7 +683,7 @@ export function EtapaMagias(props: PropsDaEtapa) {
 
   const nomesDe = (chaves: string[]) =>
     juntar(chaves.map((c) => catalogo.magias.find((m) => m.chave === c)?.nome ?? c))
-  const circuloDe = (chave: string) => catalogo.magias.find((m) => m.chave === chave)?.circulo ?? 0
+  const dadosDe = (chave: string) => catalogo.magias.find((m) => m.chave === chave)
   const espacosDoCirculo = (circulo: number) => {
     const espacos = conjuracao?.espacos[circulo - 1] ?? 0
     if (conjuracao?.pacto || espacos === 0) return ''
@@ -678,7 +696,14 @@ export function EtapaMagias(props: PropsDaEtapa) {
   // As magias de cada nível aparecem juntas, como uma lista só.
   const conhecidas = daEtapa.filter((e) => e.tipo === 'magia' && e.grupo === 'magias' && e.classe)
   const marcadas = conhecidas.flatMap((e) => e.validas)
-  const outras = daEtapa.filter((e) => e.tipo === 'magia' && !conhecidas.includes(e))
+  const comEscolas = conhecidas.find((e) => e.escolas)?.escolas
+  const outras = daEtapa
+    .filter((e) => e.tipo === 'magia' && !conhecidas.includes(e))
+    .map((e) =>
+      e.doGrimorio
+        ? { ...e, opcoes: e.opcoes.filter((o) => conjuracao?.noGrimorio.includes(o.chave)) }
+        : e,
+    )
   const doGrimorio = conjuracao?.grimorio
     ? conjuracao.lista.filter((m) => conjuracao.noGrimorio.includes(m.chave))
     : (conjuracao?.lista ?? [])
@@ -690,17 +715,25 @@ export function EtapaMagias(props: PropsDaEtapa) {
         etapa="magias"
         explicas={{ truque: 'Truques se usam à vontade, sem gastar nada.' }}
       />
-      {jaVem.length > 0 && (
-        <Bloco titulo="Da raça" explica="Já vêm com a sua raça. Não contam no limite da classe.">
-          <p>{nomesDe(jaVem.map((m) => m.magia))}.</p>
+      {fontes.map((fonte) => (
+        <Bloco
+          key={fonte}
+          titulo={deRaca(fonte) ? 'Da raça' : `De ${fonte}`}
+          explica={
+            deRaca(fonte)
+              ? 'Já vêm com a sua raça. Não contam no limite da classe.'
+              : 'Já vêm prontas. Não contam no limite da classe.'
+          }
+        >
+          <p>{nomesDe(jaVem.filter((m) => m.fonte === fonte).map((m) => m.magia))}.</p>
         </Bloco>
-      )}
+      ))}
       {conjuracao && conjuracao.sempre.length > 0 && (
         <Bloco
-          titulo={conjuracao.prepara ? 'Sempre preparadas' : 'Já vêm com a classe'}
+          titulo={conjuracao.prepara ? 'Sempre prontas' : 'Já vêm com a classe'}
           explica={
             conjuracao.prepara
-              ? 'Vêm da subclasse e não contam no limite.'
+              ? 'Não contam no limite.'
               : 'Não contam no total de magias que você conhece.'
           }
         >
@@ -710,7 +743,7 @@ export function EtapaMagias(props: PropsDaEtapa) {
       {conhecidas.length > 0 && (
         <EscolherMagias
           ritual={conjuracao?.ritual}
-          titulo={conjuracao?.grimorio ? 'Grimório' : `Magias de ${classe.nome.toLowerCase()}`}
+          titulo={conjuracao?.grimorio ? 'Grimório' : `Magias de ${conjuracao?.fonte.toLowerCase()}`}
           explica={
             conjuracao?.grimorio
               ? 'Estas magias ficam no seu livro. Todo dia, você prepara algumas delas, na lista abaixo.'
@@ -718,10 +751,28 @@ export function EtapaMagias(props: PropsDaEtapa) {
           }
           quantas={conhecidas.reduce((n, e) => n + e.quantas, 0)}
           marcadas={marcadas}
-          opcoes={conhecidas.at(-1)!.opcoes}
+          opcoes={(conhecidas.find((e) => !e.escolas) ?? conhecidas.at(-1)!).opcoes}
+          livres={
+            comEscolas && {
+              escolas: comEscolas,
+              vagas: conhecidas.reduce((n, e) => (e.escolas ? n : n + e.quantas), 0),
+            }
+          }
           catalogo={catalogo}
           notaDoCirculo={espacosDoCirculo}
-          aoMudar={(novas) => salvar({ respostas: distribuirMagias(conhecidas, novas, circuloDe) })}
+          aoMudar={(novas) =>
+            salvar({
+              respostas: {
+                ...distribuirMagias(conhecidas, novas, dadosDe),
+                // Quem sai do grimório também deixa de ser a assinatura do mago.
+                ...Object.fromEntries(
+                  outras.flatMap((e) =>
+                    e.doGrimorio ? [[e.chave, e.validas.filter((m) => novas.includes(m))]] : [],
+                  ),
+                ),
+              },
+            })
+          }
         />
       )}
       {outras.map((e) => (
@@ -729,6 +780,8 @@ export function EtapaMagias(props: PropsDaEtapa) {
           ritual={conjuracao?.ritual}
           key={e.chave}
           titulo={e.titulo}
+          explica={doTalento(e)}
+          vazia={e.doGrimorio ? 'Escolha primeiro as magias do grimório.' : undefined}
           quantas={e.quantas}
           marcadas={e.validas}
           opcoes={e.opcoes}
@@ -770,11 +823,23 @@ export function ResumoDaFicha({
 }: Pick<PropsDaEtapa, 'escolhas' | 'ficha' | 'catalogo'>) {
   const { atributos, classe, subclasse, conjuracao } = ficha
   const truques = ficha.escolhas.filter((e) => e.tipo === 'truque' && e.validas.length > 0)
-  const conhecidas = ficha.escolhas.flatMap((e) => (e.tipo === 'magia' ? e.validas : []))
-  const daRaca = ficha.magias
-    .filter((m) => m.atributo && [ficha.raca?.nome, ficha.racaMae?.nome].includes(m.fonte))
-    .map((m) => m.magia)
-  const habilidades = [...new Set(habilidadesDaFicha(ficha, catalogo).map((h) => h.nome))]
+  const conhecidas = ficha.escolhas.flatMap((e) =>
+    e.tipo === 'magia' && !e.doGrimorio ? e.validas : [],
+  )
+  const jaEscritas = [
+    ...conhecidas,
+    ...truques.flatMap((e) => e.validas),
+    ...(conjuracao?.sempre ?? []),
+  ]
+  const outras = ficha.magias.filter((m) => !jaEscritas.includes(m.magia))
+  const fontes = [...new Set(outras.map((m) => m.fonte))]
+  const habilidades = [
+    ...new Set(
+      habilidadesDaFicha(ficha, catalogo).map((h) =>
+        h.escolhido ? `${h.nome} (${h.escolhido})` : h.nome,
+      ),
+    ),
+  ]
   const nomesDasMagias = (chaves: string[]) =>
     juntar(chaves.map((c) => catalogo.magias.find((m) => m.chave === c)?.nome ?? c))
   const aDefinir = 'A definir'
@@ -854,7 +919,7 @@ export function ResumoDaFicha({
           <p>{juntar(ficha.idiomas)}.</p>
         </Bloco>
       )}
-      {(conjuracao || truques.length > 0 || daRaca.length > 0) && (
+      {(conjuracao || truques.length > 0 || conhecidas.length > 0 || outras.length > 0) && (
         <Bloco titulo="Magias">
           {atributos && (
             <Resumo
@@ -866,15 +931,23 @@ export function ResumoDaFicha({
               {e.titulo}: {nomesDasMagias(e.validas)}.
             </p>
           ))}
-          {daRaca.length > 0 && <p>Da raça: {nomesDasMagias(daRaca)}.</p>}
+          {fontes.map((fonte) => (
+            <p key={fonte}>
+              {[ficha.raca?.nome, ficha.racaMae?.nome].includes(fonte) ? 'Da raça' : `De ${fonte}`}:{' '}
+              {nomesDasMagias(outras.filter((m) => m.fonte === fonte).map((m) => m.magia))}.
+            </p>
+          ))}
           {conhecidas.length > 0 && (
             <p>{conjuracao?.grimorio ? 'No grimório' : 'Conhecidas'}: {nomesDasMagias(conhecidas)}.</p>
+          )}
+          {conjuracao?.prepara && atributos && conjuracao.preparadas.length === 0 && (
+            <p>Preparadas: nenhuma ainda. Dá para marcar agora ou depois, na ficha.</p>
           )}
           {conjuracao && conjuracao.preparadas.length > 0 && (
             <p>Preparadas: {nomesDasMagias(conjuracao.preparadas)}.</p>
           )}
           {conjuracao && conjuracao.sempre.length > 0 && (
-            <p>Sempre preparadas: {nomesDasMagias(conjuracao.sempre)}.</p>
+            <p>Sempre prontas: {nomesDasMagias(conjuracao.sempre)}.</p>
           )}
         </Bloco>
       )}

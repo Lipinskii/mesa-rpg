@@ -5,14 +5,14 @@ const VS = { verbal: true, somatico: true };
 
 export const magiasDeClasses: Magia[] = [
   // Truques
-  { chave: "chama-sagrada", nome: "Chama sagrada", circulo: 0, escola: "evocacao", tempo: "1 ação", alcance: "18 m", duracao: "Instantânea", componentes: VS, classes: ["clerigo"],
+  { chave: "chama-sagrada", nome: "Chama sagrada", circulo: 0, escola: "evocacao", tempo: "1 ação", alcance: "18 m", duracao: "Instantânea", ataque: { resiste: "destreza", dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }], tipo: "radiante" }, componentes: VS, classes: ["clerigo"],
     resumo: "Uma luz cai sobre uma criatura que você vê. Ela resiste com Destreza ou sofre 1d8 de dano radiante. Cobertura não ajuda.",
     emNivelMaior: "O dano vai a 2d8 no nível 5, 3d8 no 11 e 4d8 no 17." },
   { chave: "estabilizar", nome: "Estabilizar", circulo: 0, escola: "necromancia", tempo: "1 ação", alcance: "Toque", duracao: "Instantânea", componentes: VS, classes: ["clerigo"],
     resumo: "Uma criatura viva com 0 PV para de morrer e fica estável. Não funciona em mortos-vivos nem constructos." },
   { chave: "taumaturgia", nome: "Taumaturgia", circulo: 0, escola: "transmutacao", tempo: "1 ação", alcance: "9 m", duracao: "Até 1 minuto", componentes: { verbal: true }, classes: ["clerigo"],
     resumo: "Um pequeno sinal de poder divino: voz três vezes mais alta, chamas que tremem, tremor leve no chão, um som, uma porta que se abre ou olhos que mudam. Até três ao mesmo tempo." },
-  { chave: "zombaria-viciosa", nome: "Zombaria viciosa", circulo: 0, escola: "encantamento", tempo: "1 ação", alcance: "18 m", duracao: "Instantânea", componentes: { verbal: true }, classes: ["bardo"],
+  { chave: "zombaria-viciosa", nome: "Zombaria viciosa", circulo: 0, escola: "encantamento", tempo: "1 ação", alcance: "18 m", duracao: "Instantânea", ataque: { resiste: "sabedoria", dano: [{ nivel: 1, dados: "1d4" }, { nivel: 5, dados: "2d4" }, { nivel: 11, dados: "3d4" }, { nivel: 17, dados: "4d4" }], tipo: "psiquico" }, componentes: { verbal: true }, classes: ["bardo"],
     resumo: "Um insulto mágico: quem ouve resiste com Sabedoria ou sofre 1d4 de dano psíquico e tem desvantagem no próximo ataque que fizer até o fim do próximo turno.",
     emNivelMaior: "O dano vai a 2d4 no nível 5, 3d4 no 11 e 4d4 no 17." },
   { chave: "rajada-mistica", nome: "Rajada mística", circulo: 0, escola: "evocacao", tempo: "1 ação", alcance: "36 m", duracao: "Instantânea", ataque: { dano: [{ nivel: 1, dados: "1d10" }, { nivel: 5, dados: "2 raios de 1d10" }, { nivel: 11, dados: "3 raios de 1d10" }, { nivel: 17, dados: "4 raios de 1d10" }], tipo: "energia" }, componentes: VS, classes: ["bruxo"],

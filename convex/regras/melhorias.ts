@@ -39,16 +39,18 @@ export function lerMelhoria(
   antes: Atributos | null,
   jaTem: string[],
   catalogo: Pick<Catalogo, "talentos">,
+  soTalento = false,
 ): { validas: string[]; faltam: number; problema: string; talento?: Doc<"talentos"> } {
   const chave = talentoDaResposta(resposta);
   if (chave) {
     const talento = catalogo.talentos.find((t) => t.chave === chave);
     if (!talento) return { validas: [], faltam: 2, problema: "Esse talento não está mais no catálogo." };
-    if (jaTem.includes(chave)) {
+    if (jaTem.includes(chave) && !talento.repete) {
       return { validas: [], faltam: 2, problema: `${talento.nome}: você já tem este talento.` };
     }
     return { validas: [respostaDeTalento(chave)], faltam: 0, problema: "", talento };
   }
+  if (soTalento) return { validas: [], faltam: 2, problema: "" };
   const validas: string[] = [];
   let problema = "";
   for (const atributo of atributosDaResposta(resposta)) {
@@ -61,9 +63,26 @@ export function lerMelhoria(
 }
 
 /** Vazio quando o personagem cumpre o que o talento pede. */
-export function avisoDoTalento(talento: Doc<"talentos">, atributos: Atributos | null): string {
-  const { requisito } = talento;
-  if (!requisito || !atributos || atributos[requisito.atributo] >= requisito.minimo) return "";
-  const nome = nomeDoAtributo(requisito.atributo);
-  return `${talento.nome} pede ${nome} ${requisito.minimo}, e a sua é ${atributos[requisito.atributo]}.`;
+export function avisoDoTalento(
+  { nome, requisito }: Pick<Doc<"talentos">, "nome" | "requisito">,
+  atributos: Atributos | null,
+  { proficiencias, conjura, nomeDe }: {
+    proficiencias: string[];
+    conjura: boolean;
+    nomeDe: (chave: string) => string;
+  },
+): string {
+  if (!requisito) return "";
+  const { atributo, ou, minimo = 0, proficiencia, conjurador } = requisito;
+  const pedidos = [atributo, ou].filter((a) => a !== undefined);
+  if (atributos && pedidos.length > 0 && pedidos.every((a) => atributos[a] < minimo)) {
+    return pedidos.length === 1
+      ? `${nome} pede ${nomeDoAtributo(pedidos[0])} ${minimo}, e a sua é ${atributos[pedidos[0]]}.`
+      : `${nome} pede ${pedidos.map(nomeDoAtributo).join(" ou ")} ${minimo}.`;
+  }
+  if (proficiencia && !proficiencias.includes(proficiencia)) {
+    return `${nome} pede proficiência em ${nomeDe(proficiencia).toLowerCase()}.`;
+  }
+  if (conjurador && !conjura) return `${nome} pede saber conjurar ao menos uma magia.`;
+  return "";
 }

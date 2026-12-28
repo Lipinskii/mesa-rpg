@@ -128,6 +128,11 @@ export const itens: Item[] = [
   { chave: "trombeta", nome: "Trombeta", resumo: "Instrumento de sopro.", categoria: "instrumentos", preco: 3 * PO, peso: 1 },
   { chave: "violino", nome: "Violino", resumo: "Instrumento de cordas.", categoria: "instrumentos", preco: 30 * PO, peso: 3 },
   { chave: "xilofone", nome: "Xilofone", resumo: "Instrumento de percussão.", categoria: "instrumentos", preco: 25 * PO, peso: 5 },
+  { chave: "kit-de-falsificacao", nome: "Kit de falsificação", resumo: "Papéis, tintas e selos para copiar documentos.", categoria: "ferramentas", preco: 15 * PO, peso: 2.5 },
+  { chave: "kit-de-venenos", nome: "Kit de venenos", resumo: "Para criar e aplicar venenos sem se ferir.", categoria: "ferramentas", preco: 50 * PO, peso: 1 },
+  { chave: "ferramentas-de-navegacao", nome: "Ferramentas de navegação", resumo: "Para traçar rotas no mar.", categoria: "ferramentas", preco: 25 * PO, peso: 1 },
+  { chave: "conjunto-de-dados", nome: "Conjunto de dados", resumo: "Quem tem proficiência soma o bônus para ganhar no jogo.", categoria: "jogos", preco: 10, peso: 0 },
+  { chave: "baralho-de-cartas", nome: "Baralho de cartas", resumo: "Quem tem proficiência soma o bônus para ganhar no jogo.", categoria: "jogos", preco: 50, peso: 0 },
   { chave: "kit-de-disfarce", nome: "Kit de disfarce", resumo: "Maquiagem, tintura e adereços para mudar de aparência.", categoria: "ferramentas", preco: 25 * PO, peso: 1.5 },
 
   // Focos arcanos e o que vem nos pacotes

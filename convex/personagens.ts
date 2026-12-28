@@ -168,7 +168,7 @@ export const concluir = mutation({
         await ctx.db.insert("magiasDoPersonagem", {
           personagemId,
           magia,
-          fonte: ficha.classe!.nome,
+          fonte: ficha.conjuracao!.fonte,
           preparada: "sim",
         });
       }

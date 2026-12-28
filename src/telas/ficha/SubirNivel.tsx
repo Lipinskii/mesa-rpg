@@ -90,6 +90,13 @@ function SubirNivel(props: {
   const naFicha = new Set(
     props.dados.magias.filter((m) => !recursoDaMagia(m, previa.antes)).map((m) => m.magia),
   )
+  const novasNoGrimorio = previa.novas.flatMap((e) =>
+    e.tipo === 'magia' && !e.doGrimorio ? e.validas : [],
+  )
+  const doGrimorio = (escolha: EscolhaPronta): EscolhaPronta => ({
+    ...escolha,
+    opcoes: escolha.opcoes.filter((o) => naFicha.has(o.chave) || novasNoGrimorio.includes(o.chave)),
+  })
   const semRepetir = (escolha: EscolhaPronta): EscolhaPronta => ({
     ...escolha,
     opcoes: escolha.opcoes.map((o) =>
@@ -99,8 +106,14 @@ function SubirNivel(props: {
     ),
   })
   const novas = previa.novas.map((e) =>
-    ['magia', 'truque', 'troca'].includes(e.tipo) ? semRepetir(e) : e,
+    e.doGrimorio
+      ? doGrimorio(e)
+      : ['magia', 'truque', 'troca'].includes(e.tipo)
+        ? semRepetir(e)
+        : e,
   )
+  // As assinaturas do mago saem do grimório, que ainda pode crescer neste nível.
+  novas.sort((a, b) => Number(!!a.doGrimorio) - Number(!!b.doGrimorio))
 
   const noMaximo = personagem.nivel >= previa.maximo
   return (
@@ -204,8 +217,14 @@ function SubirNivel(props: {
                 ritual={previa.depois.conjuracao?.ritual}
                 key={escolha.chave}
                 titulo={escolha.titulo}
+                vazia={
+                  escolha.doGrimorio
+                    ? 'O seu grimório não tem outra magia deste círculo. Escolha uma entre as novas, acima.'
+                    : undefined
+                }
                 quantas={escolha.quantas}
                 marcadas={escolha.validas}
+                livres={escolha.escolas && { escolas: escolha.escolas, vagas: 0 }}
                 opcoes={escolha.opcoes}
                 catalogo={catalogo}
                 aoMudar={(resposta) => responder(escolha.chave, resposta)}

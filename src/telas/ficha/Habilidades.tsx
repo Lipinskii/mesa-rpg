@@ -134,6 +134,7 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
                       <Ajustes personagem={personagem} alvo={h.usos.recurso} />
                     </>
                   )}
+                  <Dominadas chave={h.chave} ficha={ficha} dados={dados} tentar={tentar} />
                   {/sofre um nível de exaustão/.test(h.texto) && (
                     <ContadorDeExaustao personagem={personagem} />
                   )}
@@ -151,6 +152,44 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
       {habilidades.length === 0 && <p className="suave">Nenhuma habilidade na ficha.</p>}
     </>
   )
+}
+
+/** Trocar as magias de Dominar magia, depois de 8 horas de estudo. */
+function Dominadas(props: {
+  chave: string
+  ficha: FichaMontada
+  dados: Dados
+  tentar: (acao: Promise<unknown>) => Promise<boolean>
+}) {
+  const { ficha, dados } = props
+  const trocar = useMutation(api.poderes.trocarDominada)
+  const escolhas = ficha.escolhas.filter(
+    (e) => e.doGrimorio && !e.semprePronta && e.recurso === props.chave,
+  )
+  return escolhas.map((e) => (
+    <label key={e.chave} className="campo-texto">
+      {e.titulo}
+      <select
+        value={e.validas[0] ?? ''}
+        onChange={(evento) =>
+          props.tentar(
+            trocar({
+              personagemId: dados.personagem._id,
+              escolha: e.chave,
+              magia: evento.target.value,
+            }),
+          )
+        }
+      >
+        {e.validas.length === 0 && <option value="">Escolha</option>}
+        {e.opcoes
+          .filter((o) => dados.magias.some((m) => m.magia === o.chave))
+          .map((o) => (
+            <option key={o.chave} value={o.chave}>{o.nome}</option>
+          ))}
+      </select>
+    </label>
+  ))
 }
 
 export default Habilidades

@@ -126,6 +126,12 @@ function opcoesDe({ tipo, dados, ficha, catalogo }: Props): Opcao[] {
     .filter(
       (h) =>
         !minhas.includes(h.chave) &&
+        // Já está na ficha, dentro de outra que tomou o lugar dela.
+        !ficha.partes.some((parte) =>
+          parte.efeitos.some(
+            (e) => e.tipo === 'habilidade' && e.habilidade === h.chave && !ficha.soComExtras.has(h.chave),
+          ),
+        ) &&
         !removidas.includes(h.chave) &&
         !dados.habilidades.some((x) => x.habilidade === h.chave),
     )

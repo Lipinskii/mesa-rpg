@@ -3,11 +3,10 @@ import type { Catalogo, EscolhaPronta } from '../../../convex/regras/ficha'
 import {
   LIMITE_COMUM,
   atributosDaResposta,
-  avisoDoTalento,
   respostaDeTalento,
   talentoDaResposta,
 } from '../../../convex/regras/melhorias'
-import { ATRIBUTOS } from '../../../convex/regras/textos'
+import { ATRIBUTOS, combina } from '../../../convex/regras/textos'
 import { Bloco, Cartao, Chip } from './pecas'
 
 type Tipo = 'um' | 'dois' | 'talento'
@@ -31,11 +30,19 @@ function EscolherMelhoria(props: {
 }) {
   const { escolha, catalogo, aoEscolher } = props
   const { antes } = escolha
-  const [tipo, setTipo] = useState(() => tipoDaResposta(props.resposta))
+  const [tipo, setTipo] = useState<Tipo | ''>(() =>
+    escolha.soTalento ? 'talento' : tipoDaResposta(props.resposta),
+  )
+  const [busca, setBusca] = useState('')
+  const [verTodos, setVerTodos] = useState(false)
   const escolhidos = atributosDaResposta(props.resposta)
   const talento = catalogo.talentos.find((t) => t.chave === talentoDaResposta(props.resposta))
-  const aviso = talento && avisoDoTalento(talento, antes ?? null)
-  const nivel = escolha.chave.split('-')[1]
+  const aviso = escolha.opcoes.find((t) => t.chave === talento?.chave)?.aviso
+  const longa = escolha.opcoes.length > 8
+  const recolhida = longa && !!talento && !verTodos
+  const talentos = escolha.opcoes
+    .filter((t) => (recolhida ? t.chave === talento.chave : combina(t.nome, busca)))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
 
   function trocarTipo(novo: Tipo) {
     if (novo === tipo) return
@@ -52,15 +59,15 @@ function EscolherMelhoria(props: {
 
   return (
     <Bloco
-      titulo={props.mostrarNivel ? `${escolha.titulo} (nível ${nivel})` : escolha.titulo}
+      titulo={props.mostrarNivel && escolha.nivel > 0 ? `${escolha.titulo} (nível ${escolha.nivel})` : escolha.titulo}
       nota={escolha.faltam === 0 ? 'Pronto' : 'Escolha'}
       notaOk={escolha.faltam === 0}
     >
-      <div className="chips">
+      {!escolha.soTalento && <div className="chips">
         <Chip nome="+2 em um atributo" ativo={tipo === 'um'} aoTocar={() => trocarTipo('um')} />
         <Chip nome="+1 em dois" ativo={tipo === 'dois'} aoTocar={() => trocarTipo('dois')} />
         <Chip nome="Talento" ativo={tipo === 'talento'} aoTocar={() => trocarTipo('talento')} />
-      </div>
+      </div>}
       {(tipo === 'um' || tipo === 'dois') && (
         <>
           <p>{tipo === 'um' ? 'Em qual atributo?' : 'Em quais dois?'}</p>
@@ -88,20 +95,39 @@ function EscolherMelhoria(props: {
       )}
       {tipo === 'talento' && (
         <div className="opcoes">
-          {escolha.opcoes.map((t) => (
+          {longa && !recolhida && (
+            <label className="campo-texto">
+              Buscar talento
+              <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
+            </label>
+          )}
+          {talentos.length === 0 && <p className="suave">Nenhum talento com esse nome.</p>}
+          {talentos.map((t) => (
             <Cartao
               key={t.chave}
               nome={t.nome}
               detalhe={t.jaTem ? 'Você já tem este talento.' : t.resumo}
               desativado={!!t.jaTem}
+              extra={t.jaTem ? undefined : t.aviso}
               ativo={talento?.chave === t.chave}
-              aoTocar={() => aoEscolher([respostaDeTalento(t.chave)])}
+              aoTocar={() => {
+                aoEscolher([respostaDeTalento(t.chave)])
+                setBusca('')
+                setVerTodos(false)
+              }}
             />
           ))}
-          <p className="suave">
-            Por enquanto, a lista só tem o talento das regras gratuitas. Outros serão cadastrados
-            depois.
-          </p>
+          {recolhida && (
+            <button type="button" className="contorno" onClick={() => setVerTodos(true)}>
+              Escolher outro talento
+            </button>
+          )}
+          {escolha.opcoes.length === 1 && (
+            <p className="suave">
+              Por enquanto, a lista só tem o talento das regras gratuitas. Outros serão cadastrados
+              depois.
+            </p>
+          )}
         </div>
       )}
       {aviso && (

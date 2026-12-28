@@ -6,13 +6,13 @@ import {
   camposDaClasse,
   camposDaHabilidade,
   camposDaMagia,
+  camposDaSubclasse,
   camposDoAntecedente,
   camposDoItem,
   camposDoTalento,
   vEfeito,
   vEscolha,
   vItemProprio,
-  vNivel,
   vPoderProprio,
 } from "./dados/tipos";
 
@@ -52,8 +52,7 @@ export default defineSchema({
 
   subclasses: defineTable({
     ...camposComuns,
-    classe: v.string(),
-    niveis: v.array(vNivel),
+    ...camposDaSubclasse,
   }).index("por_chave", ["campanhaId", "chave"]),
 
   habilidades: defineTable({

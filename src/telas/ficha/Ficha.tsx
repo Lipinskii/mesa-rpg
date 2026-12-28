@@ -371,7 +371,7 @@ function AbaFicha(props: {
                 <span className="suave">Com a ação bônus, depois de atacar com a outra arma</span>
               )}
               <span className="par">
-                <span className="suave">Para acertar</span>
+                <span className="suave">{a.resiste ? `O alvo resiste com ${a.resiste}` : 'Para acertar'}</span>
                 <strong>{a.acerto}</strong>
               </span>
               {a.dano && <span className="par">

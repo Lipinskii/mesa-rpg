@@ -5,6 +5,8 @@ import type { Doc } from '../../../convex/_generated/dataModel'
 import type { Catalogo, FichaMontada } from '../../../convex/regras/ficha'
 import {
   FONTE_DE_ITEM,
+  custoDaMagia,
+  custosMaioresDa,
   ehFoco,
   listaParaPreparar,
   pedePreparo,
@@ -96,11 +98,26 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
   /** Quantos usos restam de uma magia que não gasta espaço, como as da raça. */
   function usoDe(guardada: Guardada) {
     const recurso = recursoDaMagia(guardada, ficha)
+    if (!recurso) return undefined
+    const uso = lerUso(recurso, custoDaMagia(guardada, ficha))
+    return { ...uso, maiores: custosMaioresDa(guardada, ficha) }
+  }
+
+  function lerUso(recurso: string, custo: number): Uso {
     const habilidade = catalogo.habilidades.find((h) => h.chave === recurso)
+    const nome = habilidade?.nome ?? ''
+    const texto = habilidade?.resumo ?? ''
     const usos = usosNoNivel(habilidade, ficha)
-    if (!usos) return undefined
+    if (!usos) return { nome, texto, custo }
     const gasto = personagem.gastos?.[usos.recurso] ?? 0
-    return { ...usos, texto: habilidade?.resumo ?? '', resta: Math.max(0, usos.total - gasto) }
+    return { nome, texto, custo, contador: { ...usos, resta: Math.max(0, usos.total - gasto) } }
+  }
+
+  /** As do grimório que também saem de graça, como as da Assinatura mágica. */
+  function deGraca(guardada: Guardada) {
+    const achada = ficha.semGastar.find((s) => s.magia === guardada.magia)
+    if (!achada || guardada.fonte !== ficha.classe?.nome) return undefined
+    return { ...lerUso(achada.recurso, 1), texto: '' }
   }
 
   const linha = ({ guardada, magia, nome }: (typeof magias)[number]) => (
@@ -112,9 +129,10 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
       dados={dados}
       ficha={ficha}
       uso={usoDe(guardada)}
+      deGraca={deGraca(guardada)}
       soRitual={soComoRitual(guardada, ficha)}
       espacos={conjuracao?.espacos ?? []}
-      semFoco={precisaDeFoco(guardada, magia) && !temFoco}
+      semFoco={precisaDeFoco(guardada, magia, ficha) && !temFoco}
       aberta={aberta === guardada._id}
       aoTocar={() => setAberta(aberta === guardada._id ? '' : guardada._id)}
       removidos={removidos}
@@ -275,6 +293,16 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
   )
 }
 
+/** Uma magia que não gasta espaço. Sem contador, é à vontade. */
+type Uso = {
+  nome: string
+  texto: string
+  custo: number
+  /** Gastando mais, em que círculos ela também sai. */
+  maiores?: { circulo: number; custo: number }[]
+  contador?: { recurso: string; total: number; resta: number; voltaNo: 'curto' | 'longo' }
+}
+
 const resumoCurto = (magia: Magia) =>
   `${magia.tempo}, ${magia.alcance.charAt(0).toLowerCase()}${magia.alcance.slice(1)}`
 
@@ -325,7 +353,8 @@ function LinhaDaMagia(props: {
   nome: string
   dados: Dados
   ficha: FichaMontada
-  uso?: { recurso: string; total: number; resta: number; voltaNo: 'curto' | 'longo'; texto: string }
+  uso?: Uso
+  deGraca?: Uso
   soRitual: boolean
   espacos: number[]
   semFoco: boolean
@@ -345,7 +374,7 @@ function LinhaDaMagia(props: {
 
   const magiaId = guardada._id
   const circulo = magia?.circulo ?? 0
-  const naoPreparada = pedePreparo(guardada, magia) && guardada.preparada === 'nao'
+  const naoPreparada = pedePreparo(guardada, magia, props.ficha) && guardada.preparada === 'nao'
   const deItem = guardada.fonte === FONTE_DE_ITEM
   const resta = (c: number) =>
     Math.max(0, espacos[c - 1] - (personagem.gastos?.[`espaco:${c}`] ?? 0))
@@ -397,6 +426,45 @@ function LinhaDaMagia(props: {
     }
   }
 
+  function semEspaco({ nome: deOnde, texto, custo, contador, maiores = [] }: Uso) {
+    if (!contador) return <p>Não gasta espaço de magia: use à vontade, no {circulo}º círculo.</p>
+    const { recurso, total, resta: restam, voltaNo } = contador
+    const mudar = (quantos: number) =>
+      tentar(mudarGasto({ personagemId: personagem._id, recurso, quantos }))
+    return (
+      <>
+        {custo === 1 && texto && <p>{texto}</p>}
+        <p>
+          {custo > 1
+            ? `Não gasta espaço de magia: gasta ${custo} de ${deOnde}. Você tem ${restam} de ${total}.`
+            : `Não gasta espaço de magia: ${restam} de ${total} ${total === 1 ? 'uso' : 'usos'}.`}{' '}
+          Volta no descanso {voltaNo === 'curto' ? 'curto ou longo' : 'longo'}.
+        </p>
+        <span className="acoes">
+          <button type="button" disabled={restam < custo} onClick={() => mudar(custo)}>
+            {custo > 1 ? `Gastar ${custo}` : 'Gastar uso'}
+          </button>
+          {maiores.map((m) => (
+            <button
+              key={m.circulo}
+              type="button"
+              className="vazado"
+              disabled={restam < m.custo}
+              onClick={() => mudar(m.custo)}
+            >
+              Gastar {m.custo} ({m.circulo}º círculo)
+            </button>
+          ))}
+          {restam + custo <= total && (
+            <button type="button" className="vazado" onClick={() => mudar(-custo)}>
+              Devolver
+            </button>
+          )}
+        </span>
+      </>
+    )
+  }
+
   function comoConjurar() {
     if (naoPreparada) {
       return (
@@ -422,41 +490,12 @@ function LinhaDaMagia(props: {
     if (props.soRitual) {
       return (
         <p>
-          Está no Livro das Sombras: você só a conjura como ritual, com 10 minutos a mais e sem
-          gastar espaço.
+          {conjuracao?.pacto && daClasse ? 'Está no Livro das Sombras: você' : 'Você'} só a conjura
+          como ritual, com 10 minutos a mais e sem gastar espaço.
         </p>
       )
     }
-    if (props.uso) {
-      const { recurso, total, resta: restam, voltaNo, texto } = props.uso
-      return (
-        <>
-          <p>{texto}</p>
-          <p>
-            Não gasta espaço de magia: {restam} de {total} {total === 1 ? 'uso' : 'usos'}. Volta no
-            descanso {voltaNo === 'curto' ? 'curto ou longo' : 'longo'}.
-          </p>
-          <span className="acoes">
-            <button
-              type="button"
-              disabled={restam === 0}
-              onClick={() => tentar(mudarGasto({ personagemId: personagem._id, recurso, quantos: 1 }))}
-            >
-              Gastar uso
-            </button>
-            {restam < total && (
-              <button
-                type="button"
-                className="vazado"
-                onClick={() => tentar(mudarGasto({ personagemId: personagem._id, recurso, quantos: -1 }))}
-              >
-                Devolver
-              </button>
-            )}
-          </span>
-        </>
-      )
-    }
+    if (props.uso) return semEspaco(props.uso)
     if (deItem) return <p>Vem de um item: não gasta espaço de magia.</p>
     if (possiveis.length === 0) {
       return (
@@ -470,6 +509,7 @@ function LinhaDaMagia(props: {
     }
     return (
       <>
+        {props.deGraca && semEspaco(props.deGraca)}
         <button type="button" aria-expanded={escolhendo} onClick={() => setEscolhendo(!escolhendo)}>
           Gastar espaço
         </button>
@@ -536,12 +576,14 @@ function LinhaDaMagia(props: {
         <strong>
           {guardada.fonte === 'Outra' ? 'De outra fonte' : `Vem de ${guardada.fonte}`}
           {circulo > 0 && guardada.preparada === 'sempre' && !guardada.foraDasRegras
-            ? conjuracao?.prepara && daClasse
+            ? conjuracao?.prepara && daClasse && !props.uso
               ? '. Sempre preparada, fora do limite'
               : conjuracao && daClasse && !props.uso
                 ? '. Você conhece esta magia e não precisa preparar'
                 : ''
-            : guardada.preparada === 'sim'
+            : conjuracao?.sempre.includes(guardada.magia) && daClasse
+              ? '. Sempre preparada, fora do limite'
+              : guardada.preparada === 'sim'
               ? '. Preparada para hoje'
               : ''}
           .

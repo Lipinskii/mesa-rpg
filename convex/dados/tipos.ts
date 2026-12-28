@@ -29,7 +29,28 @@ export const vEfeito = v.union(
     habilidade: v.string(),
     // Só vale sem armadura nenhuma e sem escudo.
     semArmadura: v.optional(v.boolean()),
+    // Vale até com armadura pesada, como no talento Mobilidade.
+    comPesada: v.optional(v.boolean()),
   }),
+  // Soma na iniciativa: um número, um atributo, ou os dois.
+  v.object({
+    tipo: v.literal("iniciativa"),
+    bonus: v.optional(v.number()),
+    atributo: v.optional(vAtributo),
+    habilidade: v.string(),
+  }),
+  v.object({ tipo: v.literal("percepcaoPassiva"), bonus: v.number(), habilidade: v.string() }),
+  // Soma o atributo no dano dos truques de uma lista, como a de clérigo.
+  v.object({
+    tipo: v.literal("danoDeTruque"),
+    lista: v.string(),
+    atributo: vAtributo,
+    habilidade: v.string(),
+  }),
+  // O dado do soco de quem não é monge.
+  v.object({ tipo: v.literal("desarmado"), dado: v.string(), habilidade: v.string() }),
+  // Mais usos de uma habilidade. Quem não a tem passa a ter, só com estes usos.
+  v.object({ tipo: v.literal("maisUsos"), habilidade: v.string(), quantos: v.number() }),
   // Metade da proficiência nos testes de atributo em que ela ainda não entra.
   v.object({
     tipo: v.literal("meiaProficiencia"),
@@ -46,6 +67,10 @@ export const vEfeito = v.union(
       v.literal("defesa"),
       v.literal("duas-armas"),
       v.literal("duelismo"),
+      // +1 na CA com uma arma em cada mão, mesmo que não sejam leves.
+      v.literal("ambidestro"),
+      // Até +3 de Destreza, e sem atrapalhar a furtividade.
+      v.literal("armadura-media"),
     ),
     habilidade: v.string(),
   }),
@@ -71,11 +96,37 @@ export const vEfeito = v.union(
     nivel: v.optional(v.number()),
     // A habilidade que conta os usos, quando a magia não gasta espaço.
     recurso: v.optional(v.string()),
+    // Quantos usos ela gasta, como 2 pontos de chi. Sem valor, 1.
+    custo: v.optional(v.number()),
+    // Gastando mais, ela sai em um círculo maior: quanto custa cada um, e o máximo por nível.
+    maisForte: v.optional(
+      v.object({
+        porCirculo: v.number(),
+        ate: v.array(v.object({ nivel: v.number(), total: v.number() })),
+      }),
+    ),
     atributo: v.optional(vAtributo),
+    // Só dá para conjurar como ritual.
+    soRitual: v.optional(v.boolean()),
+    // Entra no grimório, e ainda precisa ser preparada.
+    noGrimorio: v.optional(v.boolean()),
+    // Não pede foco nem bolsa de componentes.
+    semMaterial: v.optional(v.boolean()),
   }),
   // Entra na lista da classe: ainda é preciso aprender ou preparar.
   v.object({ tipo: v.literal("magiaNaLista"), magia: v.string() }),
   v.object({ tipo: v.literal("texto"), nome: v.string(), texto: v.string() }),
+);
+
+export const vEscola = v.union(
+  v.literal("abjuracao"),
+  v.literal("adivinhacao"),
+  v.literal("conjuracao"),
+  v.literal("encantamento"),
+  v.literal("evocacao"),
+  v.literal("ilusao"),
+  v.literal("necromancia"),
+  v.literal("transmutacao"),
 );
 
 export const vEscolha = v.object({
@@ -90,6 +141,7 @@ export const vEscolha = v.object({
     v.literal("subclasse"),
     v.literal("opcao"),
     v.literal("idioma-ou-ferramenta"),
+    v.literal("pericia-ou-ferramenta"),
     // +2 em um atributo, +1 em dois ou um talento.
     v.literal("melhoria"),
     // Uma magia que passa a ser conhecida, ou que entra no grimório.
@@ -99,6 +151,10 @@ export const vEscolha = v.object({
   ),
   quantas: v.number(),
   opcoes: v.optional(v.array(v.string())),
+  // Nas ferramentas e armas: qualquer item destas categorias.
+  categorias: v.optional(v.array(v.string())),
+  // Como cada opção aparece, quando ela não é um item, uma perícia ou uma habilidade.
+  nomes: v.optional(v.record(v.string(), v.object({ nome: v.string(), resumo: v.string() }))),
   classe: v.optional(v.string()),
   efeitosPorOpcao: v.optional(v.record(v.string(), v.array(vEfeito))),
   // Cada opção é a chave de uma habilidade, e escolher dá a habilidade.
@@ -115,6 +171,18 @@ export const vEscolha = v.object({
   circulo: v.optional(v.number()),
   soRituais: v.optional(v.boolean()),
   recurso: v.optional(v.string()),
+  // Só destas escolas, como as do Cavaleiro Arcano.
+  escolas: v.optional(v.array(vEscola)),
+  // Uma que já está no grimório e passa a sair sem gastar espaço, contada no "recurso".
+  doGrimorio: v.optional(v.boolean()),
+  // E ainda fica sempre preparada, fora do limite.
+  semprePronta: v.optional(v.boolean()),
+  // Só nos truques: os que pedem uma jogada de ataque.
+  comAtaque: v.optional(v.boolean()),
+  // Só nas perícias: a proficiência já conta em dobro.
+  dobro: v.optional(v.boolean()),
+  // Só nas melhorias: um talento, sem a opção de aumentar atributos.
+  soTalento: v.optional(v.boolean()),
 });
 
 export const vNivel = v.object({
@@ -131,28 +199,44 @@ export const vOpcaoDeEquipamento = v.object({
   pede: v.optional(v.string()),
 });
 
+export const vGrupoDeEquipamento = v.object({
+  chave: v.string(),
+  // O título na tela. Os que se repetem nas classes já têm nome no app.
+  nome: v.optional(v.string()),
+  opcoes: v.array(vOpcaoDeEquipamento),
+});
+
+export const vConjuracao = v.object({
+  atributo: vAtributo,
+  prepara: v.boolean(),
+  // De qual classe é a lista de magias, quando não é a própria.
+  lista: v.optional(v.string()),
+  // Prepara com metade do nível, como o paladino.
+  metade: v.optional(v.boolean()),
+  // Só prepara o que está no grimório.
+  grimorio: v.optional(v.boolean()),
+  // Poucos espaços, todos do mesmo círculo, que voltam no descanso curto.
+  pacto: v.optional(v.boolean()),
+  ritual: v.optional(v.boolean()),
+  // A categoria dos focos que a classe usa. A bolsa de componentes sempre serve.
+  foco: v.optional(v.string()),
+});
+
 export const camposDaClasse = {
-  equipamento: v.array(v.object({ chave: v.string(), opcoes: v.array(vOpcaoDeEquipamento) })),
+  equipamento: v.array(vGrupoDeEquipamento),
   dadoDeVida: v.number(),
   resistencias: v.array(vAtributo),
   ouroInicial: v.object({ dados: v.number(), faces: v.number(), vezes: v.number() }),
   // Os atributos que mais importam, para orientar quem está começando.
   principais: v.optional(v.array(vAtributo)),
-  conjuracao: v.optional(
-    v.object({
-      atributo: vAtributo,
-      prepara: v.boolean(),
-      // Prepara com metade do nível, como o paladino.
-      metade: v.optional(v.boolean()),
-      // Só prepara o que está no grimório.
-      grimorio: v.optional(v.boolean()),
-      // Poucos espaços, todos do mesmo círculo, que voltam no descanso curto.
-      pacto: v.optional(v.boolean()),
-      ritual: v.optional(v.boolean()),
-      // A categoria dos focos que a classe usa. A bolsa de componentes sempre serve.
-      foco: v.optional(v.string()),
-    }),
-  ),
+  conjuracao: v.optional(vConjuracao),
+  niveis: v.array(vNivel),
+};
+
+export const camposDaSubclasse = {
+  classe: v.string(),
+  // Para quem só conjura por causa da subclasse. Os espaços ficam nos níveis dela.
+  conjuracao: v.optional(vConjuracao),
   niveis: v.array(vNivel),
 };
 
@@ -167,7 +251,10 @@ export const camposDaHabilidade = {
   // Sem limite a partir de um nível: "quantos" vale -1.
   usos: v.optional(v.array(v.object({ nivel: v.number(), quantos: v.number() }))),
   // A CD para resistir é 8 mais a proficiência e este atributo.
-  cd: v.optional(vAtributo),
+  // Com mais de um atributo, vale o maior.
+  cd: v.optional(v.union(vAtributo, v.array(vAtributo))),
+  // Esconde esta outra na ficha, porque a nova já diz tudo o que ela dizia.
+  substitui: v.optional(v.string()),
   // Soma o modificador deste atributo aos usos, com pelo menos 1.
   usosSomam: v.optional(vAtributo),
   // O que cresce com o nível, como "2d6". Vale a última linha alcançada.
@@ -205,6 +292,8 @@ export const camposDoItem = {
       v.object({ bonus: v.number() }),
     ),
   ),
+  // O item que a arma dispara, como "flecha".
+  municao: v.optional(v.string()),
   forcaMinima: v.optional(v.number()),
   atrapalhaFurtividade: v.optional(v.boolean()),
   metal: v.optional(v.boolean()),
@@ -250,16 +339,7 @@ export const vItemProprio = v.object({
 
 export const camposDaMagia = {
   circulo: v.number(),
-  escola: v.union(
-    v.literal("abjuracao"),
-    v.literal("adivinhacao"),
-    v.literal("conjuracao"),
-    v.literal("encantamento"),
-    v.literal("evocacao"),
-    v.literal("ilusao"),
-    v.literal("necromancia"),
-    v.literal("transmutacao"),
-  ),
+  escola: vEscola,
   tempo: v.string(),
   alcance: v.string(),
   duracao: v.string(),
@@ -273,10 +353,12 @@ export const camposDaMagia = {
     consomeMaterial: v.optional(v.boolean()),
   }),
   emNivelMaior: v.optional(v.string()),
-  // Truques que atacam. O dano cresce com o nível do personagem.
+  // Truques que causam dano. Ele cresce com o nível do personagem.
   ataque: v.optional(
     v.object({
       corpo: v.optional(v.boolean()),
+      // O alvo resiste com este atributo, no lugar de você rolar para acertar.
+      resiste: v.optional(vAtributo),
       dano: v.array(v.object({ nivel: v.number(), dados: v.string() })),
       tipo: v.string(),
     }),
@@ -286,7 +368,18 @@ export const camposDaMagia = {
 
 export const camposDoTalento = {
   // Só avisa: o jogador pode pegar mesmo assim, e o mestre vê a marca.
-  requisito: v.optional(v.object({ atributo: vAtributo, minimo: v.number() })),
+  requisito: v.optional(
+    v.object({
+      atributo: v.optional(vAtributo),
+      // Vale ter este no lugar do primeiro.
+      ou: v.optional(vAtributo),
+      minimo: v.optional(v.number()),
+      proficiencia: v.optional(v.string()),
+      conjurador: v.optional(v.boolean()),
+    }),
+  ),
+  // Dá para pegar mais de uma vez, com outra escolha.
+  repete: v.optional(v.boolean()),
   efeitos: v.array(vEfeito),
   escolhas: v.array(vEscolha),
 };
@@ -296,6 +389,8 @@ export const camposDoAntecedente = {
   efeitos: v.array(vEfeito),
   escolhas: v.array(vEscolha),
   itens: v.array(v.object({ item: v.string(), quantidade: v.number() })),
+  // O que o jogador escolhe, como "um instrumento musical".
+  equipamento: v.optional(v.array(vGrupoDeEquipamento)),
 };
 
 export const camposComuns = {

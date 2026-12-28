@@ -1,17 +1,13 @@
 /** Peças que se repetem em todas as classes. */
 import type { ObjectType } from "convex/values";
-import type { Efeito, Escolha, Nivel, camposDaClasse } from "./tipos";
+import type { Efeito, Escolha, Nivel, camposDaClasse, camposDaSubclasse } from "./tipos";
 
 export type Classe = { chave: string; nome: string; resumo: string } & ObjectType<
   typeof camposDaClasse
 >;
-export type Subclasse = {
-  chave: string;
-  nome: string;
-  resumo: string;
-  classe: string;
-  niveis: Nivel[];
-};
+export type Subclasse = { chave: string; nome: string; resumo: string } & ObjectType<
+  typeof camposDaSubclasse
+>;
 
 /** "a b c" vira uma proficiência em cada. */
 export const proficiencias = (chaves: string): Efeito[] =>
@@ -127,6 +123,18 @@ export const magiasNovas = (classe: string, nivel: number, quantas: number): Esc
   quantas,
   classe,
   grupo: GRUPO_DE_MAGIAS,
+});
+
+/** Uma magia do grimório que passa a sair sem gastar espaço. */
+export const doGrimorio = (chave: string, titulo: string, circulo: number, recurso: string): Escolha => ({
+  chave,
+  titulo,
+  tipo: "magia",
+  quantas: 1,
+  classe: "mago",
+  circulo,
+  recurso,
+  doGrimorio: true,
 });
 
 export const trocarMagia = (nivel: number): Escolha => ({

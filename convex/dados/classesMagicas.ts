@@ -5,6 +5,7 @@ import {
   comMagiasConhecidas,
   comMelhoria,
   daHabilidade,
+  doGrimorio,
   itens,
   magiasNovas,
   mais,
@@ -487,9 +488,15 @@ export const classesMagicas: Classe[] = [
       comHabilidades(15),
       comMelhoria(16),
       comHabilidades(17),
-      comHabilidades(18, "dominar-magia"),
+      mais(comHabilidades(18, "dominar-magia"), [
+        doGrimorio("dominar-magia-1", "Dominar magia: uma do 1º círculo", 1, "dominar-magia"),
+        doGrimorio("dominar-magia-2", "Dominar magia: uma do 2º círculo", 2, "dominar-magia"),
+      ]),
       comMelhoria(19),
-      comHabilidades(20, "assinatura-magica"),
+      mais(comHabilidades(20, "assinatura-magica", "segunda-assinatura-magica"), [
+        { ...doGrimorio("assinatura-1", "Primeira assinatura mágica", 3, "assinatura-magica"), semprePronta: true },
+        { ...doGrimorio("assinatura-2", "Segunda assinatura mágica", 3, "segunda-assinatura-magica"), semprePronta: true },
+      ]),
     ]
       .map((nivel) => mais(nivel, [magiasNovas("mago", nivel.nivel, nivel.nivel === 1 ? 6 : 2)]))
       .map(comEspacos),

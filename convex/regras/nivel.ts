@@ -42,12 +42,22 @@ const semAsDe = ({ magias }: FichaMontada, { magias: outras }: FichaMontada): Ma
 /** Uma magia que ficou faltando, como depois de voltar de nível, pode ser escolhida ao subir. */
 const ficouFaltando = (e: EscolhaPronta) =>
   (e.tipo === "magia" || e.tipo === "opcao") && e.faltam > 0;
+const podeCompletar = (e: EscolhaPronta) =>
+  !["melhoria", "troca", "subclasse"].includes(e.tipo) && e.faltam > 0;
+
+/**
+ * O que o jogador tinha antes de um nível tirar, como o truque que passou a vir da subclasse.
+ * Fica guardado como "antes-2:classe-truques", para voltar ao desfazer o nível 2.
+ */
+const chaveDeAntes = (nivel: number, chave: string) => `antes-${nivel}:${chave}`;
 
 /** Só as respostas das escolhas que a ficha tem: o rascunho pode ter deixado outras. */
 function respostasDe(personagem: Personagem, ficha: FichaMontada) {
   const chaves = [...ficha.escolhas.map((e) => e.chave), ...ficha.escondidas];
   return Object.fromEntries(
-    Object.entries(personagem.respostas).filter(([chave]) => chaves.includes(chave)),
+    Object.entries(personagem.respostas).filter(
+      ([chave]) => chaves.includes(chave) || Number(/^antes-(\d+):/.exec(chave)?.[1]) <= ficha.nivel,
+    ),
   );
 }
 
@@ -59,30 +69,37 @@ export function calcularSubida(personagem: Personagem, catalogo: Catalogo, pedid
   const dadoDeVida = classe?.dadoDeVida ?? 0;
   const metodoPv = metodoDecidido(personagem) ?? pedido.metodoPv;
 
-  const completadas = Object.fromEntries(
-    antes.escolhas
-      .filter((e) => ficouFaltando(e) && pedido.respostas[e.chave])
-      .map((e) => [e.chave, pedido.respostas[e.chave]]),
-  );
   const rolou = metodoPv === "rolagem";
   const pvPorNivel = dadosPorNivel(personagem, dadoDeVida);
   if (rolou) pvPorNivel.push(pedido.dado ?? 0);
+  const doPedido = { ...pedido.respostas, ...respostasDe(personagem, antes) };
   const novo: Personagem = {
     ...personagem,
     nivel,
     metodoPv,
     // Quem usa a média não precisa guardar nada: a conta sai do dado da classe.
     pvPorNivel: rolou ? pvPorNivel : personagem.pvPorNivel.slice(0, personagem.nivel - 1),
-    respostas: { ...pedido.respostas, ...respostasDe(personagem, antes), ...completadas },
+    respostas: doPedido,
+  };
+  // O que o nível dá pode já ter sido escolhido antes, como um truque: aí se escolhe outro.
+  const perdidas = montarFicha(novo, catalogo).escolhas.filter(
+    (e) => podeCompletar(e) && antes.escolhas.some((a) => a.chave === e.chave && a.faltam <= 0),
+  );
+  const aCompletar = [...antes.escolhas.filter(ficouFaltando), ...perdidas].map((e) => e.chave);
+  novo.respostas = {
+    ...doPedido,
+    ...Object.fromEntries(
+      aCompletar.flatMap((c) => (pedido.respostas[c] ? [[c, pedido.respostas[c]]] : [])),
+    ),
+    ...Object.fromEntries(
+      perdidas.map((e) => [chaveDeAntes(nivel, e.chave), personagem.respostas[e.chave] ?? []]),
+    ),
   };
   const depois = montarFicha(novo, catalogo);
   novo.respostas = respostasDe(novo, depois);
 
   const todas: EscolhaPronta[] = depois.escolhas.filter(
-    (e) => {
-      const velha = antes.escolhas.find((a) => a.chave === e.chave);
-      return !velha || ficouFaltando(velha);
-    },
+    (e) => aCompletar.includes(e.chave) || !antes.escolhas.some((a) => a.chave === e.chave),
   );
   // O que uma opção abre, como os truques do Livro das Sombras, vem logo depois dela.
   const novas = todas.filter((e) => !e.seOpcao);
@@ -216,9 +233,14 @@ export function pvDepois(personagem: Personagem, antes: number, depois: number):
 export function calcularVolta(personagem: Personagem, catalogo: Catalogo) {
   const agora = montarFicha(personagem, catalogo);
   const nivel = personagem.nivel - 1;
+  const prefixo = chaveDeAntes(personagem.nivel, "");
+  const deAntes = Object.entries(personagem.respostas).flatMap(([chave, resposta]) =>
+    chave.startsWith(prefixo) ? [[chave.slice(prefixo.length), resposta]] : [],
+  );
   const novo: Personagem = {
     ...personagem,
     nivel,
+    respostas: { ...personagem.respostas, ...Object.fromEntries(deAntes) },
     pvPorNivel: personagem.pvPorNivel.slice(0, Math.max(0, nivel - 1)),
     pvFixosAte: personagem.pvFixosAte && Math.min(personagem.pvFixosAte, nivel),
     metodoPv: nivel > 1 ? personagem.metodoPv : undefined,

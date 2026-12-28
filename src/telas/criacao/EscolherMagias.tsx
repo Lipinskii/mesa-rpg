@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Catalogo, OpcaoPronta } from '../../../convex/regras/ficha'
-import { combina } from '../../../convex/regras/textos'
+import { combina, juntar, nomeDaEscola } from '../../../convex/regras/textos'
 import { Bloco, Cartao, VerTodas } from './pecas'
 import { useRecolher } from './useRecolher'
 
@@ -16,6 +16,10 @@ function EscolherMagias(props: {
   notaDoCirculo?: (circulo: number) => string
   /** Dá para deixar vagas em branco, como nas preparadas. */
   opcional?: boolean
+  /** Quantas podem vir de fora das escolas da subclasse, como no Cavaleiro Arcano. */
+  livres?: { escolas: string[]; vagas: number }
+  /** O que dizer quando não há nenhuma magia para marcar. */
+  vazia?: string
   /** Só avisa que a magia é ritual para quem sabe conjurar rituais. */
   ritual?: boolean
   aoMudar: (marcadas: string[]) => void
@@ -24,19 +28,23 @@ function EscolherMagias(props: {
   const [busca, setBusca] = useState('')
   const [abertos, setAbertos] = useState<number[]>([])
   // O que já veio de outro lugar não aparece: não daria para marcar.
-  const livres = props.opcoes.filter((o) => !o.jaTem || marcadas.includes(o.chave))
+  const disponiveis = props.opcoes.filter((o) => !o.jaTem || marcadas.includes(o.chave))
   const { bloco, recolhida, abrir, completou } = useRecolher(
     marcadas.length >= quantas,
-    livres.length,
+    disponiveis.length,
   )
-  const longa = livres.length > 40
-  const achadas = livres.filter((o) =>
+  const longa = disponiveis.length > 40
+  const deFora = (chave: string) =>
+    !!props.livres &&
+    !props.livres.escolas.includes(catalogo.magias.find((m) => m.chave === chave)?.escola ?? '')
+  const semVagaDeFora = marcadas.filter(deFora).length >= (props.livres?.vagas ?? 0)
+  const achadas = disponiveis.filter((o) =>
     recolhida ? marcadas.includes(o.chave) : combina(o.nome, busca),
   )
   const circuloDe = (o: OpcaoPronta) =>
     o.circulo ?? catalogo.magias.find((m) => m.chave === o.chave)?.circulo ?? 0
   const circulos = [...new Set(achadas.map(circuloDe))].sort((a, b) => a - b)
-  const nomes = marcadas.map((c) => livres.find((o) => o.chave === c)?.nome).filter(Boolean)
+  const nomes = marcadas.map((c) => disponiveis.find((o) => o.chave === c)?.nome).filter(Boolean)
 
   function tocar(chave: string) {
     if (marcadas.includes(chave)) return props.aoMudar(marcadas.filter((c) => c !== chave))
@@ -56,6 +64,13 @@ function EscolherMagias(props: {
       notaOk={marcadas.length === quantas || (props.opcional && marcadas.length < quantas)}
     >
       {props.explica && <p className="suave">{props.explica}</p>}
+      {props.livres && (
+        <p className="suave">
+          São de {juntar(props.livres.escolas.map(nomeDaEscola))}.
+          {props.livres.vagas > 0 &&
+            ` Até ${props.livres.vagas} ${props.livres.vagas === 1 ? 'pode ser de outra escola' : 'podem ser de outras escolas'}: ${marcadas.filter(deFora).length} de ${props.livres.vagas}.`}
+        </p>
+      )}
       {nomes.length > 0 && !recolhida && <p><strong>Marcadas:</strong> {nomes.join(', ')}.</p>}
       {!recolhida && (
         <label className="campo-texto">
@@ -63,7 +78,7 @@ function EscolherMagias(props: {
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
       )}
-      {achadas.length === 0 && <p className="suave">Nenhuma magia com esse nome.</p>}
+      {achadas.length === 0 && <p className="suave">{(!busca.trim() && props.vazia) || 'Nenhuma magia com esse nome.'}</p>}
       {circulos.map((circulo) => {
         const doCirculo = achadas.filter((o) => circuloDe(o) === circulo)
         const nome = circulo === 0 ? 'Truques' : `${circulo}º círculo`
@@ -100,12 +115,16 @@ function EscolherMagias(props: {
                   detalhe={o.resumo}
                   extra={
                     m &&
-                    [m.tempo, m.alcance.toLowerCase(), m.concentracao && 'concentração', m.ritual && props.ritual && 'ritual']
+                    [props.livres && nomeDaEscola(m.escola), m.tempo, m.alcance.toLowerCase(), m.concentracao && 'concentração', m.ritual && props.ritual && 'ritual']
                       .filter(Boolean)
                       .join(', ')
                   }
                   ativo={ativo}
-                  desativado={!ativo && quantas > 1 && marcadas.length >= quantas}
+                  desativado={
+                    !ativo &&
+                    ((quantas > 1 && marcadas.length >= quantas) ||
+                      (deFora(o.chave) && semVagaDeFora))
+                  }
                   aoTocar={() => tocar(o.chave)}
                 />
               )

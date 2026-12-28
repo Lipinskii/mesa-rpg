@@ -134,14 +134,14 @@ export const conjurar = mutation({
     const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
     const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
     if (!magia || magia.circulo === 0) throw new ConvexError("Esta magia não gasta espaço.");
-    if (pedePreparo(guardada, magia) && guardada.preparada === "nao") {
+    const ficha = montarFicha(personagem, catalogo);
+    if (pedePreparo(guardada, magia, ficha) && guardada.preparada === "nao") {
       throw new ConvexError(`${magia.nome} não está preparada hoje.`);
     }
-    const ficha = montarFicha(personagem, catalogo);
     if (soComoRitual(guardada, ficha)) {
       throw new ConvexError(`${magia.nome} só pode ser conjurada como ritual, sem gastar espaço.`);
     }
-    if (precisaDeFoco(guardada, magia)) {
+    if (precisaDeFoco(guardada, magia, ficha)) {
       const itens = await itensDe(ctx, personagem._id);
       const temFoco = itens.some(
         (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
@@ -209,7 +209,7 @@ export const preparar = mutation({
       await ctx.db.insert("magiasDoPersonagem", {
         personagemId: personagem._id,
         magia: chave,
-        fonte: ficha.classe!.nome,
+        fonte: conjuracao.fonte,
         preparada: "sim",
       });
     }
@@ -222,6 +222,29 @@ export const preparar = mutation({
       const agora = nomes.length > 0 ? `agora são ${juntar(nomes)}` : "agora nenhuma";
       await anotarMudanca(ctx, personagem, "Magias preparadas", "", agora);
     }
+  },
+});
+
+/** Com 8 horas de estudo, o mago troca as magias de Dominar magia. As assinaturas não mudam. */
+export const trocarDominada = mutation({
+  args: { personagemId: v.id("personagens"), escolha: v.string(), magia: v.string() },
+  handler: async (ctx, { personagemId, escolha: chave, magia }) => {
+    const personagem = await exigirPronta(ctx, personagemId);
+    const { catalogo, ficha } = await montar(ctx, personagem);
+    const escolha = ficha.escolhas.find((e) => e.chave === chave);
+    if (!escolha?.doGrimorio || escolha.semprePronta) {
+      throw new ConvexError("Esta escolha não pode ser trocada.");
+    }
+    const noGrimorio = (await magiasDe(ctx, personagem._id)).some((m) => m.magia === magia);
+    if (!noGrimorio || !escolha.opcoes.some((o) => o.chave === magia)) {
+      throw new ConvexError("Escolha uma magia do seu grimório, do círculo certo.");
+    }
+    if (escolha.validas[0] === magia) return;
+    await ctx.db.patch("personagens", personagem._id, {
+      respostas: { ...personagem.respostas, [chave]: [magia] },
+    });
+    const nome = catalogo.magias.find((m) => m.chave === magia)!.nome;
+    await anotarMudanca(ctx, personagem, escolha.titulo, "", nome);
   },
 });
 
@@ -262,7 +285,7 @@ export const adicionarMagia = mutation({
     await ctx.db.insert("magiasDoPersonagem", {
       personagemId: personagem._id,
       magia: chave,
-      fonte: motivo ? fonte : ficha.classe!.nome,
+      fonte: motivo ? fonte : ficha.conjuracao!.fonte,
       preparada: prepara ? "nao" : "sempre",
       foraDasRegras: motivo || undefined,
     });

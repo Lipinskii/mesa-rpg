@@ -24,10 +24,10 @@ function EscolherTroca(props: {
         <p className="suave">
           {ehMagia
             ? 'Neste nível, você pode esquecer uma magia da classe e aprender outra no lugar.'
-            : 'Neste nível, você pode trocar uma invocação que já tem por outra.'}
+            : 'Neste nível, você pode trocar uma das que já tem por outra.'}
         </p>
         <button type="button" className="contorno" onClick={() => setAberta(true)}>
-          {ehMagia ? 'Trocar uma magia' : 'Trocar uma invocação'}
+          {escolha.titulo.replace(' (opcional)', '')}
         </button>
       </Bloco>
     )

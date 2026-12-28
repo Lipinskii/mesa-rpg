@@ -14,7 +14,7 @@ import { pvComExaustao } from "./exaustao";
 import { LIMITE_COMUM, aumentar, avisoDoTalento, lerMelhoria } from "./melhorias";
 import type { Aumento } from "./melhorias";
 import { mediaDoDado, pvMaximo } from "./pv";
-import { ATRIBUTOS, juntar, nomeDaOpcao, nomeDe } from "./textos";
+import { ATRIBUTOS, juntar, nomeDaOpcao, nomeDe, nomeDoGrupo } from "./textos";
 import { aplicarTrocas } from "./trocas";
 
 export type Catalogo = {
@@ -51,6 +51,8 @@ export type OpcaoPronta = {
   nome: string;
   resumo: string;
   jaTem?: string;
+  /** Só nos talentos: o que falta para cumprir o que ele pede. */
+  aviso?: string;
   /** Só nas magias, para separar a lista. */
   circulo?: number;
 };
@@ -61,6 +63,8 @@ export type EscolhaPronta = {
   quantas: number;
   /** De qual lista vem o truque. */
   classe?: string;
+  /** Em que nível se ganha. Zero no que vem da raça ou do antecedente. */
+  nivel: number;
   etapa: Etapa;
   /** A etapa da raça, da classe ou do antecedente que dá a escolha. */
   etapaDeOrigem: Etapa;
@@ -84,12 +88,19 @@ export type EscolhaPronta = {
   /** A opção que fez esta escolha aparecer. */
   seOpcao?: string;
   soRituais?: boolean;
+  /** Só destas escolas. */
+  escolas?: Escolha["escolas"];
+  doGrimorio?: boolean;
+  semprePronta?: boolean;
+  dobro?: boolean;
+  soTalento?: boolean;
   /** As que deixaram de valer, guardadas para o caso de o jogador voltar atrás. */
   invalidas: string[];
 };
 
 /** O atributo de quem conjura por cada lista de classe. */
 export const ATRIBUTO_DA_LISTA: Record<string, keyof Atributos> = {
+  artifice: "inteligencia",
   bardo: "carisma",
   bruxo: "carisma",
   clerigo: "sabedoria",
@@ -119,9 +130,14 @@ export type MagiaDaFicha = {
   preparada: "sempre" | "nao";
   /** A habilidade que conta os usos, quando ela não gasta espaço. */
   recurso?: string;
+  /** Quantos usos ela gasta. Sem valor, 1. */
+  custo?: number;
+  /** Cada círculo a mais que dá para pagar neste nível, com o total. */
+  custosMaiores?: { circulo: number; custo: number }[];
   atributo?: keyof Atributos;
   /** Não gasta espaço: só dá para conjurar como ritual. */
   soRitual?: boolean;
+  semMaterial?: boolean;
 };
 type Quantidade = { item: string; quantidade: number };
 
@@ -187,6 +203,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       });
     }
   }
+  marcarRepetidas(partes, catalogo);
   const { respostas, trocas } = aplicarTrocas(p.respostas, partes);
   // Algumas escolhas só existem para quem marcou certa opção, como o Pacto do Tomo.
   const marcadas = new Set(
@@ -196,19 +213,26 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   );
   // As respostas das que se esconderam ficam guardadas, para o caso de a opção voltar.
   const escondidas: string[] = [];
-  for (const parte of partes) {
+  const esconder = (parte: Parte) => {
+    // Em um talento, a opção é a dele mesmo; na classe, pode ser de outro nível.
+    const daqui = parte.escolhas.flatMap((e) => (e.tipo === "opcao" ? (e.opcoes ?? []) : []));
+    const respondidas = parte.escolhas.flatMap((e) => respostas[e.chave] ?? []);
     parte.escolhas = parte.escolhas.filter((e) => {
-      const existe = !e.seOpcao || marcadas.has(e.seOpcao);
+      const existe =
+        !e.seOpcao ||
+        (daqui.includes(e.seOpcao) ? respondidas.includes(e.seOpcao) : marcadas.has(e.seOpcao));
       if (!existe) escondidas.push(e.chave);
       return existe;
     });
-  }
+  };
+  partes.forEach(esconder);
   const atende = (escolha: Escolha, opcao: string) => {
     const pedido = escolha.requisitos?.[opcao];
     return (pedido?.nivel ?? 1) <= p.nivel && (!pedido?.opcao || marcadas.has(pedido.opcao));
   };
   // Opções que dão algo, como o terreno do druida e as invocações do bruxo.
-  for (const parte of [...partes]) {
+  const abrirOpcoes = (parte: Parte) => {
+    const novas: Parte[] = [];
     for (const escolha of parte.escolhas) {
       if (escolha.tipo !== "opcao") continue;
       const marcadasAqui = [...new Set(respostas[escolha.chave] ?? [])]
@@ -220,13 +244,12 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       ]);
       if (efeitos.length === 0) continue;
       const { origem, etapa, nivel } = parte;
-      partes.push({ origem, etapa, nivel, efeitos, escolhas: [], escolhida: true });
+      novas.push({ origem, etapa, nivel, efeitos, escolhas: [], escolhida: true });
     }
-  }
-  // Algumas magias só chegam em níveis mais altos, como as do terreno e as do tiefling.
-  for (const parte of partes) {
-    parte.efeitos = parte.efeitos.filter((e) => e.tipo !== "magia" || (e.nivel ?? 1) <= p.nivel);
-  }
+    partes.push(...novas);
+    return novas;
+  };
+  [...partes].forEach(abrirOpcoes);
 
   // Os atributos vão subindo nível a nível, porque cada melhoria respeita o limite de 20.
   const bonusDaRaca = (atributo: string) =>
@@ -243,13 +266,13 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const melhorias = new Map<string, ReturnType<typeof lerMelhoria> & { antes: Atributos | null; talentos: OpcaoPronta[] }>();
   const talentos: Doc<"talentos">[] = [];
   for (const parte of [...partes].sort((a, b) => (a.nivel ?? 0) - (b.nivel ?? 0))) {
-    if (parte.etapa === "raca") continue;
     const dosEfeitos = (efeitosDela: Efeito[]) => {
       for (const e of efeitosDela) {
         if (e.tipo === "atributo") subir({ ...e, maximo: e.maximo ?? LIMITE_COMUM });
       }
     };
-    dosEfeitos(parte.efeitos);
+    // Os da raça já entraram nos naturais.
+    if (parte.etapa !== "raca") dosEfeitos(parte.efeitos);
     for (const escolha of parte.escolhas) {
       if (escolha.tipo !== "melhoria") continue;
       const antes = p.atributos ? { ...comMelhorias } : null;
@@ -258,27 +281,37 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
         antes,
         talentos.map((t) => t.chave),
         catalogo,
+        escolha.soTalento,
       );
       melhorias.set(escolha.chave, {
         ...lida,
         antes,
-        talentos: catalogo.talentos.map(({ chave, nome, resumo }) => ({
+        talentos: catalogo.talentos.map(({ chave, nome, resumo, repete }) => ({
           chave,
           nome,
           resumo,
-          jaTem: talentos.some((t) => t.chave === chave) ? "um nível anterior" : undefined,
+          jaTem: !repete && talentos.some((t) => t.chave === chave) ? "um nível anterior" : undefined,
         })),
       });
       if (lida.talento) {
         const { talento } = lida;
+        const vez = talentos.filter((t) => t.chave === talento.chave).length;
         talentos.push(talento);
-        partes.push({
+        const doTalento: Parte = {
           origem: talento.nome,
           etapa: "atributos",
           nivel: parte.nivel,
-          ...soEfeitos(talento),
-        });
-        dosEfeitos(talento.efeitos);
+          efeitos: talento.efeitos,
+          // Pego de novo, as respostas da outra vez não podem se misturar.
+          escolhas: talento.escolhas.map((e) => (vez ? { ...e, chave: `${e.chave}#${vez + 1}` } : e)),
+        };
+        partes.push(doTalento);
+        for (const e of doTalento.escolhas) {
+          if (e.tipo === "opcao") for (const r of respostas[e.chave] ?? []) marcadas.add(r);
+        }
+        esconder(doTalento);
+        dosEfeitos(doTalento.efeitos);
+        for (const nova of abrirOpcoes(doTalento)) dosEfeitos(nova.efeitos);
       } else {
         for (const atributo of lida.validas as (keyof Atributos)[]) {
           subir({ atributo, bonus: 1, maximo: LIMITE_COMUM });
@@ -286,8 +319,32 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       }
     }
   }
+  // Mais usos do que ainda não se tem: a habilidade entra só com eles.
+  const usosExtras: Record<string, number> = {};
+  const soComExtras = new Set<string>();
+  for (const parte of partes) {
+    for (const e of parte.efeitos) {
+      if (e.tipo !== "maisUsos") continue;
+      usosExtras[e.habilidade] = (usosExtras[e.habilidade] ?? 0) + e.quantos;
+      const tem = partes.some((x) =>
+        x.efeitos.some((y) => y.tipo === "habilidade" && y.habilidade === e.habilidade),
+      );
+      if (tem) continue;
+      soComExtras.add(e.habilidade);
+      parte.efeitos = [...parte.efeitos, { tipo: "habilidade", habilidade: e.habilidade }];
+    }
+  }
+  // Algumas magias só chegam em níveis mais altos, como as do terreno e as do tiefling.
+  for (const parte of partes) {
+    parte.efeitos = parte.efeitos.filter((e) => e.tipo !== "magia" || (e.nivel ?? 1) <= p.nivel);
+  }
   const efeitos = partes.flatMap((parte) => parte.efeitos);
-  const espacos = [...niveisDaClasse].reverse().find((n) => n.espacos)?.espacos ?? [];
+  // Quem não conjura pela classe pode conjurar pela subclasse, como o Cavaleiro Arcano.
+  const conjurador = classe?.conjuracao ? classe : subclasse?.conjuracao ? subclasse : undefined;
+  const niveisQueConjuram = [
+    ...(conjurador === subclasse ? (subclasse?.niveis ?? []) : niveisDaClasse),
+  ].filter((n) => n.nivel <= p.nivel);
+  const espacos = niveisQueConjuram.reverse().find((n) => n.espacos)?.espacos ?? [];
   const listaExtra = efeitos.flatMap((e) => (e.tipo === "magiaNaLista" ? [e.magia] : []));
 
   // 2. O que a pessoa já tem sem escolher.
@@ -301,7 +358,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
           ? efeito.em
           : efeito.tipo === "idioma"
             ? efeito.idioma
-            : efeito.tipo === "magia" && !efeito.recurso
+            : efeito.tipo === "magia" && !efeito.recurso && !efeito.noGrimorio
               ? efeito.magia
               : null;
       if (chave && !jaTem.has(chave)) jaTem.set(chave, parte.origem);
@@ -319,6 +376,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     (a, b) =>
       Number(a.escolha.tipo === "troca") - Number(b.escolha.tipo === "troca") ||
       Number(a.escolha.tipo === "especializacao") - Number(b.escolha.tipo === "especializacao") ||
+      Number(!!a.escolha.dobro) - Number(!!b.escolha.dobro) ||
       (a.parte.nivel ?? 0) - (b.parte.nivel ?? 0),
   );
   const especializadas = new Map<string, string>();
@@ -329,6 +387,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       titulo: escolha.titulo,
       tipo: escolha.tipo,
       quantas: escolha.quantas,
+      nivel: parte.nivel ?? 0,
       classe: escolha.classe,
       etapa: etapaDaEscolha(escolha.tipo, parte.etapa),
       etapaDeOrigem: parte.etapa,
@@ -338,6 +397,11 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       daHabilidade: escolha.daHabilidade,
       seOpcao: escolha.seOpcao,
       soRituais: escolha.soRituais,
+      escolas: escolha.escolas,
+      doGrimorio: escolha.doGrimorio,
+      semprePronta: escolha.semprePronta,
+      dobro: escolha.dobro,
+      soTalento: escolha.soTalento,
     };
     const melhoria = melhorias.get(escolha.chave);
     if (escolha.tipo === "melhoria" && melhoria) {
@@ -359,7 +423,10 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       );
       continue;
     }
-    const cumulativa = !["especializacao", "subclasse", "opcao"].includes(escolha.tipo);
+    const cumulativa =
+      !["especializacao", "subclasse", "opcao"].includes(escolha.tipo) &&
+      !escolha.doGrimorio &&
+      !escolha.dobro;
     const doMesmoGrupo = escolha.tipo === "opcao" && escolha.grupo;
     const opcoes = opcoesDe(escolha, contexto, jaTem, catalogo)
       .filter((opcao) => atende(escolha, opcao.chave))
@@ -368,7 +435,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
         ? "outro nível"
         : cumulativa
         ? jaTem.get(opcao.chave)
-        : escolha.tipo === "especializacao"
+        : escolha.tipo === "especializacao" || escolha.dobro
           ? especializadas.get(opcao.chave)
           : undefined;
       return origem ? { ...opcao, jaTem: origem } : opcao;
@@ -384,6 +451,11 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       invalidas: resposta.filter((r) => !livres.has(r)),
     });
     if (cumulativa) for (const valida of validas) jaTem.set(valida, parte.origem);
+    // Dobrar também vale para a perícia que já se tinha.
+    for (const valida of escolha.dobro ? validas : []) {
+      especializadas.set(valida, parte.origem);
+      if (!jaTem.has(valida)) jaTem.set(valida, parte.origem);
+    }
     if (doMesmoGrupo) {
       doGrupo.set(doMesmoGrupo, new Set([...(doGrupo.get(doMesmoGrupo) ?? []), ...validas]));
     }
@@ -395,8 +467,10 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   // O que foi marcado em outra etapa também não é oferecido de novo, venha antes ou depois.
   // Um grupo só não repete dentro dele; perícias, idiomas e magias não repetem na ficha toda.
   const ambito = (e: EscolhaPronta) =>
-    ["especializacao", "subclasse", "melhoria", "troca"].includes(e.tipo)
+    ["especializacao", "subclasse", "melhoria", "troca"].includes(e.tipo) || e.dobro
       ? null
+      : e.doGrimorio
+      ? "grimorio"
       : e.tipo === "opcao"
         ? (e.grupo ?? null)
         : "ficha";
@@ -408,10 +482,19 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
         ? x.efeitos.flatMap((e) => (e.tipo === "proficiencia" ? [[e.em, x.origem] as const] : []))
         : [],
     );
+    const paraOGrimorio = partes.flatMap((x) =>
+      x.efeitos.flatMap((e) =>
+        e.tipo === "magia" && e.noGrimorio ? [[e.magia, x.origem] as const] : [],
+      ),
+    );
     const deOutras = new Map([
+      ...(meu === "ficha" ? paraOGrimorio : []),
       ...deOpcoes,
       ...escolhas
-        .filter((outra) => outra !== escolha && ambito(outra) === meu)
+        .filter(
+          (outra) =>
+            outra !== escolha && (ambito(outra) === meu || (meu === "ficha" && !!outra.dobro)),
+        )
         .flatMap((outra) => outra.validas.map((v) => [v, outra.origem] as const)),
     ]);
     escolha.opcoes = escolha.opcoes.map((o) =>
@@ -465,8 +548,8 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
 
   const especialistas = new Set(
     escolhas
-      .filter((e) => e.tipo === "especializacao" && !removidas.includes(e.chave))
-     .flatMap((e) => e.validas),
+      .filter((e) => (e.tipo === "especializacao" || e.dobro) && !removidas.includes(e.chave))
+      .flatMap((e) => e.validas),
   );
   const periciasConhecidas = Object.entries(pericias)
     .filter(([chave]) => jaTem.has(chave))
@@ -502,6 +585,22 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const estilos = new Set(
     efeitos.flatMap((e) => (e.tipo === "estilo" && vale(e.habilidade) ? [e.estilo] : [])),
   );
+  /** O dado do soco, para quem não é monge. */
+  const desarmado = efeitos
+    .flatMap((e) => (e.tipo === "desarmado" && vale(e.habilidade) ? [e.dado] : []))
+    .at(-1);
+  const percepcaoPassiva = efeitos.reduce(
+    (n, e) => (e.tipo === "percepcaoPassiva" && vale(e.habilidade) ? n + e.bonus : n),
+    0,
+  );
+  /** O que soma na iniciativa além da Destreza, com a origem. */
+  const naIniciativa = partes.flatMap((parte) =>
+    parte.efeitos.flatMap((e) =>
+      e.tipo === "iniciativa" && vale(e.habilidade)
+        ? [{ valor: (e.bonus ?? 0) + (e.atributo ? mod(e.atributo) : 0), origem: parte.origem }]
+        : [],
+    ),
+  );
   const artesMarciais = efeitos
     .flatMap((e) => (e.tipo === "artesMarciais" && vale(e.habilidade) ? [e.dado] : []))
     .at(-1);
@@ -521,8 +620,10 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   };
 
   // 5. Equipamento e ouro.
-  const grupos = (classe?.equipamento ?? []).map((grupo) => {
-    const salvo = p.equipamento[chaveDoGrupo(classe!.chave, grupo.chave)];
+  const doDono = (dono: typeof classe | typeof antecedente) =>
+    (dono?.equipamento ?? []).map((grupo) => ({ grupo, dono: dono!.chave }));
+  const grupos = [...doDono(classe), ...doDono(antecedente)].map(({ grupo, dono }) => {
+    const salvo = p.equipamento[chaveDoGrupo(dono, grupo.chave)];
     const opcao = grupo.opcoes.length === 1 ? 0 : (salvo?.opcao ?? -1);
     const escolhida = grupo.opcoes[opcao];
     const escolher = escolhida?.escolher;
@@ -535,7 +636,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       ![opcaoDoGrupo.pede, ...opcaoDoGrupo.itens.map((i) => i.item)].some((x) => jaTem.has(x));
     const pronto =
       !!escolhida && !pede(escolhida) && escolhidos.length === (escolher?.quantidade ?? 0);
-    return { semProficiencia: grupo.opcoes.map(pede), chave: grupo.chave, opcoes: grupo.opcoes, opcao, escolher, possiveis, escolhidos, pronto };
+    return { semProficiencia: grupo.opcoes.map(pede), dono, nome: grupo.nome, chave: grupo.chave, opcoes: grupo.opcoes, opcao, escolher, possiveis, escolhidos, pronto };
   });
 
   const dadosDeOuro = classe?.ouroInicial;
@@ -575,7 +676,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       pesada = item.categoria === "armaduras-pesadas";
       comArmadura =
         item.ca.base +
-        Math.min(mod("destreza"), item.ca.maximoDestreza ?? Infinity) +
+        Math.min(mod("destreza"), maximoDaDestreza(item, estilos)) +
         (estilos.has("defesa") ? 1 : 0);
     }
   }
@@ -586,9 +687,21 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const espacosComAjuste = espacos.map((n, i) =>
     Math.max(0, n + somarAjustes(ajustes, `espaco:${i + 1}`)),
   );
+  const custosMaiores = ({ magia, custo = 1, maisForte }: Extract<Efeito, { tipo: "magia" }>) => {
+    const maximo = maisForte?.ate.filter((a) => a.nivel <= p.nivel).at(-1)?.total ?? 0;
+    const circulo = catalogo.magias.find((m) => m.chave === magia)?.circulo ?? 9;
+    if (!maisForte || maisForte.porCirculo < 1) return [];
+    return Array.from({ length: 9 - circulo }, (_, i) => ({
+      circulo: circulo + i + 1,
+      custo: custo + (i + 1) * maisForte.porCirculo,
+    })).filter((x) => x.custo <= maximo);
+  };
+  const escolhidas = escolhas.flatMap((e) =>
+    e.tipo === "magia" && !e.recurso && !e.doGrimorio ? e.validas : [],
+  );
   const magias: MagiaDaFicha[] = [
     ...escolhas.flatMap((e): MagiaDaFicha[] =>
-      e.tipo !== "truque" && e.tipo !== "magia"
+      (e.tipo !== "truque" && e.tipo !== "magia") || e.doGrimorio
         ? []
         : e.validas.map((magia) => ({
             magia,
@@ -596,38 +709,59 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
             recurso: e.recurso,
             soRitual: e.soRituais,
             preparada:
-              e.tipo === "magia" && classe?.conjuracao?.grimorio && e.classe === classe.chave
+              e.tipo === "magia" && classe?.conjuracao?.grimorio && e.grupo === GRUPO_DE_MAGIAS
                 ? "nao"
                 : "sempre",
           })),
     ),
     ...partes.flatMap((parte) =>
       parte.efeitos.flatMap((e): MagiaDaFicha[] =>
-        e.tipo === "magia"
+        // A que já estava no grimório não entra de novo.
+        e.tipo === "magia" && !(e.noGrimorio && escolhidas.includes(e.magia))
           ? [
               {
                 magia: e.magia,
                 fonte:
-                  parte.etapa === "classe" && !e.recurso
+                  parte.etapa === "classe" && !e.recurso && !e.noGrimorio
                     ? (subclasse?.nome ?? parte.origem)
                     : parte.origem,
-                preparada: "sempre",
+                preparada: e.noGrimorio ? "nao" : "sempre",
                 recurso: e.recurso,
+                custo: e.custo,
+                custosMaiores: custosMaiores(e),
                 atributo: e.atributo,
+                soRitual: e.soRitual,
+                semMaterial: e.semMaterial,
               },
             ]
           : [],
       ),
     ),
   ];
-  const sempre = partes.flatMap((parte) =>
-    parte.etapa === "classe"
-      ? parte.efeitos.flatMap((e) => (e.tipo === "magia" && !e.recurso ? [e.magia] : []))
+  /** As do grimório que também saem sem gastar espaço, como as da Assinatura mágica. */
+  const semGastar = escolhas.flatMap((e) =>
+    e.doGrimorio && e.recurso
+      ? e.validas.map((magia) => ({ magia, recurso: e.recurso!, semprePronta: !!e.semprePronta }))
       : [],
   );
+  const sempre = [
+    ...partes.flatMap((parte) =>
+      parte.etapa === "classe"
+        ? parte.efeitos.flatMap((e) =>
+            e.tipo === "magia" && !e.recurso && !e.noGrimorio && !e.soRitual ? [e.magia] : [],
+          )
+        : [],
+    ),
+    ...semGastar.filter((s) => s.semprePronta).map((s) => s.magia),
+  ];
   // O paladino e o patrulheiro só conjuram a partir do 2º nível.
-  const conjuracao = classe?.conjuracao && espacos.length > 0
-    ? montarConjuracao(classe.chave, classe.conjuracao, espacosComAjuste, sempre)
+  const conjuracao = conjurador?.conjuracao && espacos.length > 0
+    ? montarConjuracao(
+        conjurador.conjuracao.lista ?? conjurador.chave,
+        conjurador.conjuracao,
+        espacosComAjuste,
+        sempre,
+      )
     : null;
 
   function montarConjuracao(
@@ -646,9 +780,18 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     const conhecidas = escolhas.filter(
       (e) => e.tipo === "magia" && !e.recurso && e.grupo === GRUPO_DE_MAGIAS,
     );
-    const noGrimorio = conhecidas.flatMap((e) => e.validas);
+    const noGrimorio = [
+      ...new Set([
+        ...conhecidas.flatMap((e) => e.validas),
+        ...efeitos.flatMap((e) => (e.tipo === "magia" && e.noGrimorio ? [e.magia] : [])),
+      ]),
+    ];
     const nivelQueConta = dados.metade ? Math.floor(p.nivel / 2) : p.nivel;
     return {
+      /** De qual classe é a lista. A do Cavaleiro Arcano é a de mago. */
+      daLista: chaveDaClasse,
+      /** O nome da classe ou da subclasse que dá a conjuração. */
+      fonte: conjurador!.nome,
       atributo: dados.atributo,
       prepara: dados.prepara,
       metade: !!dados.metade,
@@ -681,7 +824,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const atributosDeMagia = new Set<keyof Atributos>();
   if (conjuracao) atributosDeMagia.add(conjuracao.atributo);
   for (const { tipo, classe: lista, validas, etapaDeOrigem } of escolhas) {
-    if (tipo === "truque" && lista && validas.length > 0 && etapaDeOrigem !== "classe") {
+    if ((tipo === "truque" || tipo === "magia") && lista && validas.length > 0 && etapaDeOrigem !== "classe") {
       atributosDeMagia.add(ATRIBUTO_DA_LISTA[lista]);
     }
   }
@@ -727,7 +870,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   if (faltamConhecidas > 0) {
     falta(
       "magias",
-      `${classe?.conjuracao?.grimorio ? "Grimório" : `Magias de ${classe?.nome.toLowerCase()}`}: ${faltamConhecidas === 1 ? "falta 1" : `faltam ${faltamConhecidas}`}.`,
+      `${classe?.conjuracao?.grimorio ? "Grimório" : `Magias de ${conjurador?.nome.toLowerCase()}`}: ${faltamConhecidas === 1 ? "falta 1" : `faltam ${faltamConhecidas}`}.`,
     );
   }
 
@@ -739,20 +882,29 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       continue;
     }
     if (escolha.problema) {
-      rever(escolha.etapa, `Nível ${escolha.chave.split("-")[1]}: ${escolha.problema}`);
+      rever(escolha.etapa, `${escolha.nivel ? `Nível ${escolha.nivel}` : escolha.titulo}: ${escolha.problema}`);
       continue;
     }
     if (diferenca === 0) continue;
     if (escolha.tipo === "melhoria") {
-      const nivel = escolha.chave.split("-")[1];
-      falta(escolha.etapa, `Nível ${nivel}: escolha o atributo ou o talento.`);
+      falta(
+        escolha.etapa,
+        escolha.soTalento
+          ? `${escolha.titulo}: escolha o talento.`
+          : `Nível ${escolha.nivel}: escolha o atributo ou o talento.`,
+      );
       continue;
     }
     if (diferenca < 0) {
       rever(escolha.etapa, `${escolha.titulo}: desmarque ${-diferenca}.`);
     } else if (escolha.invalidas.length > 0 && escolha.tipo !== "subclasse") {
       const nomes = escolha.invalidas.map((c) => nomeDaResposta(c, escolha, catalogo));
-      rever(escolha.etapa, `${escolha.titulo}: ${juntar(nomes)} ${nomes.length > 1 ? "não valem" : "não vale"} mais. Escolha de novo.`);
+      const origem = escolha.opcoes.find((o) => escolha.invalidas.includes(o.chave))?.jaTem;
+      const motivo =
+        nomes.length === 1 && origem
+          ? `${nomes[0]} agora já vem de ${origem}. Escolha outra.`
+          : `${juntar(nomes)} ${nomes.length > 1 ? "não valem" : "não vale"} mais. Escolha de novo.`;
+      rever(escolha.etapa, `${escolha.titulo}: ${motivo}`);
     } else {
       falta(escolha.etapa, `${escolha.titulo}: ${diferenca === 1 ? "falta 1" : `faltam ${diferenca}`}.`);
     }
@@ -766,7 +918,12 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       (p.ouroRolado ? rever : falta)("equipamento", texto);
     }
   } else {
-    if (grupos.some((g) => !g.pronto)) falta("equipamento", `Escolha o equipamento de ${classe.nome}.`);
+    const semEscolher = grupos.find((g) => !g.pronto);
+    if (semEscolher) {
+      const dono = semEscolher.dono === classe.chave ? classe : antecedente!;
+      const qual = semEscolher.nome ?? nomeDoGrupo(semEscolher.chave);
+      falta("equipamento", `Escolha o equipamento de ${dono.nome}: ${qual.toLowerCase()}.`);
+    }
     if (!antecedente) falta("equipamento", "Escolha o antecedente para saber o ouro.");
     else if (ouro === null) falta("equipamento", "Digite o ouro do antecedente.");
     else if (!Number.isInteger(ouro) || ouro < 0 || ouro > 100000) {
@@ -787,9 +944,30 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const deslocamento = efeitos.reduce((d, e) => (e.tipo === "deslocamento" ? e.metros : d), 0);
   const maisRapido = efeitos.reduce((n, e) => {
     if (e.tipo !== "deslocamentoExtra" || !vale(e.habilidade)) return n;
-    const atrapalha = e.semArmadura ? comArmadura !== null || escudo > 0 : pesada;
+    const atrapalha = e.semArmadura
+      ? comArmadura !== null || escudo > 0
+      : pesada && !e.comPesada;
     return atrapalha ? n : n + e.metros;
   }, 0);
+
+  // O que cada talento pede, sem contar o que ele mesmo dá.
+  const foraDasRegras = (talento: Doc<"talentos">) => {
+    const semEle = partes.filter((parte) => parte.origem !== talento.nome);
+    return avisoDoTalento(talento, atributos, {
+      proficiencias: [
+        ...semEle.flatMap((x) => x.efeitos.flatMap((e) => (e.tipo === "proficiencia" ? [e.em] : []))),
+      ],
+      conjura: !!conjuracao || magias.some((m) => m.fonte !== talento.nome),
+      nomeDe: (chave) => nomeDe(chave, catalogo),
+    });
+  };
+  for (const e of escolhas) {
+    if (e.tipo !== "melhoria") continue;
+    e.opcoes = e.opcoes.map((o) => ({
+      ...o,
+      aviso: foraDasRegras(catalogo.talentos.find((t) => t.chave === o.chave)!) || undefined,
+    }));
+  }
 
   return {
     nivel: p.nivel,
@@ -809,11 +987,17 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     aumentoDosNiveis,
     /** Talentos que o personagem pegou sem cumprir o que pedem. */
     talentosForaDasRegras: talentos.flatMap((t) => {
-      const motivo = avisoDoTalento(t, atributos);
+      const motivo = foraDasRegras(t);
       return motivo ? [{ origem: t.nome, motivo }] : [];
     }),
     /** Magias da classe, da raça e das escolhas, prontas para ir para a aba Magias. */
     magias,
+    semGastar,
+    usosExtras,
+    soComExtras,
+    percepcaoPassiva,
+    naIniciativa,
+    desarmado,
     semTreino,
     somaNasResistencias,
     estilos,
@@ -834,7 +1018,10 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       partes.filter((x) => x.efeitos.some((e) => e.tipo === "pvPorNivel")).map((x) => x.origem),
     ),
     ca,
-    iniciativa: mod("destreza") + semTreino("destreza"),
+    iniciativa:
+      mod("destreza") +
+      semTreino("destreza") +
+      naIniciativa.reduce((n, i) => n + i.valor, 0),
     deslocamento: deslocamento || null,
     /** Com o que se ganha no começo, para a revisão. */
     deslocamentoInicial: deslocamento ? deslocamento + maisRapido : null,
@@ -857,6 +1044,43 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
 }
 
 export type FichaMontada = ReturnType<typeof montarFicha>;
+
+/** Quanto de Destreza a armadura deixa somar. */
+export const maximoDaDestreza = (
+  { ca, categoria }: Pick<Doc<"itens">, "ca" | "categoria">,
+  estilos: Set<string>,
+) => {
+  const maximo = (ca && "base" in ca ? ca.maximoDestreza : undefined) ?? Infinity;
+  const treinou = categoria === "armaduras-medias" && estilos.has("armadura-media");
+  return treinou ? Math.max(3, maximo) : maximo;
+};
+
+/**
+ * Quem ganharia a mesma perícia ou ferramenta do antecedente e de outro lugar
+ * escolhe outra do mesmo tipo.
+ */
+function marcarRepetidas(partes: Parte[], catalogo: Catalogo) {
+  const antecedente = partes.find((parte) => parte.etapa === "pericias");
+  if (!antecedente) return;
+  const dadas = (parte: Parte) =>
+    parte.efeitos.flatMap((e) => (e.tipo === "proficiencia" ? [e.em] : []));
+  const deOutros = new Set(partes.flatMap((parte) => (parte === antecedente ? [] : dadas(parte))));
+  const ferramentas = itensDaCategoria("ferramentas", catalogo).map((i) => i.chave);
+  const novas = dadas(antecedente).flatMap((em): Escolha[] => {
+    const ehPericia = em in pericias;
+    if (!deOutros.has(em) || (!ehPericia && !ferramentas.includes(em))) return [];
+    return [
+      {
+        chave: `repetida-${em}`,
+        titulo: `Outra ${ehPericia ? "perícia" : "ferramenta"}, porque ${nomeDe(em, catalogo)} veio duas vezes`,
+        tipo: ehPericia ? "pericia" : "ferramenta",
+        quantas: 1,
+        ...(ehPericia ? { opcoes: Object.keys(pericias) } : { categorias: ["ferramentas"] }),
+      },
+    ];
+  });
+  antecedente.escolhas = [...antecedente.escolhas, ...novas];
+}
 
 function soEfeitos({ efeitos, escolhas }: { efeitos: Efeito[]; escolhas: Escolha[] }) {
   return { efeitos, escolhas };
@@ -883,18 +1107,21 @@ type ComParte = { escolha: Escolha; parte: Parte };
 function montarTroca(
   comum: Omit<EscolhaPronta, "opcoes" | "validas" | "faltam" | "invalidas">,
   { grupo }: Escolha,
-  troca: { tinha: string[]; resposta: string[] } | undefined,
+  troca: { tinha: string[]; resposta: string[]; onde?: string } | undefined,
   todas: ComParte[],
   opcoesDaEscolha: (escolha: Escolha) => OpcaoPronta[],
   tem: (chave: string) => boolean,
 ): EscolhaPronta {
-  const { tinha = [], resposta = [] } = troca ?? {};
+  const { tinha = [], resposta = [], onde } = troca ?? {};
   const [sai, entra] = resposta;
   const doGrupo = todas.filter((t) => t.escolha.grupo === grupo && t.escolha.tipo !== "troca");
   const porChave = new Map<string, OpcaoPronta>();
   for (const { escolha } of doGrupo) {
     // Os segredos mágicos do bardo trazem magias de outras listas, mas a troca é só pela dele.
-    const daClasse = escolha.tipo !== "magia" || !!escolha.classe;
+    // E, para quem tem escolas certas, a que entra segue a mesma regra da que sai.
+    const daClasse =
+      (escolha.tipo !== "magia" || !!escolha.classe) &&
+      (!doGrupo.some((t) => t.escolha.escolas) || !onde || escolha.chave === onde);
     for (const o of opcoesDaEscolha(escolha)) if (daClasse) porChave.set(o.chave, o);
   }
   const nomes = new Map(
@@ -930,6 +1157,8 @@ function opcoesDe(
   const deIdioma = idiomas.map((idioma) => ({ chave: idioma, nome: idioma, resumo: "" }));
   const deChaves = (chaves: string[]) =>
     chaves.map((chave) => ({ chave, nome: nomeDe(chave, catalogo), resumo: "" }));
+  const daCategoria = (categorias: string[] = []) =>
+    categorias.flatMap((c) => itensDaCategoria(c, catalogo).map((i) => i.chave));
 
   switch (escolha.tipo) {
     case "idioma":
@@ -938,7 +1167,9 @@ function opcoesDe(
       return [...deIdioma, ...deChaves(itensDaCategoria("ferramentas", catalogo).map((i) => i.chave))];
     case "pericia":
     case "ferramenta":
-      return deChaves(escolha.opcoes ?? []);
+      return deChaves([...new Set([...(escolha.opcoes ?? []), ...daCategoria(escolha.categorias)])]);
+    case "pericia-ou-ferramenta":
+      return deChaves([...Object.keys(pericias), ...daCategoria(["ferramentas"])]);
     case "especializacao": {
       const chaves = [...jaTem.keys()].filter((c) =>
         escolha.opcoes ? escolha.opcoes.includes(c) : c in pericias || c === "ferramentas-de-ladrao",
@@ -954,6 +1185,8 @@ function opcoesDe(
         const magias = (escolha.efeitosPorOpcao?.[chave] ?? []).flatMap((e) =>
           e.tipo === "magia" && !e.nivel ? [nomeDaResposta(e.magia, { opcoes: [], tipo: "truque" }, catalogo)] : [],
         );
+        const escrito = escolha.nomes?.[chave];
+        if (escrito) return { chave, ...escrito };
         return {
           chave,
           nome: nomeDaOpcao(chave),
@@ -969,13 +1202,19 @@ function opcoesDe(
       return [];
     case "truque":
       return catalogo.magias
-        .filter((m) => m.circulo === 0 && (!escolha.classe || m.classes.includes(escolha.classe)))
+        .filter(
+          (m) =>
+            m.circulo === 0 &&
+            (!escolha.classe || m.classes.includes(escolha.classe)) &&
+            (!escolha.comAtaque || (!!m.ataque && !m.ataque.resiste)),
+        )
         .map(({ chave, nome, resumo }) => ({ chave, nome, resumo }));
     case "magia": {
-      const { classe: lista, circulo, soRituais } = escolha;
+      const { classe: lista, circulo, soRituais, escolas } = escolha;
       return catalogo.magias
         .filter((m) => {
           if (soRituais && !m.ritual) return false;
+          if (escolas && !escolas.includes(m.escola)) return false;
           if (lista && !m.classes.includes(lista) && !listaExtra.includes(m.chave)) return false;
           if (circulo) return m.circulo === circulo;
           // Os segredos mágicos do bardo também valem para truques.
