@@ -67,7 +67,8 @@ export function usosNoNivel(
 function agoraDe(dados: Doc<"habilidades"> | undefined, ficha: FichaMontada) {
   const { nivel, proficiencia, mod } = ficha;
   const partes = [
-    valorNoNivel(dados, nivel),
+    // O dado do talento é o menor: a tabela é a de quem tem a habilidade pela classe.
+    !ficha.soComExtras.has(dados?.chave ?? "") && valorNoNivel(dados, nivel),
     dados?.cd && `CD ${8 + proficiencia + Math.max(...[dados.cd].flat().map(mod))}`,
     semLimiteNoNivel(dados, nivel) && "sem limite de usos",
   ].filter(Boolean);

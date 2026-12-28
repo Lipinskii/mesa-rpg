@@ -7,6 +7,7 @@ import { categorias } from "./dados/categorias";
 import { classes, subclasses } from "./dados/classes";
 import { habilidades } from "./dados/habilidades";
 import { itens } from "./dados/itens";
+import { FONTE_DO_LIVRO, livroDoJogador } from "./dados/livroDoJogador";
 import { magias } from "./dados/magias";
 import { racas } from "./dados/racas";
 import { talentos } from "./dados/talentos";
@@ -27,11 +28,16 @@ type Tabela =
   | "antecedentes"
   | "talentos";
 
-async function carregar(ctx: MutationCtx, tabela: Tabela, linhas: { chave: string }[]) {
+async function carregar(
+  ctx: MutationCtx,
+  tabela: Tabela,
+  linhas: { chave: string }[],
+  fonte = FONTE,
+) {
   let novos = 0;
   for (const dados of linhas) {
     // O schema confere o formato de cada linha na hora de gravar.
-    const linha = { ...dados, fonte: FONTE, arquivado: false } as never;
+    const linha = { ...dados, fonte, arquivado: false } as never;
     const atual = await ctx.db
       .query(tabela)
       .withIndex("por_chave", (q) => q.eq("campanhaId", undefined).eq("chave", dados.chave))
@@ -40,7 +46,7 @@ async function carregar(ctx: MutationCtx, tabela: Tabela, linhas: { chave: strin
     if (!atual) {
       await ctx.db.insert(tabela, linha);
       novos++;
-    } else if (atual.fonte === FONTE && !atual.editado) {
+    } else if (atual.fonte === fonte && !atual.editado) {
       await ctx.db.replace(atual._id, linha);
     }
   }
@@ -50,7 +56,12 @@ async function carregar(ctx: MutationCtx, tabela: Tabela, linhas: { chave: strin
 export const semear = internalMutation({
   args: {},
   handler: async (ctx) => {
+    let doLivro = 0;
+    for (const [tabela, linhas] of Object.entries(livroDoJogador)) {
+      doLivro += await carregar(ctx, tabela as Tabela, linhas, FONTE_DO_LIVRO);
+    }
     const novos =
+      doLivro +
       (await carregar(ctx, "racas", racas)) +
       (await carregar(ctx, "habilidades", habilidades)) +
       (await carregar(ctx, "classes", classes)) +
