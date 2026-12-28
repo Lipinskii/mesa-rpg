@@ -2,6 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
+import { tirarPersonagem } from "./apoioDoCombate";
 import { gerarCodigo, normalizarCodigo } from "./codigo";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 
@@ -135,6 +136,7 @@ export const sair = mutation({
       .collect();
     for (const ficha of fichas) {
       if (ficha.campanhaId === args.campanhaId) {
+        await tirarPersonagem(ctx, ficha._id);
         await ctx.db.patch("personagens", ficha._id, { campanhaId: undefined });
       }
     }

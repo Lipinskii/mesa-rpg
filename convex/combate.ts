@@ -1,0 +1,376 @@
+import { ConvexError, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { avancar, combateDa, combatentesDe, tirar } from "./apoioDoCombate";
+import { catalogoDoPersonagem } from "./catalogo";
+import { exigirDono, exigirParticipacao } from "./permissoes";
+import { somarAjustes } from "./regras/ajustes";
+import {
+  ACABOU_DE_MUDAR,
+  MAXIMO_DE_COMBATENTES,
+  conhecido,
+  estadoDe,
+  nomeDoTurno,
+  nomesDoGrupo,
+  ordemDoCombate,
+  primeiraVez,
+  vezAnterior,
+  vezSeguinte,
+} from "./regras/combate";
+import { montarFicha } from "./regras/ficha";
+
+const ACABOU = "Este combate já terminou.";
+
+const inteiro = (n: number, de: number, ate: number) => Number.isInteger(n) && n >= de && n <= ate;
+
+async function exigirCombate(ctx: QueryCtx, combateId: Id<"combates">) {
+  const combate = await ctx.db.get("combates", combateId);
+  if (!combate) throw new ConvexError(ACABOU);
+  const { papel, usuarioId } = await exigirParticipacao(ctx, combate.campanhaId);
+  return { combate, papel, usuarioId };
+}
+
+async function exigirMestre(ctx: QueryCtx, combateId: Id<"combates">) {
+  const { combate, papel } = await exigirCombate(ctx, combateId);
+  if (papel !== "mestre") throw new ConvexError("Só o mestre pode fazer isso.");
+  return combate;
+}
+
+async function exigirCombatente(ctx: QueryCtx, id: Id<"combatentes">) {
+  const combatente = await ctx.db.get("combatentes", id);
+  if (!combatente) throw new ConvexError("Ele não está mais no combate.");
+  return combatente;
+}
+
+const fichasDa = async (ctx: QueryCtx, campanhaId: Id<"campanhas">) =>
+  (
+    await ctx.db
+      .query("personagens")
+      .withIndex("por_campanha", (q) => q.eq("campanhaId", campanhaId))
+      .take(MAXIMO_DE_COMBATENTES)
+  ).filter((p) => p.estado === "pronto");
+
+async function fichaDe(ctx: QueryCtx, personagem: Doc<"personagens">) {
+  const ficha = montarFicha(personagem, await catalogoDoPersonagem(ctx, personagem));
+  const maximo = ficha.pv ?? 1;
+  return {
+    bonus: ficha.iniciativa + somarAjustes(personagem.ajustes, "iniciativa"),
+    estado: estadoDe(Math.min(personagem.pvAtual ?? maximo, maximo), maximo),
+  };
+}
+
+async function incluirPersonagem(
+  ctx: MutationCtx,
+  combateId: Id<"combates">,
+  grupo: number,
+  personagem: Doc<"personagens">,
+) {
+  await ctx.db.insert("combatentes", {
+    combateId,
+    tipo: "personagem",
+    nome: personagem.nome,
+    personagemId: personagem._id,
+    bonus: (await fichaDe(ctx, personagem)).bonus,
+    grupo,
+  });
+}
+
+/** Abre a preparação, já com todas as fichas prontas da campanha. */
+export const comecar = mutation({
+  args: { campanhaId: v.id("campanhas") },
+  handler: async (ctx, { campanhaId }) => {
+    const { papel } = await exigirParticipacao(ctx, campanhaId);
+    if (papel !== "mestre") throw new ConvexError("Só o mestre pode fazer isso.");
+    if (await combateDa(ctx, campanhaId)) return;
+    const fichas = await fichasDa(ctx, campanhaId);
+    const combateId = await ctx.db.insert("combates", {
+      campanhaId,
+      estado: "preparando",
+      rodada: 0,
+      proximoGrupo: fichas.length,
+    });
+    for (const [grupo, ficha] of fichas.entries()) {
+      await incluirPersonagem(ctx, combateId, grupo, ficha);
+    }
+  },
+});
+
+/** Para quem chegou depois, ou tinha sido tirado. */
+export const trazer = mutation({
+  args: { combateId: v.id("combates"), personagemId: v.id("personagens") },
+  handler: async (ctx, { combateId, personagemId }) => {
+    const combate = await exigirMestre(ctx, combateId);
+    const personagem = await ctx.db.get("personagens", personagemId);
+    if (personagem?.campanhaId !== combate.campanhaId || personagem.estado !== "pronto") {
+      throw new ConvexError("Esta ficha não está mais na campanha.");
+    }
+    const combatentes = await combatentesDe(ctx, combateId);
+    if (combatentes.some((c) => c.personagemId === personagemId)) return;
+    if (combatentes.length >= MAXIMO_DE_COMBATENTES) throw new ConvexError("O combate está cheio.");
+    await incluirPersonagem(ctx, combateId, combate.proximoGrupo, personagem);
+    await ctx.db.patch("combates", combateId, { proximoGrupo: combate.proximoGrupo + 1 });
+  },
+});
+
+export const adicionarInimigos = mutation({
+  args: {
+    combateId: v.id("combates"),
+    nome: v.string(),
+    quantidade: v.number(),
+    pv: v.number(),
+    ca: v.optional(v.number()),
+    iniciativa: v.optional(v.number()),
+    juntos: v.boolean(),
+    escondido: v.boolean(),
+  },
+  handler: async (ctx, { combateId, quantidade, pv, ca, iniciativa, juntos, escondido, ...args }) => {
+    const combate = await exigirMestre(ctx, combateId);
+    const nome = args.nome.trim().replace(/\s+/g, " ");
+    if (nome === "" || nome.length > 40) throw new ConvexError("Dê um nome de até 40 letras.");
+    if (!inteiro(quantidade, 1, 20)) throw new ConvexError("A quantidade vai de 1 a 20.");
+    if (!inteiro(pv, 1, 9999)) throw new ConvexError("Os pontos de vida vão de 1 a 9999.");
+    if (ca !== undefined && !inteiro(ca, 1, 99)) throw new ConvexError("A CA vai de 1 a 99.");
+    if (iniciativa !== undefined && !inteiro(iniciativa, -20, 99)) {
+      throw new ConvexError("A iniciativa vai de −20 a 99.");
+    }
+    const combatentes = await combatentesDe(ctx, combateId);
+    if (combatentes.length + quantidade > MAXIMO_DE_COMBATENTES) {
+      throw new ConvexError("O combate está cheio.");
+    }
+    const nomes = nomesDoGrupo(nome, quantidade, combatentes.map((c) => c.nome));
+    for (const [i, nomeDele] of nomes.entries()) {
+      await ctx.db.insert("combatentes", {
+        combateId,
+        tipo: "inimigo",
+        nome: nomeDele,
+        iniciativa,
+        bonus: 0,
+        grupo: combate.proximoGrupo + (juntos ? 0 : i),
+        pv,
+        pvMaximo: pv,
+        ca,
+        escondido,
+      });
+    }
+    await ctx.db.patch("combates", combateId, {
+      proximoGrupo: combate.proximoGrupo + (juntos ? 1 : quantidade),
+    });
+  },
+});
+
+/** O jogador digita o que saiu no d20; o bônus vem da ficha. */
+export const rolar = mutation({
+  args: { combatenteId: v.id("combatentes"), d20: v.number() },
+  handler: async (ctx, { combatenteId, d20 }) => {
+    const combatente = await exigirCombatente(ctx, combatenteId);
+    if (!combatente.personagemId) throw new ConvexError("Só o mestre pode fazer isso.");
+    const personagem = await exigirDono(ctx, combatente.personagemId);
+    const combate = await ctx.db.get("combates", combatente.combateId);
+    if (!combate) throw new ConvexError(ACABOU);
+    if (!inteiro(d20, 1, 20)) throw new ConvexError("Digite o que saiu no d20, de 1 a 20.");
+    if (combate.estado === "rodando" && combatente.iniciativa !== undefined) {
+      throw new ConvexError("O combate já começou. Para mudar, peça ao mestre.");
+    }
+    const { bonus } = await fichaDe(ctx, personagem);
+    await ctx.db.patch("combatentes", combatenteId, { iniciativa: d20 + bonus, bonus });
+  },
+});
+
+/** O mestre escreve o total, para um inimigo ou para corrigir alguém. Vale para o grupo. */
+export const definirIniciativa = mutation({
+  args: { combatenteId: v.id("combatentes"), total: v.number() },
+  handler: async (ctx, { combatenteId, total }) => {
+    const { combateId, grupo } = await exigirCombatente(ctx, combatenteId);
+    await exigirMestre(ctx, combateId);
+    if (!inteiro(total, -20, 99)) throw new ConvexError("A iniciativa vai de −20 a 99.");
+    for (const c of await combatentesDe(ctx, combateId)) {
+      if (c.grupo === grupo) await ctx.db.patch("combatentes", c._id, { iniciativa: total });
+    }
+  },
+});
+
+export const iniciar = mutation({
+  args: { combateId: v.id("combates") },
+  handler: async (ctx, { combateId }) => {
+    const combate = await exigirMestre(ctx, combateId);
+    if (combate.estado === "rodando") return;
+    const vez = primeiraVez(ordemDoCombate(await combatentesDe(ctx, combateId)));
+    if (vez === undefined) throw new ConvexError("Ninguém tem iniciativa ainda.");
+    await ctx.db.patch("combates", combateId, { estado: "rodando", rodada: 1, vez });
+  },
+});
+
+const naVez = { combateId: v.id("combates"), vez: v.optional(v.number()), rodada: v.number() };
+
+/** Quem está agindo ou o mestre. "vez" e "rodada" evitam que um toque duplo pule alguém. */
+export const passar = mutation({
+  args: naVez,
+  handler: async (ctx, { combateId, vez, rodada }) => {
+    const { combate, papel, usuarioId } = await exigirCombate(ctx, combateId);
+    if (combate.estado !== "rodando") throw new ConvexError("O combate ainda não começou.");
+    if (combate.vez !== vez || combate.rodada !== rodada) throw new ConvexError(ACABOU_DE_MUDAR);
+    if (papel !== "mestre") {
+      const daVez = (await combatentesDe(ctx, combateId)).find((c) => c.grupo === vez);
+      const ficha = daVez?.personagemId && (await ctx.db.get("personagens", daVez.personagemId));
+      if (!ficha || ficha.donoId !== usuarioId) throw new ConvexError("Não é a sua vez.");
+    }
+    await avancar(ctx, combate);
+  },
+});
+
+export const voltar = mutation({
+  args: naVez,
+  handler: async (ctx, { combateId, vez, rodada }) => {
+    const combate = await exigirMestre(ctx, combateId);
+    if (combate.vez !== vez || combate.rodada !== rodada) throw new ConvexError(ACABOU_DE_MUDAR);
+    const ordem = ordemDoCombate(await combatentesDe(ctx, combateId));
+    await ctx.db.patch("combates", combateId, vezAnterior(ordem, { vez: combate.vez, rodada }));
+  },
+});
+
+export const mudarVida = mutation({
+  args: {
+    combatenteId: v.id("combatentes"),
+    acao: v.union(v.literal("dano"), v.literal("cura")),
+    quantidade: v.number(),
+  },
+  handler: async (ctx, { combatenteId, acao, quantidade }) => {
+    const c = await exigirCombatente(ctx, combatenteId);
+    await exigirMestre(ctx, c.combateId);
+    if (c.tipo !== "inimigo") throw new ConvexError("O PV do personagem fica na ficha dele.");
+    if (!inteiro(quantidade, 1, 9999)) throw new ConvexError("Use um número inteiro, de 1 a 9999.");
+    const maximo = c.pvMaximo ?? 1;
+    const pv = (c.pv ?? maximo) + (acao === "dano" ? -quantidade : quantidade);
+    await ctx.db.patch("combatentes", combatenteId, { pv: Math.max(0, Math.min(maximo, pv)) });
+  },
+});
+
+/** Revelar com o combate rodando já põe o inimigo na lista dos jogadores. */
+export const esconder = mutation({
+  args: { combatenteId: v.id("combatentes"), escondido: v.boolean(), grupoTodo: v.boolean() },
+  handler: async (ctx, { combatenteId, escondido, grupoTodo }) => {
+    const combatente = await exigirCombatente(ctx, combatenteId);
+    const combate = await exigirMestre(ctx, combatente.combateId);
+    if (combatente.tipo !== "inimigo") throw new ConvexError("Só inimigos podem ser escondidos.");
+    for (const c of await combatentesDe(ctx, combate._id)) {
+      if (c._id !== combatenteId && !(grupoTodo && c.grupo === combatente.grupo)) continue;
+      const apareceu = c.apareceu || (!escondido && combate.estado === "rodando");
+      await ctx.db.patch("combatentes", c._id, { escondido, apareceu });
+    }
+  },
+});
+
+/** Cada um passa a ter o próprio turno, com a mesma iniciativa até o mestre mudar. */
+export const separar = mutation({
+  args: { combateId: v.id("combates"), grupo: v.number() },
+  handler: async (ctx, { combateId, grupo }) => {
+    const combate = await exigirMestre(ctx, combateId);
+    const membros = (await combatentesDe(ctx, combateId)).filter((c) => c.grupo === grupo);
+    for (const [i, c] of membros.slice(1).entries()) {
+      await ctx.db.patch("combatentes", c._id, { grupo: combate.proximoGrupo + i });
+    }
+    await ctx.db.patch("combates", combateId, {
+      proximoGrupo: combate.proximoGrupo + Math.max(0, membros.length - 1),
+    });
+  },
+});
+
+export const remover = mutation({
+  args: { combatenteId: v.id("combatentes") },
+  handler: async (ctx, { combatenteId }) => {
+    const combatente = await exigirCombatente(ctx, combatenteId);
+    await exigirMestre(ctx, combatente.combateId);
+    await tirar(ctx, combatente);
+  },
+});
+
+export const encerrar = mutation({
+  args: { combateId: v.id("combates") },
+  handler: async (ctx, { combateId }) => {
+    await exigirMestre(ctx, combateId);
+    for (const c of await combatentesDe(ctx, combateId)) await ctx.db.delete("combatentes", c._id);
+    await ctx.db.delete("combates", combateId);
+  },
+});
+
+/** Tudo, só para o mestre. Nulo quando não há combate. */
+export const doMestre = query({
+  args: { campanhaId: v.id("campanhas") },
+  handler: async (ctx, { campanhaId }) => {
+    const { papel } = await exigirParticipacao(ctx, campanhaId);
+    if (papel !== "mestre") throw new ConvexError("Só o mestre vê isto.");
+    const combate = await combateDa(ctx, campanhaId);
+    if (!combate) return null;
+    const combatentes = await combatentesDe(ctx, combate._id);
+    const noCombate = new Set(combatentes.map((c) => c.personagemId));
+    const fora = (await fichasDa(ctx, campanhaId))
+      .filter((p) => !noCombate.has(p._id))
+      .map((p) => ({ personagemId: p._id, nome: p.nome }));
+    return { combate, combatentes, fora };
+  },
+});
+
+/** O que o jogador pode saber. Nenhum número dos inimigos é enviado. */
+export const doJogador = query({
+  args: { campanhaId: v.id("campanhas") },
+  handler: async (ctx, { campanhaId }) => {
+    const { usuarioId } = await exigirParticipacao(ctx, campanhaId);
+    const combate = await combateDa(ctx, campanhaId);
+    if (!combate) return null;
+
+    const combatentes = [];
+    for (const c of await combatentesDe(ctx, combate._id)) {
+      const personagem = c.personagemId && (await ctx.db.get("personagens", c.personagemId));
+      const ficha = personagem && (await fichaDe(ctx, personagem));
+      combatentes.push({
+        ...c,
+        nome: personagem ? personagem.nome : c.nome,
+        meu: !!personagem && personagem.donoId === usuarioId,
+        bonus: ficha && c.iniciativa === undefined ? ficha.bonus : c.bonus,
+        estado: ficha ? ficha.estado : estadoDe(c.pv ?? 1, c.pvMaximo ?? 1),
+      });
+    }
+
+    const rodando = combate.estado === "rodando";
+    const ordem = ordemDoCombate(combatentes);
+    const daVez = ordem.find((t) => t.grupo === combate.vez);
+    // Quem está agindo: personagem aparece sempre; inimigo, só se já for conhecido.
+    const vistos = (daVez?.membros ?? []).filter((c) => c.tipo === "personagem" || conhecido(c));
+    const depois = rodando && daVez ? vezSeguinte(ordem, combate).vez : undefined;
+
+    return {
+      combateId: combate._id,
+      estado: combate.estado,
+      rodada: combate.rodada,
+      /** Nulo é "Vez do mestre". */
+      agindo: vistos.length > 0 ? nomeDoTurno(vistos.map((c) => c.nome)) : null,
+      meus: combatentes
+        .filter((c) => c.meu)
+        .map((c) => ({
+          combatenteId: c._id,
+          personagemId: c.personagemId!,
+          nome: c.nome,
+          bonus: c.bonus,
+          iniciativa: c.iniciativa ?? null,
+          // Só quem está na vez recebe o que precisa para terminar o turno.
+          vez: rodando && c.grupo === combate.vez ? combate.vez : null,
+          proximo: c.grupo === depois && c.grupo !== combate.vez,
+        })),
+      lista: rodando
+        ? ordem.flatMap((t) =>
+            t.membros
+              .filter((c) => conhecido(c) || (vistos.includes(c)))
+              .map((c) => ({
+                id: c._id,
+                nome: c.nome,
+                meu: c.meu,
+                inimigo: c.tipo === "inimigo",
+                estado: c.estado,
+                agindo: t === daVez,
+              })),
+          )
+        : [],
+    };
+  },
+});

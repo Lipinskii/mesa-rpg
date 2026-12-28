@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { camposDoCombatente } from "./dados/combate";
 import { camposDaCriacao, vAjuste, vEstadoDoDescanso } from "./dados/personagem";
 import {
   camposComuns,
@@ -181,4 +182,17 @@ export default defineSchema({
     propria: v.optional(vPoderProprio), // aí "magia" fica vazio
     removidoEm: v.optional(v.number()),
   }).index("por_personagem", ["personagemId"]),
+
+  // Um por campanha. Encerrar apaga.
+  combates: defineTable({
+    campanhaId: v.id("campanhas"),
+    estado: v.union(v.literal("preparando"), v.literal("rodando")),
+    rodada: v.number(),
+    vez: v.optional(v.number()), // o grupo de quem está agindo
+    proximoGrupo: v.number(),
+  }).index("por_campanha", ["campanhaId"]),
+
+  combatentes: defineTable(camposDoCombatente)
+    .index("por_combate", ["combateId"])
+    .index("por_personagem", ["personagemId"]),
 });

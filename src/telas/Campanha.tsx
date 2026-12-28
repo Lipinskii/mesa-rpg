@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
+import AvisoDeCombate from './combate/AvisoDeCombate'
+import ModoCombate from './combate/ModoCombate'
 import { FichasParaOMestre, Grupo } from './FichasDaCampanha'
 import PersonagensNaCampanha from './PersonagensNaCampanha'
 
@@ -52,6 +54,10 @@ function Campanha() {
     <>
       <Link to="/">Voltar para as minhas campanhas</Link>
       <h1>{nome}</h1>
+
+      {papel === 'mestre'
+        ? <ModoCombate campanhaId={id as Id<'campanhas'>} />
+        : <AvisoDeCombate campanhaId={id as Id<'campanhas'>} />}
 
       {codigo && (
         <section className="cartao">

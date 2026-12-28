@@ -1,0 +1,66 @@
+.combate { display: flex; flex-direction: column; gap: 18px; }
+.combate h1 { color: var(--texto); font-size: 34px; }
+.combate label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+.combate .marcar { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
+.combate .marcar input { flex-shrink: 0; width: 22px; min-height: 0; height: 22px; accent-color: var(--destaque); }
+.topo-do-combate { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.topo-do-combate a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1.5px solid var(--texto-suave);
+  border-radius: 8px;
+  color: var(--texto);
+  font-weight: 700;
+  text-decoration: none;
+}
+.botao.vermelho { border-color: var(--combate); background: var(--combate); color: #FFFFFF; }
+
+.vez { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 2px solid transparent; border-radius: 14px; background: var(--superficie); color: var(--texto); text-decoration: none; }
+.vez.minha { border-color: var(--destaque); }
+.vez > strong { font: 600 30px/1.1 Grenze, serif; overflow-wrap: anywhere; }
+.vez .linha-de-campo { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+
+.ordem li { align-items: center; padding: 12px; border-left: 4px solid transparent; }
+.ordem li.agindo { border-left-color: var(--destaque); background: var(--superficie); }
+.ordem li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Mestre */
+.barra-da-vez {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 12px 20px;
+  background: var(--profundo);
+}
+.turno { display: flex; flex-direction: column; overflow: hidden; border: 2px solid transparent; border-radius: 12px; background: var(--superficie); }
+.turno.agindo { border-color: var(--destaque); }
+.turnos { display: flex; flex-direction: column; gap: 8px; }
+.membro { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 14px; border-radius: 0; background: transparent; color: var(--texto); font-weight: 500; text-align: left; }
+.membro + .membro, .caixa + .membro { border-top: 1px solid var(--ativo); }
+.membro .inic { flex-shrink: 0; width: 34px; font: 600 26px/1 Grenze, serif; text-align: center; }
+.membro .quem { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.membro .suave { font-size: 16px; }
+.membro .pv { flex-shrink: 0; font-size: 20px; }
+.membro.apagado { opacity: 0.6; }
+.turno .caixa { border-radius: 0; }
+.turno .caixa a { color: var(--profundo); font-weight: 700; }
+.turno .caixa .suave { color: var(--profundo); }
+.turno .caixa .vazado[aria-pressed='true'] { background: var(--fundo); color: #FFFFFF; }
+
+.novo-inimigo { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 14px; background: var(--superficie); }
+.novo-inimigo .duas { align-items: end; }
+
+@media (min-width: 900px) {
+  body:has(.combate.mestre) { max-width: 720px; }
+}
+.barra-da-vez .sozinho { grid-column: 1 / -1; }
+.combate .quantia { display: grid; grid-template-columns: 1fr auto; gap: 8px; }

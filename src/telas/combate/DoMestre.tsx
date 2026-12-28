@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
+import { useNavigate } from 'react-router'
+import { api } from '../../../convex/_generated/api'
+import type { Doc, Id } from '../../../convex/_generated/dataModel'
+import { nomeDoTurno, ordemDoCombate, vezSeguinte } from '../../../convex/regras/combate'
+import { montarFicha } from '../../../convex/regras/ficha'
+import { numerosDaMesa } from '../../../convex/regras/mesa'
+import '../ficha/ficha.css'
+import Membro from './Membro'
+import type { Numeros } from './Membro'
+import NovoInimigo from './NovoInimigo'
+import { useTentar } from './useTentar'
+
+type Dados = NonNullable<FunctionReturnType<typeof api.combate.doMestre>>
+type Combatente = Doc<'combatentes'>
+
+function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
+  const dados = useQuery(api.combate.doMestre, { campanhaId })
+  const comecar = useMutation(api.combate.comecar)
+  const { erro, tentar } = useTentar()
+
+  if (dados === undefined) return <p>Carregando…</p>
+  if (dados === null) {
+    return (
+      <>
+        <h1>Combate</h1>
+        <p>Nenhum combate agora.</p>
+        <button type="button" className="perigo cheio" onClick={() => tentar(() => comecar({ campanhaId }))}>
+          Começar um combate
+        </button>
+        {erro && <p className="aviso" role="alert">{erro}</p>}
+      </>
+    )
+  }
+  return <Aberto dados={dados} />
+}
+
+/** A vida e a defesa dos personagens saem das fichas, ao vivo. */
+function useNumerosDasFichas(campanhaId: Id<'campanhas'>) {
+  const fichas = useQuery(api.fichas.daCampanha, { campanhaId })
+  const catalogo = useQuery(api.catalogo.paraCriacao, { campanhaId })
+  const numeros = new Map<string, Numeros>()
+  if (!fichas || !catalogo) return numeros
+  for (const { personagem, itens } of fichas) {
+    const ficha = montarFicha(personagem, catalogo)
+    const daMesa = numerosDaMesa(personagem, ficha, itens, catalogo)
+    const maximo = ficha.pv ?? 1
+    numeros.set(personagem._id, {
+      nome: personagem.nome,
+      pv: Math.min(personagem.pvAtual ?? maximo, maximo),
+      maximo,
+      temporarios: personagem.pvTemporario ?? 0,
+      ca: daMesa.ca.valor,
+      percepcao: daMesa.percepcaoPassiva,
+    })
+  }
+  return numeros
+}
+
+function Aberto({ dados }: { dados: Dados }) {
+  const { combate, combatentes, fora } = dados
+  const combateId = combate._id
+  const fichas = useNumerosDasFichas(combate.campanhaId)
+  const iniciar = useMutation(api.combate.iniciar)
+  const passar = useMutation(api.combate.passar)
+  const voltar = useMutation(api.combate.voltar)
+  const trazer = useMutation(api.combate.trazer)
+  const encerrar = useMutation(api.combate.encerrar)
+  const irPara = useNavigate()
+  const [aberto, setAberto] = useState<string | null>(null)
+  const [adicionando, setAdicionando] = useState(false)
+  const { erro, tentar } = useTentar()
+
+  const rodando = combate.estado === 'rodando'
+  const ordem = ordemDoCombate(combatentes)
+  const semIniciativa = combatentes.filter((c) => c.iniciativa === undefined)
+  const nomeDe = (c: Combatente) => (c.personagemId && fichas.get(c.personagemId)?.nome) || c.nome
+  const nomeDaVez = (grupo: number | undefined) =>
+    nomeDoTurno((ordem.find((t) => t.grupo === grupo)?.membros ?? []).map(nomeDe))
+  const proximo = rodando ? vezSeguinte(ordem, combate).vez : undefined
+
+  async function comecarTurnos() {
+    const nomes = semIniciativa.map(nomeDe)
+    if (
+      nomes.length > 0 &&
+      !window.confirm(`Ainda sem iniciativa: ${nomes.join(', ')}. Começar assim mesmo? Eles entram na ordem quando tiverem o número.`)
+    ) return
+    await tentar(() => iniciar({ combateId }))
+  }
+
+  async function acabar() {
+    if (!window.confirm('Encerrar o combate? A ordem e os inimigos somem. A vida dos personagens continua como está.')) return
+    if (await tentar(() => encerrar({ combateId }))) irPara(`/campanha/${combate.campanhaId}`)
+  }
+
+  const membro = (c: Combatente, grupo: Combatente[]) => (
+    <Membro
+      key={c._id}
+      combatente={c}
+      nome={nomeDe(c)}
+      grupo={grupo}
+      numeros={
+        c.personagemId
+          ? fichas.get(c.personagemId)
+          : { nome: c.nome, pv: c.pv ?? 0, maximo: c.pvMaximo ?? 1, temporarios: 0, ca: c.ca }
+      }
+      aberto={aberto === c._id}
+      aoTocar={() => setAberto(aberto === c._id ? null : c._id)}
+      aindaNaoVisto={rodando && c.tipo === 'inimigo' && !c.escondido && !c.apareceu}
+    />
+  )
+
+  return (
+    <>
+      <h1>{rodando ? `Combate, rodada ${combate.rodada}` : 'Preparar o combate'}</h1>
+      {!rodando && (
+        <p className="suave">
+          Peça a iniciativa. Cada jogador digita o d20 no próprio celular, e você também pode
+          escrever o total por aqui.
+        </p>
+      )}
+
+      {ordem.length > 0 && (
+        <section className="turnos" aria-label="Ordem de iniciativa">
+          {ordem.map((turno) => (
+            <div
+              key={turno.grupo}
+              className={rodando && turno.grupo === combate.vez ? 'turno agindo' : 'turno'}
+              aria-current={(rodando && turno.grupo === combate.vez) || undefined}
+            >
+              {turno.membros.map((c) => membro(c, turno.membros))}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {semIniciativa.length > 0 && (
+        <section className="turnos">
+          <h2>Falta a iniciativa</h2>
+          {[...new Set(semIniciativa.map((c) => c.grupo))].map((grupo) => {
+            const membros = semIniciativa.filter((c) => c.grupo === grupo)
+            return <div key={grupo} className="turno">{membros.map((c) => membro(c, membros))}</div>
+          })}
+        </section>
+      )}
+
+      {adicionando ? (
+        <NovoInimigo combateId={combateId} aoFechar={() => setAdicionando(false)} />
+      ) : (
+        <button type="button" className="discreto" onClick={() => setAdicionando(true)}>
+          Adicionar inimigo
+        </button>
+      )}
+
+      {fora.map((p) => (
+        <button
+          key={p.personagemId}
+          type="button"
+          className="discreto"
+          onClick={() => tentar(() => trazer({ combateId, personagemId: p.personagemId }))}
+        >
+          Colocar {p.nome} no combate
+        </button>
+      ))}
+
+      <button type="button" className="perigo" onClick={acabar}>Encerrar combate</button>
+      {erro && <p className="aviso" role="alert">{erro}</p>}
+
+      <div className="barra-da-vez">
+        {rodando ? (
+          <>
+            <button
+              type="button"
+              className="discreto"
+              onClick={() => tentar(() => voltar({ combateId, vez: combate.vez, rodada: combate.rodada }))}
+            >
+              Voltar
+            </button>
+            <button
+              type="button"
+              onClick={() => tentar(() => passar({ combateId, vez: combate.vez, rodada: combate.rodada }))}
+            >
+              {proximo === undefined ? 'Passar a vez' : `Próximo: ${nomeDaVez(proximo)}`}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="sozinho" onClick={comecarTurnos}>Começar a rodada 1</button>
+        )}
+      </div>
+    </>
+  )
+}
+
+export default DoMestre

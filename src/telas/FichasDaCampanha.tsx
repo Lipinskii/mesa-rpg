@@ -6,8 +6,7 @@ import { montarFicha } from '../../convex/regras/ficha'
 import { numerosDaMesa } from '../../convex/regras/mesa'
 import Lapis from './ficha/Lapis'
 import Triangulo from './ficha/Triangulo'
-
-const ESTADOS = { bem: 'Bem', ferido: 'Ferido', caido: 'Caído' }
+import { ESTADOS } from './estados'
 
 /** O que o mestre vê: vida, CA e percepção passiva de todos, ao vivo. */
 export function FichasParaOMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {

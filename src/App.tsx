@@ -5,6 +5,8 @@ import { api } from '../convex/_generated/api'
 import Campanha from './telas/Campanha'
 import Campanhas from './telas/Campanhas'
 import Creditos from './telas/Creditos'
+import Combate from './telas/combate/Combate'
+import Mapa from './telas/combate/Mapa'
 import Personagem from './telas/criacao/Criacao'
 import Entrar from './telas/Entrar'
 import MeusPersonagens from './telas/MeusPersonagens'
@@ -41,6 +43,8 @@ function App() {
             <Route path="/" element={<><MeusPersonagens /><Campanhas /></>} />
             <Route path="/personagem/:id" element={<Personagem />} />
             <Route path="/campanha/:id" element={<Campanha />} />
+            <Route path="/campanha/:id/combate" element={<Combate />} />
+            <Route path="/campanha/:id/mapa" element={<Mapa />} />
             {eu.entraComSenha && <Route path="/senha" element={<TrocarSenha />} />}
             <Route path="/creditos" element={<Creditos />} />
             <Route

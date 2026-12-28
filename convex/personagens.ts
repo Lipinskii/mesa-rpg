@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
+import { tirarPersonagem } from "./apoioDoCombate";
 import { lerCatalogo } from "./catalogo";
 import { vMudancas } from "./dados/personagem";
 import {
@@ -125,6 +126,7 @@ export const desligar = mutation({
   args: { personagemId: v.id("personagens") },
   handler: async (ctx, { personagemId }) => {
     const personagem = await exigirDono(ctx, personagemId);
+    await tirarPersonagem(ctx, personagem._id);
     await ctx.db.patch("personagens", personagem._id, { campanhaId: undefined });
   },
 });
@@ -310,6 +312,7 @@ export const apagar = mutation({
   args: { personagemId: v.id("personagens") },
   handler: async (ctx, { personagemId }) => {
     const personagem = await exigirDono(ctx, personagemId);
+    await tirarPersonagem(ctx, personagem._id);
     const sobrou = await apagarDependentes(ctx, personagem._id);
     await ctx.db.delete("personagens", personagem._id);
     if (sobrou) {
