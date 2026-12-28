@@ -1,71 +1,15 @@
-import type { ObjectType } from "convex/values";
-import type { Efeito, Escolha, Nivel, camposDaClasse } from "./tipos";
-
-type Classe = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDaClasse>;
-type Subclasse = {
-  chave: string;
-  nome: string;
-  resumo: string;
-  classe: string;
-  niveis: Nivel[];
-};
-
-/** Um nível que só dá habilidades. */
-const comHabilidades = (nivel: number, ...habilidades: string[]): Nivel => ({
-  nivel,
-  efeitos: habilidades.map((habilidade): Efeito => ({ tipo: "habilidade", habilidade })),
-  escolhas: [],
-});
-
-const melhoria = (nivel: number): Escolha => ({
-  chave: `melhoria-${nivel}`,
-  titulo: "Atributo ou talento",
-  tipo: "melhoria",
-  quantas: 2,
-});
-
-/** O nível de aumentar atributos, com o que mais ele der. */
-const comMelhoria = (nivel: number, ...habilidades: string[]): Nivel => ({
-  ...comHabilidades(nivel, ...habilidades),
-  escolhas: [melhoria(nivel)],
-});
-
-/** Espaços de magia de quem conjura desde o nível 1, do 4º nível em diante. */
-const ESPACOS: Record<number, number[]> = {
-  4: [4, 3],
-  5: [4, 3, 2],
-  6: [4, 3, 3],
-  7: [4, 3, 3, 1],
-  8: [4, 3, 3, 2],
-  9: [4, 3, 3, 3, 1],
-  10: [4, 3, 3, 3, 2],
-  11: [4, 3, 3, 3, 2, 1],
-  12: [4, 3, 3, 3, 2, 1],
-  13: [4, 3, 3, 3, 2, 1, 1],
-  14: [4, 3, 3, 3, 2, 1, 1],
-  15: [4, 3, 3, 3, 2, 1, 1, 1],
-  16: [4, 3, 3, 3, 2, 1, 1, 1],
-  17: [4, 3, 3, 3, 2, 1, 1, 1, 1],
-  18: [4, 3, 3, 3, 3, 1, 1, 1, 1],
-  19: [4, 3, 3, 3, 3, 2, 1, 1, 1],
-  20: [4, 3, 3, 3, 3, 2, 2, 1, 1],
-};
-
-const comEspacos = (nivel: Nivel): Nivel => ({ ...nivel, espacos: ESPACOS[nivel.nivel] });
-
-const truqueDeDruida = (nivel: number): Escolha => ({
-  chave: `classe-truque-${nivel}`,
-  titulo: `Mais um truque de druida (nível ${nivel})`,
-  tipo: "truque",
-  quantas: 1,
-  classe: "druida",
-});
+import { classesMagicas, subclassesMagicas } from "./classesMagicas";
+import { classesMarciais, subclassesMarciais } from "./classesMarciais";
+import { comEspacos, comHabilidades, comMelhoria, maisUmTruque, melhoria } from "./moldes";
+import type { Classe, Subclasse } from "./moldes";
+import type { Efeito } from "./tipos";
 
 export const classes: Classe[] = [
   {
     chave: "ladino",
     nome: "Ladino",
     resumo: "Furtivo e preciso. Vive de perícias e do golpe certo na hora certa.",
+    principais: ["destreza", "inteligencia"],
     dadoDeVida: 8,
     resistencias: ["destreza", "inteligencia"],
     ouroInicial: { dados: 4, faces: 4, vezes: 10 },
@@ -185,10 +129,11 @@ export const classes: Classe[] = [
     chave: "druida",
     nome: "Druida",
     resumo: "Conjura a magia da natureza e se transforma em animais.",
+    principais: ["sabedoria", "constituicao"],
     dadoDeVida: 8,
     resistencias: ["inteligencia", "sabedoria"],
     ouroInicial: { dados: 2, faces: 4, vezes: 10 },
-    conjuracao: { atributo: "sabedoria", prepara: true },
+    conjuracao: { atributo: "sabedoria", prepara: true, ritual: true, foco: "focos-druidicos" },
     equipamento: [
       {
         chave: "escudo-ou-arma",
@@ -266,13 +211,13 @@ export const classes: Classe[] = [
         ],
       },
       { nivel: 3, espacos: [4, 2], efeitos: [], escolhas: [] },
-      comEspacos({ nivel: 4, efeitos: [], escolhas: [melhoria(4), truqueDeDruida(4)] }),
+      comEspacos({ nivel: 4, efeitos: [], escolhas: [melhoria(4), maisUmTruque("druida", 4)] }),
       comEspacos(comHabilidades(5)),
       comEspacos(comHabilidades(6)),
       comEspacos(comHabilidades(7)),
       comEspacos(comMelhoria(8)),
       comEspacos(comHabilidades(9)),
-      comEspacos({ nivel: 10, efeitos: [], escolhas: [truqueDeDruida(10)] }),
+      comEspacos({ nivel: 10, efeitos: [], escolhas: [maisUmTruque("druida", 10)] }),
       comEspacos(comHabilidades(11)),
       comEspacos(comMelhoria(12)),
       comEspacos(comHabilidades(13)),
@@ -289,6 +234,7 @@ export const classes: Classe[] = [
     chave: "barbaro",
     nome: "Bárbaro",
     resumo: "Aguenta pancada e bate forte, movido pela fúria.",
+    principais: ["forca", "constituicao"],
     dadoDeVida: 12,
     resistencias: ["forca", "constituicao"],
     ouroInicial: { dados: 2, faces: 4, vezes: 10 },
@@ -395,6 +341,8 @@ export const classes: Classe[] = [
       },
     ],
   },
+  ...classesMarciais,
+  ...classesMagicas,
 ];
 
 /** As duas magias que o terreno dá em cada um dos níveis 5, 7 e 9. */
@@ -451,7 +399,7 @@ export const subclasses: Subclasse[] = [
             titulo: "Terreno do círculo",
             tipo: "opcao",
             quantas: 1,
-            opcoes: ["artico", "costa", "deserto", "floresta", "montanha", "pantano", "pradaria"],
+            opcoes: ["artico", "costa", "deserto", "floresta", "montanha", "pantano", "pradaria", "subterraneo"],
             efeitosPorOpcao: {
               artico: [
                 { tipo: "magia", magia: "imobilizar-pessoa" },
@@ -488,6 +436,11 @@ export const subclasses: Subclasse[] = [
                 { tipo: "magia", magia: "passos-sem-pegadas" },
                 ...magiasDoTerreno("luz-do-dia velocidade", "adivinhacao movimentacao-livre", "sonho praga-de-insetos"),
               ],
+              subterraneo: [
+                { tipo: "magia", magia: "patas-de-aranha" },
+                { tipo: "magia", magia: "teia" },
+                ...magiasDoTerreno("forma-gasosa nevoa-fetida", "invisibilidade-maior moldar-rochas", "praga-de-insetos nevoa-mortal"),
+              ],
             },
           },
         ],
@@ -509,4 +462,6 @@ export const subclasses: Subclasse[] = [
       comHabilidades(14, "retaliacao"),
     ],
   },
+  ...subclassesMarciais,
+  ...subclassesMagicas,
 ];

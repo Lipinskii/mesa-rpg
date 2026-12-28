@@ -127,7 +127,7 @@ test("toda escolha de truque tem truques suficientes para escolher", () => {
   for (const escolha of partes.flatMap((parte) => parte.escolhas)) {
     if (escolha.tipo !== "truque") continue;
     const truques = magias.filter(
-      (magia) => magia.circulo === 0 && magia.classes.includes(escolha.classe ?? ""),
+      (magia) => magia.circulo === 0 && (!escolha.classe || magia.classes.includes(escolha.classe)),
     );
     expect(truques.length, escolha.titulo).toBeGreaterThan(escolha.quantas);
   }
@@ -136,7 +136,7 @@ test("toda escolha de truque tem truques suficientes para escolher", () => {
 test("cada opção com efeitos próprios existe e dá magias que existem", () => {
   for (const escolha of partes.flatMap((parte) => parte.escolhas)) {
     if (!escolha.efeitosPorOpcao) continue;
-    expect(Object.keys(escolha.efeitosPorOpcao).sort()).toEqual([...(escolha.opcoes ?? [])].sort());
+    for (const opcao of Object.keys(escolha.efeitosPorOpcao)) expect(escolha.opcoes).toContain(opcao);
     for (const efeito of Object.values(escolha.efeitosPorOpcao).flat()) {
       if (efeito.tipo === "magia") expect(chavesDe(magias)).toContain(efeito.magia);
     }

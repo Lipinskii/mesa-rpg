@@ -6,6 +6,8 @@ import type { MutationCtx } from "./_generated/server";
 import { anotarMudanca, exigirPronta, magiasDe } from "./apoio";
 import { lerCatalogo } from "./catalogo";
 import { exigirUsuario } from "./permissoes";
+import type { FichaMontada, MagiaDaFicha } from "./regras/ficha";
+import { recursoDaMagia } from "./regras/magias";
 import { calcularSubida, calcularVolta, dadosPorNivel, pvDepois } from "./regras/nivel";
 
 const vMetodo = v.union(v.literal("media"), v.literal("rolagem"));
@@ -25,6 +27,48 @@ async function gravar(ctx: MutationCtx, antes: Doc<"personagens">, novo: Doc<"pe
   await anotarMudanca(ctx, antes, "Nível", String(antes.nivel), String(novo.nivel));
 }
 
+async function porMagias(
+  ctx: MutationCtx,
+  personagem: Doc<"personagens">,
+  magias: MagiaDaFicha[],
+  ficha: FichaMontada,
+) {
+  const minhas = await magiasDe(ctx, personagem._id);
+  for (const { magia, fonte, preparada, recurso } of magias) {
+    // A mesma magia pode vir da raça, com usos próprios, e da classe, com espaços.
+    const linha = minhas.find(
+      (m) => m.magia === magia && (m.fonte === fonte || (!recurso && !recursoDaMagia(m, ficha))),
+    );
+    if (linha) {
+      // Já estava na ficha por outro caminho: passa a ser da classe.
+      await ctx.db.patch("magiasDoPersonagem", linha._id, {
+        fonte,
+        preparada: preparada === "nao" && linha.preparada === "sim" ? "sim" : preparada,
+        foraDasRegras: undefined,
+      });
+    } else {
+      await ctx.db.insert("magiasDoPersonagem", {
+        personagemId: personagem._id,
+        magia,
+        fonte,
+        preparada,
+      });
+    }
+  }
+}
+
+async function tirarMagias(
+  ctx: MutationCtx,
+  personagem: Doc<"personagens">,
+  magias: MagiaDaFicha[],
+) {
+  for (const linha of await magiasDe(ctx, personagem._id)) {
+    if (magias.some((m) => m.magia === linha.magia && m.fonte === linha.fonte)) {
+      await ctx.db.delete("magiasDoPersonagem", linha._id);
+    }
+  }
+}
+
 export const subir = mutation({
   args: {
     personagemId: v.id("personagens"),
@@ -40,28 +84,14 @@ export const subir = mutation({
       throw new ConvexError(`Esta ficha já está no nível ${personagem.nivel}.`);
     }
     const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
-    const { problema, novo, antes, depois, magias } = calcularSubida(personagem, catalogo, pedido);
+    const { problema, novo, antes, depois, magias, magiasQueSaem } = calcularSubida(
+      personagem,
+      catalogo,
+      pedido,
+    );
     if (problema) throw new ConvexError(problema);
-
-    const minhas = await magiasDe(ctx, personagem._id);
-    for (const { magia, fonte } of magias) {
-      const linha = minhas.find((m) => m.magia === magia);
-      if (linha) {
-        // Já estava na ficha por outro caminho: passa a ser da classe.
-        await ctx.db.patch("magiasDoPersonagem", linha._id, {
-          fonte,
-          preparada: "sempre",
-          foraDasRegras: undefined,
-        });
-      } else {
-        await ctx.db.insert("magiasDoPersonagem", {
-          personagemId: personagem._id,
-          magia,
-          fonte,
-          preparada: "sempre",
-        });
-      }
-    }
+    await tirarMagias(ctx, personagem, magiasQueSaem);
+    await porMagias(ctx, personagem, magias, antes);
     await gravar(ctx, personagem, novo, pvDepois(personagem, antes.pv ?? 1, depois.pv ?? 1));
   },
 });
@@ -75,15 +105,17 @@ export const voltar = mutation({
     }
     if (personagem.nivel <= 1) throw new ConvexError("Esta ficha já está no nível 1.");
     const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
-    const { novo, antes, depois, magias } = calcularVolta(personagem, catalogo);
+    const { novo, antes, depois, magias, magiasQueVoltam } = calcularVolta(personagem, catalogo);
+    await tirarMagias(ctx, personagem, magias);
+    await porMagias(ctx, personagem, magiasQueVoltam, antes);
     const maiorCirculo = depois.conjuracao?.espacos.length ?? 0;
     for (const linha of await magiasDe(ctx, personagem._id)) {
       const circulo = catalogo.magias.find((m) => m.chave === linha.magia)?.circulo ?? 0;
-      const altaDemais = linha.preparada === "sim" && circulo > maiorCirculo;
-      const doNivel = magias.some((m) => m.magia === linha.magia && m.fonte === linha.fonte);
-      if (altaDemais || (doNivel && linha.preparada === "sempre")) {
-        await ctx.db.delete("magiasDoPersonagem", linha._id);
-      }
+      if (linha.preparada !== "sim" || circulo <= maiorCirculo) continue;
+      // No grimório, a magia copiada continua guardada: só deixa de estar preparada.
+      if (antes.conjuracao?.grimorio) {
+        await ctx.db.patch("magiasDoPersonagem", linha._id, { preparada: "nao" });
+      } else await ctx.db.delete("magiasDoPersonagem", linha._id);
     }
     await gravar(ctx, personagem, novo, pvDepois(personagem, antes.pv ?? 1, depois.pv ?? 1));
   },

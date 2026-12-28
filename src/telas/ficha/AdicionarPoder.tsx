@@ -8,7 +8,7 @@ import {
   motivoDaHabilidade,
   origemNoCatalogo,
 } from '../../../convex/regras/habilidades'
-import { FONTES, motivoDaMagia } from '../../../convex/regras/magias'
+import { FONTES, motivoDaMagia, recursoDaMagia } from '../../../convex/regras/magias'
 import { combina, lerInteiro } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 import type { Dados } from './Ficha'
@@ -83,12 +83,21 @@ function AdicionarPoder(props: Props) {
 function opcoesDe({ tipo, dados, ficha, catalogo }: Props): Opcao[] {
   if (tipo === 'magia') {
     return catalogo.magias
-      .filter((m) => !dados.magias.some((minha) => minha.magia === m.chave))
+      // A que veio da raça, com usos próprios, ainda pode ser aprendida pela classe.
+      .filter(
+        (m) => !dados.magias.some((minha) => minha.magia === m.chave && !recursoDaMagia(minha, ficha)),
+      )
       .map((m) => ({
         chave: m.chave,
         nome: m.nome,
         resumo: m.resumo,
-        detalhe: `${m.tempo}, ${m.alcance.charAt(0).toLowerCase()}${m.alcance.slice(1)}`,
+        detalhe: [
+          `${m.tempo}, ${m.alcance.charAt(0).toLowerCase()}${m.alcance.slice(1)}`,
+          m.concentracao && 'concentração',
+          m.ritual && ficha.conjuracao?.ritual && 'ritual',
+        ]
+          .filter(Boolean)
+          .join(', '),
         grupo: m.circulo === 0 ? 'Truques' : `${m.circulo}º círculo`,
         ordem: m.circulo,
         motivo: motivoDaMagia(m, ficha, catalogo, dados.magias),
@@ -121,7 +130,7 @@ function opcoesDe({ tipo, dados, ficha, catalogo }: Props): Opcao[] {
         !dados.habilidades.some((x) => x.habilidade === h.chave),
     )
     .map((h) => {
-      const origem = origemNoCatalogo(h.chave, catalogo)
+      const origem = origemNoCatalogo(h.chave, catalogo, ficha)
       return {
         chave: h.chave,
         nome: h.nome,
@@ -173,12 +182,19 @@ function DaLista(props: Props & { aoEntrar: (recado: string) => void }) {
 
   function explicacao() {
     if (achadas.length > 0) {
+      if (props.ficha.conjuracao?.grimorio && ehMagia) {
+        return 'As de mago entram no grimório. Copiar uma magia achada leva 2 horas e 50 PO por círculo: desconte o ouro na Mochila.'
+      }
       if (prepara) return 'As da sua classe entram na ficha, e você marca as do dia em "Trocar magias preparadas".'
       return ''
     }
     if (busca.trim()) return 'Nada encontrado com esse nome.'
     if (ehMagia && !props.ficha.conjuracao) {
       return 'Sua classe não dá magias. Marque a opção acima para ver as outras.'
+    }
+    const { conjuracao } = props.ficha
+    if (ehMagia && conjuracao && !conjuracao.prepara) {
+      return `Você já conhece as ${conjuracao.totalConhecidas} magias da sua classe neste nível. Ao subir, aprende mais ou troca uma. Marque a opção acima para adicionar outra mesmo assim.`
     }
     return 'Você já tem todas as da sua classe e nível. Marque a opção acima para ver as outras.'
   }

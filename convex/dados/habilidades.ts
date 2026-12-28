@@ -1,7 +1,9 @@
 import type { ObjectType } from "convex/values";
+import { habilidadesMagicas } from "./habilidadesMagicas";
+import { habilidadesMarciais } from "./habilidadesMarciais";
 import type { camposDaHabilidade } from "./tipos";
 
-type Habilidade = { chave: string; nome: string; resumo: string } & ObjectType<
+export type Habilidade = { chave: string; nome: string; resumo: string } & ObjectType<
   typeof camposDaHabilidade
 >;
 
@@ -70,7 +72,7 @@ export const habilidades: Habilidade[] = [
     chave: "recuperacao-natural",
     nome: "Recuperação natural",
     resumo:
-      "Em um descanso curto, recupera espaços de magia cuja soma dos círculos seja até metade do seu nível, arredondada para cima. Não vale para espaços do 6º círculo em diante.",
+      "Uma vez por dia, em um descanso curto, recupera espaços de magia. Gaste o uso aqui e devolva os espaços na aba Magias, com o +: a soma dos círculos vai até metade do seu nível, arredondada para cima. Não vale para espaços do 6º círculo em diante.",
     acao: "especial",
     usos: [{ nivel: 2, quantos: 1 }],
     voltaNo: "longo",
@@ -241,7 +243,7 @@ export const habilidades: Habilidade[] = [
     chave: "santuario-da-natureza",
     nome: "Santuário da natureza",
     resumo:
-      "Um animal ou uma planta que vá atacar você resiste antes com Sabedoria. Se falhar, escolhe outro alvo ou erra.",
+      "Um animal ou uma planta que vá atacar você resiste antes com Sabedoria. Se falhar, escolhe outro alvo ou erra. Se passar, fica imune por 24 horas.",
     acao: "passiva",
   },
 
@@ -318,7 +320,8 @@ export const habilidades: Habilidade[] = [
     chave: "presenca-intimidante",
     nome: "Presença intimidante",
     resumo:
-      "Com a ação, assusta uma criatura a até 9 m que veja ou ouça você. Ela resiste com Sabedoria, CD 8 mais proficiência e Carisma, ou fica amedrontada até o fim do seu próximo turno. Repetir a ação prolonga o efeito. Quem resiste fica imune por 24 horas.",
+      "Com a ação, assusta uma criatura a até 9 m que veja ou ouça você. Ela resiste com Sabedoria ou fica amedrontada até o fim do seu próximo turno. Repetir a ação prolonga o efeito. Quem resiste fica imune por 24 horas.",
+    cd: "carisma",
     acao: "acao",
   },
   {
@@ -328,6 +331,9 @@ export const habilidades: Habilidade[] = [
       "Ao sofrer dano de uma criatura a até 1,5 m, use a reação para fazer um ataque corpo a corpo contra ela.",
     acao: "reacao",
   },
+
+  ...habilidadesMarciais,
+  ...habilidadesMagicas,
 
   // Talentos
   {

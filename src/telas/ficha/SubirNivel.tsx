@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
-import type { Catalogo } from '../../../convex/regras/ficha'
+import type { Catalogo, EscolhaPronta } from '../../../convex/regras/ficha'
 import { calcularSubida, metodoDecidido } from '../../../convex/regras/nivel'
 import type { MetodoPv } from '../../../convex/regras/nivel'
+import { recursoDaMagia } from '../../../convex/regras/magias'
 import { mediaDoDado } from '../../../convex/regras/pv'
 import { comSinal, lerInteiro } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
+import EscolherMagias from '../criacao/EscolherMagias'
 import EscolherMelhoria from '../criacao/EscolherMelhoria'
+import EscolherTroca from '../criacao/EscolherTroca'
 import { Bloco, Cartao, EscolherAlguns } from '../criacao/pecas'
 import type { Dados } from './Ficha'
 
@@ -83,6 +86,22 @@ function SubirNivel(props: {
     )
   }
 
+  // O que já entrou na ficha por outro caminho, como uma magia copiada para o grimório.
+  const naFicha = new Set(
+    props.dados.magias.filter((m) => !recursoDaMagia(m, previa.antes)).map((m) => m.magia),
+  )
+  const semRepetir = (escolha: EscolhaPronta): EscolhaPronta => ({
+    ...escolha,
+    opcoes: escolha.opcoes.map((o) =>
+      naFicha.has(o.chave) && !escolha.validas.includes(o.chave) && !o.jaTem
+        ? { ...o, jaTem: 'ficha' }
+        : o,
+    ),
+  })
+  const novas = previa.novas.map((e) =>
+    ['magia', 'truque', 'troca'].includes(e.tipo) ? semRepetir(e) : e,
+  )
+
   const noMaximo = personagem.nivel >= previa.maximo
   return (
     <div className="criacao">
@@ -155,7 +174,7 @@ function SubirNivel(props: {
                 </label>
                 <p className="suave">
                   O app soma a Constituição ({constituicao})
-                  {pvExtraPorNivel > 0 && ` e mais ${pvExtraPorNivel} da raça`}.
+                  {pvExtraPorNivel > 0 && ` e mais ${pvExtraPorNivel} de ${previa.depois.origemDoPvExtra}`}.
                 </p>
               </>
             )}
@@ -163,13 +182,35 @@ function SubirNivel(props: {
               <p>
                 Você usa a média: {mediaDoDado(dadoDeVida)} do d{dadoDeVida} e {constituicao} de
                 Constituição
-                {pvExtraPorNivel > 0 && `, e mais ${pvExtraPorNivel} da raça`}.
+                {pvExtraPorNivel > 0 && `, e mais ${pvExtraPorNivel} de ${previa.depois.origemDoPvExtra}`}.
               </p>
             )}
           </Bloco>
 
-          {previa.novas.map((escolha) =>
-            escolha.tipo === 'melhoria' ? (
+          {novas.map((escolha) =>
+            escolha.tipo === 'troca' ? (
+              (escolha.saem ?? []).length > 0 && (
+                <EscolherTroca
+                  key={escolha.chave}
+                  escolha={escolha}
+                  resposta={respostas[escolha.chave] ?? []}
+                  catalogo={catalogo}
+                  ritual={previa.depois.conjuracao?.ritual}
+                  aoEscolher={(resposta) => responder(escolha.chave, resposta)}
+                />
+              )
+            ) : escolha.tipo === 'magia' ? (
+              <EscolherMagias
+                ritual={previa.depois.conjuracao?.ritual}
+                key={escolha.chave}
+                titulo={escolha.titulo}
+                quantas={escolha.quantas}
+                marcadas={escolha.validas}
+                opcoes={escolha.opcoes}
+                catalogo={catalogo}
+                aoMudar={(resposta) => responder(escolha.chave, resposta)}
+              />
+            ) : escolha.tipo === 'melhoria' ? (
               <EscolherMelhoria
                 key={escolha.chave}
                 escolha={escolha}

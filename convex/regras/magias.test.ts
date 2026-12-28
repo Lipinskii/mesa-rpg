@@ -13,7 +13,7 @@ const guardada = (chave: string, fonte: string) => ({
 test("fora das regras: outra classe, círculo alto demais e quem não conjura", () => {
   expect(motivoDaMagia(magia("salto"), lia, catalogo)).toBe("");
   expect(motivoDaMagia(magia("misseis-magicos"), lia, catalogo)).toBe(
-    "Fora da sua classe: é de Mago.",
+    "Fora da sua classe: é de Feiticeiro e Mago.",
   );
   const nivel1 = montarFicha({ ...druida, nivel: 1 }, catalogo);
   expect(motivoDaMagia(magia("raio-lunar"), nivel1, catalogo)).toBe(
@@ -21,7 +21,7 @@ test("fora das regras: outra classe, círculo alto demais e quem não conjura", 
   );
   const kor = montarFicha(barbaro, catalogo);
   expect(motivoDaMagia(magia("detectar-magia"), kor, catalogo)).toBe(
-    "Fora da sua classe: é de Druida e Mago.",
+    "Fora da sua classe: é de Bardo, Clérigo, Druida, Feiticeiro, Mago, Paladino e Patrulheiro.",
   );
 });
 

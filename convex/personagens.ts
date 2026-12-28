@@ -152,33 +152,24 @@ export const concluir = mutation({
       });
     }
 
-    for (const escolha of ficha.escolhas) {
-      if (escolha.tipo !== "truque") continue;
-      for (const magia of escolha.validas) {
-        await ctx.db.insert("magiasDoPersonagem", {
-          personagemId,
-          magia,
-          fonte: escolha.origem,
-          preparada: "sempre",
-        });
-      }
+    const preparadas = ficha.conjuracao?.preparadas ?? [];
+    for (const { magia, fonte, preparada } of ficha.magias) {
+      const marcada = preparada === "nao" && preparadas.includes(magia);
+      await ctx.db.insert("magiasDoPersonagem", {
+        personagemId,
+        magia,
+        fonte,
+        preparada: marcada ? "sim" : preparada,
+      });
     }
-    if (ficha.conjuracao) {
-      const { preparadas, sempre } = ficha.conjuracao;
+    // Quem tem grimório já recebeu todas as dele acima.
+    if (!ficha.conjuracao?.grimorio) {
       for (const magia of preparadas) {
         await ctx.db.insert("magiasDoPersonagem", {
           personagemId,
           magia,
           fonte: ficha.classe!.nome,
           preparada: "sim",
-        });
-      }
-      for (const magia of sempre) {
-        await ctx.db.insert("magiasDoPersonagem", {
-          personagemId,
-          magia,
-          fonte: ficha.subclasse?.nome ?? ficha.classe!.nome,
-          preparada: "sempre",
         });
       }
     }
@@ -188,6 +179,8 @@ export const concluir = mutation({
       nome: personagem.nome.trim(),
       pvAtual: ficha.pv!,
       pvTemporario: 0,
+      // Quem concluiu sem preparar nenhuma pode fazer isso sem esperar um descanso.
+      trocaLiberada: (!!ficha.conjuracao?.prepara && preparadas.length === 0) || undefined,
       dinheiro: { platina: 0, ouro: ficha.ouro!, electro: 0, prata: 0, cobre: 0 },
     });
   },

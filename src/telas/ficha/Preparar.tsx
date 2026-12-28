@@ -10,10 +10,13 @@ import { mensagemDeErro } from '../../erros'
 function Preparar(props: {
   personagemId: Id<'personagens'>
   conjuracao: NonNullable<FichaMontada['conjuracao']>
+  /** O que dá para marcar: a lista da classe, ou só o grimório do mago. */
+  lista: NonNullable<FichaMontada['conjuracao']>['lista']
   preparadas: string[]
   aoFechar: () => void
 }) {
-  const { lista, limite, espacos } = props.conjuracao
+  const { limite, espacos, grimorio } = props.conjuracao
+  const { lista } = props
   const preparar = useMutation(api.poderes.preparar)
   const [marcadas, setMarcadas] = useState(() =>
     props.preparadas.filter((chave) => lista.some((m) => m.chave === chave)),
@@ -56,12 +59,16 @@ function Preparar(props: {
         )}
         {erro && <p role="alert">{erro}</p>}
       </div>
-      <p className="suave">Marque as magias de hoje. As da subclasse não contam e não aparecem aqui.</p>
+      <p className="suave">
+        {grimorio
+          ? 'Marque as magias de hoje. Só aparecem as do seu grimório.'
+          : 'Marque as magias de hoje. As da subclasse não contam e não aparecem aqui.'}
+      </p>
       <label>
         Buscar
         <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </label>
-      {achadas.length === 0 && <p className="suave">Nenhuma magia com esse nome.</p>}
+      {achadas.length === 0 && <p className="suave">{lista.length === 0 ? 'O grimório está vazio. Use "Adicionar magia".' : 'Nenhuma magia com esse nome.'}</p>}
       {espacos.map((_, i) => {
         const doCirculo = achadas
           .filter((m) => m.circulo === i + 1)

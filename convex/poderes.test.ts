@@ -117,7 +117,7 @@ test("magia fora da classe entra com o motivo, e o mestre vê a marca", async ()
   expect((await ana.query(api.fichas.daCampanha, { campanhaId }))[0].foraDasRegras).toBe(false);
   await adicionar("raio-de-fogo");
   expect(await magia("raio-de-fogo")).toMatchObject({
-    fonte: "Talento", preparada: "sempre", foraDasRegras: "Fora da sua classe: é de Mago.",
+    fonte: "Talento", preparada: "sempre", foraDasRegras: "Fora da sua classe: é de Feiticeiro e Mago.",
   });
   expect((await ana.query(api.fichas.daCampanha, { campanhaId }))[0].foraDasRegras).toBe(true);
   await expect(adicionar("raio-de-fogo")).rejects.toThrow("já está na ficha");

@@ -25,7 +25,16 @@ import {
   usosNoNivel,
 } from "./regras/habilidades";
 import { juntar } from "./regras/textos";
-import { FONTES, ehFoco, motivoDaMagia, pedePreparo, precisaDeFoco } from "./regras/magias";
+import {
+  FONTES,
+  ehFoco,
+  listaParaPreparar,
+  motivoDaMagia,
+  pedePreparo,
+  precisaDeFoco,
+  recursoDaMagia,
+  soComoRitual,
+} from "./regras/magias";
 
 type Personagem = Doc<"personagens">;
 
@@ -57,7 +66,7 @@ async function lerRecurso(ctx: QueryCtx, personagem: Personagem, recurso: string
       (daFicha && !personagem.habilidadesRemovidas?.includes(chave)) ||
       (await habilidadesDe(ctx, personagem._id)).some((h) => h.habilidade === chave);
     const dados = tem ? await parcial.lerHabilidade(chave) : undefined;
-    const usos = usosNoNivel(dados, personagem.nivel, personagem.ajustes);
+    const usos = usosNoNivel(dados, ficha);
     if (usos) return { nome: `Usos de ${dados!.nome}`, total: usos.total };
   }
   if (tipo === "propria") {
@@ -78,7 +87,10 @@ async function gastar(
 ) {
   const { nome, total } = await lerRecurso(ctx, personagem, recurso);
   const gasto = Math.min(personagem.gastos?.[recurso] ?? 0, total);
-  if (quantos > 0 && gasto + quantos > total) throw new ConvexError(`${nome}: acabou.`);
+  if (quantos > 0 && gasto + quantos > total) {
+    const restam = total - gasto;
+    throw new ConvexError(restam ? `${nome}: só ${restam > 1 ? "restam" : "resta"} ${restam}.` : `${nome}: acabou.`);
+  }
   const novo = Math.max(0, gasto + quantos);
   await ctx.db.patch("personagens", personagem._id, {
     gastos: { ...personagem.gastos, [recurso]: novo },
@@ -86,14 +98,20 @@ async function gastar(
   await anotarMudanca(ctx, personagem, nome, String(total - gasto), String(total - novo));
 }
 
-/** Gasta (1) ou devolve (−1) um espaço de magia ou um uso de habilidade. */
+/**
+ * Gasta (positivo) ou devolve (negativo) espaços de magia ou usos de habilidade.
+ * Vários de uma vez servem para reservas grandes, como a cura do paladino.
+ */
 export const mudarGasto = mutation({
   args: {
     personagemId: v.id("personagens"),
     recurso: v.string(),
-    quantos: v.union(v.literal(1), v.literal(-1)),
+    quantos: v.number(),
   },
   handler: async (ctx, { personagemId, recurso, quantos }) => {
+    if (!Number.isInteger(quantos) || quantos === 0 || Math.abs(quantos) > 100) {
+      throw new ConvexError("Use um número inteiro, de 1 a 100.");
+    }
     await gastar(ctx, await exigirPronta(ctx, personagemId), recurso, quantos);
   },
 });
@@ -119,10 +137,14 @@ export const conjurar = mutation({
     if (pedePreparo(guardada, magia) && guardada.preparada === "nao") {
       throw new ConvexError(`${magia.nome} não está preparada hoje.`);
     }
+    const ficha = montarFicha(personagem, catalogo);
+    if (soComoRitual(guardada, ficha)) {
+      throw new ConvexError(`${magia.nome} só pode ser conjurada como ritual, sem gastar espaço.`);
+    }
     if (precisaDeFoco(guardada, magia)) {
       const itens = await itensDe(ctx, personagem._id);
       const temFoco = itens.some(
-        (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo),
+        (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
       );
       if (!temFoco) throw new ConvexError("Falta um foco ou uma bolsa de componentes.");
     }
@@ -140,6 +162,7 @@ export const preparar = mutation({
     const personagem = await exigirPronta(ctx, personagemId);
     const { ficha } = await montar(ctx, personagem);
     const { conjuracao } = ficha;
+    const minhas = await magiasDe(ctx, personagem._id);
     if (!conjuracao?.prepara) {
       throw new ConvexError("Sua classe não prepara magias.");
     }
@@ -149,13 +172,18 @@ export const preparar = mutation({
         `São ${escolhidas.length} magias, e o limite é ${conjuracao.limite}. Desmarque alguma.`,
       );
     }
+    const lista = listaParaPreparar(conjuracao, minhas);
     for (const chave of escolhidas) {
-      if (!conjuracao.lista.some((m) => m.chave === chave)) {
-        throw new ConvexError("Uma das magias não é da sua classe e nível.");
+      if (!lista.some((m) => m.chave === chave)) {
+        throw new ConvexError(
+          conjuracao.grimorio
+            ? "Uma das magias não está no seu grimório."
+            : "Uma das magias não é da sua classe e nível.",
+        );
       }
     }
 
-    const daClasse = (await magiasDe(ctx, personagem._id)).filter(
+    const daClasse = minhas.filter(
       (m) => m.magia && m.preparada !== "sempre",
     );
     const antes = daClasse.filter((m) => m.preparada === "sim").map((m) => m.magia);
@@ -170,8 +198,10 @@ export const preparar = mutation({
       if (escolhidas.includes(linha.magia)) {
         await ctx.db.patch("magiasDoPersonagem", linha._id, { preparada: "sim" });
       } else if (linha.preparada === "sim") {
-        // Continua na lista de preparar; na ficha, só ficaria acumulando.
-        await ctx.db.delete("magiasDoPersonagem", linha._id);
+        // Fora do grimório, continua na lista de preparar; na ficha, só ficaria acumulando.
+        if (conjuracao.grimorio) {
+          await ctx.db.patch("magiasDoPersonagem", linha._id, { preparada: "nao" });
+        } else await ctx.db.delete("magiasDoPersonagem", linha._id);
       }
     }
     for (const chave of escolhidas) {
@@ -222,7 +252,7 @@ export const adicionarMagia = mutation({
     if (!magia) throw new ConvexError("Esta magia não está no catálogo.");
     const minhas = await magiasDe(ctx, personagem._id);
     if (minhas.length >= MAXIMO_DE_LINHAS) throw new ConvexError("São magias demais.");
-    if (minhas.some((m) => m.magia === chave)) {
+    if (minhas.some((m) => m.magia === chave && !recursoDaMagia(m, ficha))) {
       throw new ConvexError(`${magia.nome} já está na ficha.`);
     }
 
@@ -335,7 +365,7 @@ export const adicionarHabilidade = mutation({
       await ctx.db.insert("habilidadesDoPersonagem", {
         personagemId: personagem._id,
         habilidade: chave,
-        fonte: motivo ? fonte : (origemNoCatalogo(chave, catalogo)?.nome ?? fonte),
+        fonte: motivo ? fonte : (origemNoCatalogo(chave, catalogo, ficha)?.nome ?? fonte),
         foraDasRegras: motivo || undefined,
       });
     }

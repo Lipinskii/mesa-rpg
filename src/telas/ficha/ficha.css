@@ -290,3 +290,6 @@
   .abas button { padding: 0; font-size: 14px; }
   .atributo-ficha { font-size: 14px; }
 }
+
+.gastar-varios { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.gastar-varios p { grid-column: 1 / -1; }

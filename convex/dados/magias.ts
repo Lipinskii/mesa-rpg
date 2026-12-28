@@ -1,5 +1,7 @@
 import type { ObjectType } from "convex/values";
 import { magiasAltas } from "./magiasAltas";
+import { magiasDeClasses } from "./magiasDeClasses";
+import { magiasDeClassesAltas } from "./magiasDeClassesAltas";
 import type { camposDaMagia } from "./tipos";
 
 export type Magia = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDaMagia>;
@@ -29,7 +31,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["clerigo", "druida"],
   },
   {
     chave: "consertar",
@@ -41,7 +43,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true, material: "dois ímãs" },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "clerigo", "druida", "feiticeiro", "mago"],
   },
   {
     chave: "rajada-de-veneno",
@@ -54,7 +56,7 @@ export const magias: Magia[] = [
     alcance: "3 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida", "mago"],
+    classes: ["bruxo", "druida", "feiticeiro", "mago"],
   },
   {
     chave: "produzir-chama",
@@ -84,7 +86,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um manto em miniatura" },
-    classes: ["druida"],
+    classes: ["clerigo", "druida"],
   },
   {
     chave: "bordao-mistico",
@@ -109,7 +111,7 @@ export const magias: Magia[] = [
     alcance: "18 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
   {
     chave: "toque-arrepiante",
@@ -126,7 +128,7 @@ export const magias: Magia[] = [
       dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
       tipo: "necrotico",
     },
-    classes: ["mago"],
+    classes: ["bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "luzes-dancantes",
@@ -139,7 +141,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "fósforo, madeira de olmo ou um vaga-lume" },
-    classes: ["mago"],
+    classes: ["bardo", "feiticeiro", "mago"],
   },
   {
     chave: "raio-de-fogo",
@@ -156,7 +158,7 @@ export const magias: Magia[] = [
       dano: [{ nivel: 1, dados: "1d10" }, { nivel: 5, dados: "2d10" }, { nivel: 11, dados: "3d10" }, { nivel: 17, dados: "4d10" }],
       tipo: "fogo",
     },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
   {
     chave: "luz",
@@ -168,7 +170,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "1 hora",
     componentes: { verbal: true, material: "um vaga-lume ou musgo fosforescente" },
-    classes: ["mago"],
+    classes: ["bardo", "clerigo", "feiticeiro", "mago"],
   },
   {
     chave: "mao-magica",
@@ -180,7 +182,7 @@ export const magias: Magia[] = [
     alcance: "9 m",
     duracao: "1 minuto",
     componentes: { verbal: true, somatico: true },
-    classes: ["mago"],
+    classes: ["bardo", "bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "mensagem",
@@ -192,7 +194,7 @@ export const magias: Magia[] = [
     alcance: "36 m",
     duracao: "1 rodada",
     componentes: { verbal: true, somatico: true, material: "um fio de cobre" },
-    classes: ["mago"],
+    classes: ["bardo", "feiticeiro", "mago"],
   },
   {
     chave: "ilusao-menor",
@@ -204,7 +206,7 @@ export const magias: Magia[] = [
     alcance: "9 m",
     duracao: "1 minuto",
     componentes: { somatico: true, material: "um pouco de lã" },
-    classes: ["mago"],
+    classes: ["bardo", "bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "prestidigitacao-arcana",
@@ -216,7 +218,7 @@ export const magias: Magia[] = [
     alcance: "3 m",
     duracao: "Até 1 hora",
     componentes: { verbal: true, somatico: true },
-    classes: ["mago"],
+    classes: ["bardo", "bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "raio-de-gelo",
@@ -233,7 +235,7 @@ export const magias: Magia[] = [
       dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
       tipo: "frio",
     },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
   {
     chave: "toque-chocante",
@@ -251,7 +253,7 @@ export const magias: Magia[] = [
       dano: [{ nivel: 1, dados: "1d8" }, { nivel: 5, dados: "2d8" }, { nivel: 11, dados: "3d8" }, { nivel: 17, dados: "4d8" }],
       tipo: "eletrico",
     },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
   {
     chave: "golpe-certeiro",
@@ -264,7 +266,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 rodada",
     concentracao: true,
     componentes: { somatico: true },
-    classes: ["mago"],
+    classes: ["bardo", "bruxo", "feiticeiro", "mago"],
   },
   // 1º círculo
   {
@@ -278,7 +280,7 @@ export const magias: Magia[] = [
     alcance: "9 m",
     duracao: "24 horas",
     componentes: { verbal: true, somatico: true, material: "um pouco de comida" },
-    classes: ["druida"],
+    classes: ["bardo", "druida", "patrulheiro"],
   },
   {
     chave: "enfeiticar-pessoa",
@@ -291,7 +293,7 @@ export const magias: Magia[] = [
     alcance: "9 m",
     duracao: "1 hora",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "bruxo", "druida", "feiticeiro", "mago"],
   },
   {
     chave: "criar-ou-destruir-agua",
@@ -304,7 +306,7 @@ export const magias: Magia[] = [
     alcance: "9 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true, material: "uma gota de água ou grãos de areia" },
-    classes: ["druida"],
+    classes: ["clerigo", "druida"],
   },
   {
     chave: "curar-ferimentos",
@@ -317,7 +319,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["bardo", "clerigo", "druida", "paladino", "patrulheiro"],
   },
   {
     chave: "detectar-magia",
@@ -331,7 +333,7 @@ export const magias: Magia[] = [
     concentracao: true,
     ritual: true,
     componentes: { verbal: true, somatico: true },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "clerigo", "druida", "feiticeiro", "mago", "paladino", "patrulheiro"],
   },
   {
     chave: "detectar-veneno-e-doenca",
@@ -345,7 +347,7 @@ export const magias: Magia[] = [
     concentracao: true,
     ritual: true,
     componentes: { verbal: true, somatico: true, material: "uma folha de teixo" },
-    classes: ["druida"],
+    classes: ["clerigo", "druida", "paladino", "patrulheiro"],
   },
   {
     chave: "enredar",
@@ -371,7 +373,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true },
-    classes: ["druida"],
+    classes: ["bardo", "druida"],
   },
   {
     chave: "nevoa-obscurecente",
@@ -385,7 +387,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true },
-    classes: ["druida", "mago"],
+    classes: ["druida", "feiticeiro", "mago", "patrulheiro"],
   },
   {
     chave: "bom-fruto",
@@ -397,7 +399,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true, material: "um ramo de visco"},
-    classes: ["druida"],
+    classes: ["druida", "patrulheiro"],
   },
   {
     chave: "palavra-curativa",
@@ -410,7 +412,7 @@ export const magias: Magia[] = [
     alcance: "18 m",
     duracao: "Instantânea",
     componentes: { verbal: true },
-    classes: ["druida"],
+    classes: ["bardo", "clerigo", "druida"],
   },
   {
     chave: "salto",
@@ -422,7 +424,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "1 minuto",
     componentes: { verbal: true, somatico: true, material: "a pata traseira de um gafanhoto" },
-    classes: ["druida", "mago"],
+    classes: ["druida", "feiticeiro", "mago", "patrulheiro"],
   },
   {
     chave: "passos-longos",
@@ -435,7 +437,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "1 hora",
     componentes: { verbal: true, somatico: true, material: "um pouco de terra" },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "druida", "mago", "patrulheiro"],
   },
   {
     chave: "purificar-alimentos",
@@ -448,7 +450,7 @@ export const magias: Magia[] = [
     duracao: "Instantânea",
     ritual: true,
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["clerigo", "druida", "paladino"],
   },
   {
     chave: "falar-com-animais",
@@ -461,12 +463,12 @@ export const magias: Magia[] = [
     duracao: "10 minutos",
     ritual: true,
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["bardo", "druida", "patrulheiro"],
   },
   {
     chave: "onda-trovejante",
     nome: "Onda trovejante",
-    resumo: "Quem está no cubo resiste com Constituição: falhando, sofre 2d8 de dano trovejante e é empurrado 3 m; passando, sofre metade e não é empurrado.",
+    resumo: "Quem está no cubo resiste com Constituição: falhando, sofre 2d8 de dano de trovão e é empurrado 3 m; passando, sofre metade e não é empurrado.",
     emNivelMaior: "Mais 1d8 por círculo acima do 1º.",
     circulo: 1,
     escola: "evocacao",
@@ -474,7 +476,7 @@ export const magias: Magia[] = [
     alcance: "Você (cubo de 4,5 m)",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "druida", "feiticeiro", "mago"],
   },
   // 2º círculo
   {
@@ -489,7 +491,7 @@ export const magias: Magia[] = [
     duracao: "24 horas",
     ritual: true,
     componentes: { verbal: true, somatico: true, material: "um pouco de comida" },
-    classes: ["druida"],
+    classes: ["bardo", "druida", "patrulheiro"],
   },
   {
     chave: "pele-de-arvore",
@@ -502,7 +504,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um pedaço de casca de carvalho" },
-    classes: ["druida"],
+    classes: ["druida", "patrulheiro"],
   },
   {
     chave: "visao-no-escuro",
@@ -514,7 +516,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "8 horas",
     componentes: { verbal: true, somatico: true, material: "uma cenoura seca ou uma ágata" },
-    classes: ["druida", "mago"],
+    classes: ["druida", "feiticeiro", "mago", "patrulheiro"],
   },
   {
     chave: "aprimorar-habilidade",
@@ -528,7 +530,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "pelo ou pena de um animal" },
-    classes: ["druida"],
+    classes: ["bardo", "clerigo", "druida", "feiticeiro"],
   },
   {
     chave: "localizar-armadilhas",
@@ -540,7 +542,7 @@ export const magias: Magia[] = [
     alcance: "36 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["clerigo", "druida", "patrulheiro"],
   },
   {
     chave: "lamina-flamejante",
@@ -581,7 +583,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "uma semente de legume" },
-    classes: ["druida", "mago"],
+    classes: ["druida", "feiticeiro", "mago"],
   },
   {
     chave: "esquentar-metal",
@@ -595,7 +597,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um pedaço de ferro e uma chama" },
-    classes: ["druida"],
+    classes: ["bardo", "druida"],
   },
   {
     chave: "imobilizar-pessoa",
@@ -609,7 +611,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um pedaço reto de ferro" },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "bruxo", "clerigo", "druida", "feiticeiro", "mago"],
   },
   {
     chave: "restauracao-menor",
@@ -621,7 +623,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["bardo", "clerigo", "druida", "paladino", "patrulheiro"],
   },
   {
     chave: "localizar-animais-ou-plantas",
@@ -634,7 +636,7 @@ export const magias: Magia[] = [
     duracao: "Instantânea",
     ritual: true,
     componentes: { verbal: true, somatico: true, material: "pelo de um cão farejador" },
-    classes: ["druida"],
+    classes: ["bardo", "druida", "patrulheiro"],
   },
   {
     chave: "localizar-objeto",
@@ -647,7 +649,7 @@ export const magias: Magia[] = [
     duracao: "Até 10 minutos",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um galho em forquilha" },
-    classes: ["druida", "mago"],
+    classes: ["bardo", "clerigo", "druida", "mago", "paladino", "patrulheiro"],
   },
   {
     chave: "raio-lunar",
@@ -674,7 +676,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "cinzas de visco e um ramo de abeto" },
-    classes: ["druida"],
+    classes: ["druida", "patrulheiro"],
   },
   {
     chave: "protecao-contra-veneno",
@@ -686,7 +688,7 @@ export const magias: Magia[] = [
     alcance: "Toque",
     duracao: "1 hora",
     componentes: { verbal: true, somatico: true },
-    classes: ["druida"],
+    classes: ["clerigo", "druida", "paladino", "patrulheiro"],
   },
   {
     chave: "crescer-espinhos",
@@ -699,7 +701,7 @@ export const magias: Magia[] = [
     duracao: "Até 10 minutos",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "sete espinhos ou gravetos afiados" },
-    classes: ["druida"],
+    classes: ["druida", "patrulheiro"],
   },
   // 2º círculo, do Círculo da Terra
   {
@@ -712,7 +714,7 @@ export const magias: Magia[] = [
     alcance: "Você",
     duracao: "1 minuto",
     componentes: { verbal: true, somatico: true },
-    classes: ["mago"],
+    classes: ["bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "passo-nebuloso",
@@ -724,7 +726,7 @@ export const magias: Magia[] = [
     alcance: "Você",
     duracao: "Instantânea",
     componentes: { verbal: true },
-    classes: ["mago"],
+    classes: ["bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "nublar",
@@ -737,7 +739,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 minuto",
     concentracao: true,
     componentes: { verbal: true },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
   {
     chave: "silencio",
@@ -751,7 +753,7 @@ export const magias: Magia[] = [
     concentracao: true,
     ritual: true,
     componentes: { verbal: true, somatico: true },
-    classes: ["clerigo"],
+    classes: ["bardo", "clerigo", "patrulheiro"],
   },
   {
     chave: "patas-de-aranha",
@@ -764,7 +766,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "uma gota de betume e uma aranha" },
-    classes: ["mago"],
+    classes: ["bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "invisibilidade",
@@ -778,7 +780,7 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um cílio em goma arábica" },
-    classes: ["mago"],
+    classes: ["bardo", "bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "escuridao",
@@ -791,7 +793,7 @@ export const magias: Magia[] = [
     duracao: "Até 10 minutos",
     concentracao: true,
     componentes: { verbal: true, material: "pelo de morcego e um pedaço de carvão" },
-    classes: ["mago"],
+    classes: ["bruxo", "feiticeiro", "mago"],
   },
   {
     chave: "flecha-acida",
@@ -817,7 +819,7 @@ export const magias: Magia[] = [
     alcance: "36 m",
     duracao: "Instantânea",
     componentes: { verbal: true, somatico: true },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
   {
     chave: "teia",
@@ -830,8 +832,10 @@ export const magias: Magia[] = [
     duracao: "Até 1 hora",
     concentracao: true,
     componentes: { verbal: true, somatico: true, material: "um pouco de teia de aranha" },
-    classes: ["mago"],
+    classes: ["feiticeiro", "mago"],
   },
 
+  ...magiasDeClasses,
   ...magiasAltas,
+  ...magiasDeClassesAltas,
 ];

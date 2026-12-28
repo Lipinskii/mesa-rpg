@@ -21,8 +21,12 @@ export const categorias: Categoria[] = [
   { chave: "geral", nome: "Equipamento geral", resumo: "", mae: "equipamento" },
   { chave: "municao", nome: "Munição", resumo: "", mae: "equipamento" },
   { chave: "ferramentas", nome: "Ferramentas", resumo: "", mae: "equipamento" },
+  { chave: "ferramentas-de-artesao", nome: "Ferramentas de artesão", resumo: "", mae: "ferramentas" },
+  { chave: "instrumentos", nome: "Instrumentos musicais", resumo: "", mae: "ferramentas" },
   { chave: "pacotes", nome: "Pacotes", resumo: "", mae: "equipamento" },
   { chave: "focos", nome: "Focos e componentes", resumo: "", mae: "equipamento" },
+  { chave: "focos-arcanos", nome: "Focos arcanos", resumo: "", mae: "focos" },
+  { chave: "simbolos-sagrados", nome: "Símbolos sagrados", resumo: "", mae: "focos" },
   { chave: "focos-druidicos", nome: "Focos druídicos", resumo: "", mae: "focos" },
 ];
 

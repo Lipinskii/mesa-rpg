@@ -21,7 +21,7 @@ const NOMES_DAS_LISTAS: Record<string, string> = {
   clerigo: "Clérigo",
   druida: "Druida",
   feiticeiro: "Feiticeiro",
-  guardiao: "Guardião",
+  patrulheiro: "Patrulheiro",
   mago: "Mago",
   paladino: "Paladino",
 };
@@ -34,7 +34,11 @@ export function motivoDaMagia(
   minhas: (MagiaGuardada & { foraDasRegras?: string })[] = [],
 ): string {
   const conjura = !!ficha.conjuracao;
-  if (!conjura || !magia.classes.includes(ficha.classe!.chave)) {
+  const { conjuracao } = ficha;
+  if (
+    !conjura ||
+    (!magia.classes.includes(ficha.classe!.chave) && !conjuracao!.listaExtra.includes(magia.chave))
+  ) {
     const nomes = magia.classes.map(
       (c) => catalogo.classes.find((x) => x.chave === c)?.nome ?? NOMES_DAS_LISTAS[c] ?? c,
     );
@@ -53,21 +57,58 @@ export function motivoDaMagia(
       (m) =>
         fontes.includes(m.fonte) &&
         !m.foraDasRegras &&
+        // Um truque dos segredos mágicos do bardo conta como magia conhecida.
+        !conjuracao!.noGrimorio.includes(m.magia) &&
         catalogo.magias.some((x) => x.chave === m.magia && x.circulo === 0),
     ).length;
     if (tenho >= total) return `Você já tem os ${total} truques da sua classe neste nível.`;
+  } else if (!conjuracao!.prepara) {
+    const total = conjuracao!.totalConhecidas;
+    const tenho = minhas.filter(
+      (m) =>
+        m.fonte === ficha.classe!.nome &&
+        !m.foraDasRegras &&
+        !recursoDaMagia(m, ficha) &&
+        !soComoRitual(m, ficha) &&
+        (conjuracao!.noGrimorio.includes(m.magia) ||
+          catalogo.magias.some((x) => x.chave === m.magia && x.circulo > 0)),
+    ).length;
+    if (tenho >= total) return `Você já conhece as ${total} magias da sua classe neste nível.`;
   }
   return "";
 }
+
+/** A habilidade que conta os usos de uma magia que não gasta espaço. */
+export const recursoDaMagia = (guardada: Pick<MagiaGuardada, "magia" | "fonte">, ficha: FichaMontada) =>
+  ficha.magias.find((m) => m.magia === guardada.magia && m.fonte === guardada.fonte)?.recurso;
+
+/** Os rituais do Livro das Sombras não saem gastando espaço. */
+export const soComoRitual = (guardada: Pick<MagiaGuardada, "magia" | "fonte">, ficha: FichaMontada) =>
+  ficha.magias.some((m) => m.soRitual && m.magia === guardada.magia && m.fonte === guardada.fonte);
+
+/** O mago só prepara o que está no grimório. As outras classes, a lista inteira. */
+export const listaParaPreparar = (
+  { lista, grimorio }: NonNullable<FichaMontada["conjuracao"]>,
+  guardadas: Pick<MagiaGuardada, "magia" | "preparada">[],
+) =>
+  grimorio
+    ? lista.filter((m) => guardadas.some((g) => g.magia === m.chave && g.preparada !== "sempre"))
+    : lista;
 
 /** Só as magias que a classe prepara a cada dia precisam estar marcadas. */
 export const pedePreparo = (guardada: MagiaGuardada, magia: Magia | undefined) =>
   !!magia && magia.circulo > 0 && guardada.preparada !== "sempre";
 
-export const ehFoco = (item: { chave: string; categoria: string } | undefined, catalogo: Catalogo) =>
+/** Cada classe usa um tipo de foco, e a bolsa de componentes serve para todas. */
+export const ehFoco = (
+  item: { chave: string; categoria: string } | undefined,
+  catalogo: Catalogo,
+  ficha: FichaMontada,
+) =>
   !!item &&
-  item.chave !== "simbolo-sagrado" &&
-  categoriasDentroDe("focos", catalogo).includes(item.categoria);
+  (item.chave === "bolsa-de-componentes" ||
+    (!!ficha.conjuracao?.foco &&
+      categoriasDentroDe(ficha.conjuracao.foco, catalogo).includes(item.categoria)));
 
 /** Material sem preço pede foco ou bolsa. Material com preço e magia de item não bloqueiam. */
 export const precisaDeFoco = (guardada: MagiaGuardada, magia: Magia | undefined) =>
@@ -82,6 +123,12 @@ export function atributoDaMagia(
   ficha: FichaMontada,
 ): keyof Atributos {
   const daClasse = ficha.conjuracao?.atributo;
+  const fixo = ficha.magias.find((m) => m.magia === magia.chave && m.fonte === guardada.fonte);
+  if (fixo?.atributo) return fixo.atributo;
+  // O que veio da própria classe usa o atributo dela, mesmo sendo de outra lista.
+  if (daClasse && [ficha.classe?.nome, ficha.subclasse?.nome].includes(guardada.fonte)) {
+    return daClasse;
+  }
   const escolha = ficha.escolhas.find(
     (e) => e.tipo === "truque" && e.origem === guardada.fonte && e.validas.includes(magia.chave),
   );
@@ -104,6 +151,12 @@ export function ataquesDeMagia(
     const atributo = atributoDaMagia(guardada, magia, ficha);
     const dano = magia.ataque.dano.filter((d) => d.nivel <= ficha.nivel).at(-1)!;
     const alvo = `magia:${magia.chave}`;
+    const agonizante =
+      magia.chave === "rajada-mistica" &&
+      ficha.partes.some((p) =>
+        p.efeitos.some((e) => e.tipo === "habilidade" && e.habilidade === "rajada-agonizante"),
+      ) &&
+      !ficha.removidas.includes("rajada-agonizante");
     const { ajustes } = ficha;
     const acerto =
       ficha.mod(atributo) +
@@ -117,11 +170,14 @@ export function ataquesDeMagia(
         alvo,
         acaoBonus: false,
         acerto: comSinal(acerto),
-        dano: somarNoDado(dano.dados, somarAjustes(ajustes, alvo, "dano")),
+        dano: somarNoDado(
+          dano.dados,
+          somarAjustes(ajustes, alvo, "dano") + (agonizante ? ficha.mod(atributo) : 0),
+        ),
         tipoDeDano: nomeDoDano(magia.ataque.tipo),
         duasMaos: null,
         uso: magia.resumo,
-        origem: `Truque de ${guardada.fonte}. Para acertar: ${comSinal(ficha.mod(atributo))} de ${nomeDoAtributo(atributo)} e +${ficha.proficiencia} de proficiência. O atributo não soma no dano.${explicarAjustes(ajustes, `cd:${atributo}`, "acerto")}`,
+        origem: `Truque de ${guardada.fonte}. Para acertar: ${comSinal(ficha.mod(atributo))} de ${nomeDoAtributo(atributo)} e +${ficha.proficiencia} de proficiência. ${agonizante ? "Rajada agonizante soma o Carisma no dano de cada raio." : "O atributo não soma no dano."}${explicarAjustes(ajustes, `cd:${atributo}`, "acerto")}`,
       },
     ];
   });

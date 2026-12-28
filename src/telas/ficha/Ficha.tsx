@@ -295,7 +295,7 @@ function origemDoPv(personagem: Dados['personagem'], ficha: FichaMontada) {
   const { metodoPv, nivel, pvFixosAte = 0 } = personagem
   const dado = `d${ficha.classe?.dadoDeVida}`
   const metade = ficha.exaustao >= 4 ? ' Pela metade, por causa da exaustão.' : ''
-  const daRaca = ficha.pvExtraPorNivel > 0 ? `, com mais ${ficha.pvExtraPorNivel} da raça em cada` : ''
+  const daRaca = ficha.pvExtraPorNivel > 0 ? `, com mais ${ficha.pvExtraPorNivel} de ${ficha.origemDoPvExtra} em cada` : ''
   const constituicao = `${comSinal(ficha.mod('constituicao'))} de Constituição por nível${daRaca}`
   if (nivel === 1) return `Máximo: o ${dado} inteiro no nível 1 e ${constituicao}.${metade}`
   const depois =

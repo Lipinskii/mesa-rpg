@@ -44,7 +44,8 @@ async function exigirAlvo(ctx: QueryCtx, personagem: Personagem, alvo: string): 
     const magia = tem ? await catalogo.lerMagia(chave) : undefined;
     if (magia?.ataque) return magia.nome;
   }
-  const { conjuracao, partes } = montarFicha(personagem, catalogo);
+  const ficha = montarFicha(personagem, catalogo);
+  const { conjuracao, partes } = ficha;
   if (alvo === "limite-de-preparadas" && conjuracao?.prepara) return direto;
   if (tipo === "espaco" && conjuracao && conjuracao.espacos[Number(chave) - 1] !== undefined) {
     return `Espaços do ${chave}º círculo`;
@@ -59,7 +60,7 @@ async function exigirAlvo(ctx: QueryCtx, personagem: Personagem, alvo: string): 
         parte.efeitos.some((e) => e.tipo === "habilidade" && e.habilidade === chave),
       );
     const dados = tipo === "habilidade" && tem ? await catalogo.lerHabilidade(chave) : undefined;
-    if (dados && usosNoNivel(dados, personagem.nivel)) return `Usos de ${dados.nome}`;
+    if (dados && usosNoNivel(dados, ficha)) return `Usos de ${dados.nome}`;
   }
   throw new ConvexError("Este número não aceita ajuste.");
 }

@@ -19,11 +19,19 @@ import type * as contas from "../contas.js";
 import type * as dados_antecedentes from "../dados/antecedentes.js";
 import type * as dados_categorias from "../dados/categorias.js";
 import type * as dados_classes from "../dados/classes.js";
+import type * as dados_classesMagicas from "../dados/classesMagicas.js";
+import type * as dados_classesMarciais from "../dados/classesMarciais.js";
+import type * as dados_ferramentas from "../dados/ferramentas.js";
 import type * as dados_habilidades from "../dados/habilidades.js";
+import type * as dados_habilidadesMagicas from "../dados/habilidadesMagicas.js";
+import type * as dados_habilidadesMarciais from "../dados/habilidadesMarciais.js";
 import type * as dados_idiomas from "../dados/idiomas.js";
 import type * as dados_itens from "../dados/itens.js";
 import type * as dados_magias from "../dados/magias.js";
 import type * as dados_magiasAltas from "../dados/magiasAltas.js";
+import type * as dados_magiasDeClasses from "../dados/magiasDeClasses.js";
+import type * as dados_magiasDeClassesAltas from "../dados/magiasDeClassesAltas.js";
+import type * as dados_moldes from "../dados/moldes.js";
 import type * as dados_pericias from "../dados/pericias.js";
 import type * as dados_personagem from "../dados/personagem.js";
 import type * as dados_racas from "../dados/racas.js";
@@ -50,6 +58,7 @@ import type * as regras_moedas from "../regras/moedas.js";
 import type * as regras_nivel from "../regras/nivel.js";
 import type * as regras_pv from "../regras/pv.js";
 import type * as regras_textos from "../regras/textos.js";
+import type * as regras_trocas from "../regras/trocas.js";
 import type * as users from "../users.js";
 
 import type {
@@ -70,11 +79,19 @@ declare const fullApi: ApiFromModules<{
   "dados/antecedentes": typeof dados_antecedentes;
   "dados/categorias": typeof dados_categorias;
   "dados/classes": typeof dados_classes;
+  "dados/classesMagicas": typeof dados_classesMagicas;
+  "dados/classesMarciais": typeof dados_classesMarciais;
+  "dados/ferramentas": typeof dados_ferramentas;
   "dados/habilidades": typeof dados_habilidades;
+  "dados/habilidadesMagicas": typeof dados_habilidadesMagicas;
+  "dados/habilidadesMarciais": typeof dados_habilidadesMarciais;
   "dados/idiomas": typeof dados_idiomas;
   "dados/itens": typeof dados_itens;
   "dados/magias": typeof dados_magias;
   "dados/magiasAltas": typeof dados_magiasAltas;
+  "dados/magiasDeClasses": typeof dados_magiasDeClasses;
+  "dados/magiasDeClassesAltas": typeof dados_magiasDeClassesAltas;
+  "dados/moldes": typeof dados_moldes;
   "dados/pericias": typeof dados_pericias;
   "dados/personagem": typeof dados_personagem;
   "dados/racas": typeof dados_racas;
@@ -101,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   "regras/nivel": typeof regras_nivel;
   "regras/pv": typeof regras_pv;
   "regras/textos": typeof regras_textos;
+  "regras/trocas": typeof regras_trocas;
   users: typeof users;
 }>;
 

@@ -6,9 +6,13 @@ import type { Catalogo, FichaMontada } from '../../../convex/regras/ficha'
 import {
   FONTE_DE_ITEM,
   ehFoco,
+  listaParaPreparar,
   pedePreparo,
   precisaDeFoco,
+  recursoDaMagia,
+  soComoRitual,
 } from '../../../convex/regras/magias'
+import { usosNoNivel } from '../../../convex/regras/habilidades'
 import { dadosDoItem } from '../../../convex/regras/mesa'
 import { comSinal, escreverPreco, juntar, nomeDoAtributo } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
@@ -52,6 +56,7 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
       <Preparar
         personagemId={personagemId}
         conjuracao={conjuracao}
+        lista={listaParaPreparar(conjuracao, dados.magias)}
         preparadas={dados.magias.filter((m) => m.preparada === 'sim').map((m) => m.magia)}
         aoFechar={() => setTela('lista')}
       />
@@ -82,11 +87,21 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
     return dadosDele?.cargas && item.quantidade > 0 ? [{ item, dadosDele }] : []
   })
   const temFoco = dados.itens.some(
-    (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo),
+    (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
   )
   const preparadas = dados.magias.filter((m) => m.preparada === 'sim').length
   const podeTrocar =
     visaoDoMestre || !!personagem.trocaLiberada || preparadas > (conjuracao?.limite ?? 0)
+
+  /** Quantos usos restam de uma magia que não gasta espaço, como as da raça. */
+  function usoDe(guardada: Guardada) {
+    const recurso = recursoDaMagia(guardada, ficha)
+    const habilidade = catalogo.habilidades.find((h) => h.chave === recurso)
+    const usos = usosNoNivel(habilidade, ficha)
+    if (!usos) return undefined
+    const gasto = personagem.gastos?.[usos.recurso] ?? 0
+    return { ...usos, texto: habilidade?.resumo ?? '', resta: Math.max(0, usos.total - gasto) }
+  }
 
   const linha = ({ guardada, magia, nome }: (typeof magias)[number]) => (
     <LinhaDaMagia
@@ -95,6 +110,9 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
       magia={magia}
       nome={nome}
       dados={dados}
+      ficha={ficha}
+      uso={usoDe(guardada)}
+      soRitual={soComoRitual(guardada, ficha)}
       espacos={conjuracao?.espacos ?? []}
       semFoco={precisaDeFoco(guardada, magia) && !temFoco}
       aberta={aberta === guardada._id}
@@ -131,11 +149,12 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
             <strong>{preparadas} de {conjuracao.limite}</strong>
           </div>
           <p className="suave">
-            Limite: nível mais {nomeDoAtributo(conjuracao.atributo)}.{' '}
+            Limite: {conjuracao.metade ? 'metade do nível' : 'nível'} mais{' '}
+            {nomeDoAtributo(conjuracao.atributo)}.{' '}
             {visaoDoMestre
               ? 'O jogador só troca depois de um descanso longo. Você pode corrigir quando quiser.'
               : personagem.trocaLiberada
-                ? 'Você descansou: pode trocar, se quiser.'
+                ? 'Você pode trocar agora, se quiser.'
                 : 'A troca é liberada depois de um descanso longo.'}
           </p>
           {preparadas > conjuracao.limite && (
@@ -157,6 +176,8 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
         <section className="painel">
           <strong>Espaços de magia</strong>
           {conjuracao.espacos.map((total, i) => {
+            // No pacto do bruxo, só existe um círculo de espaços.
+            if (conjuracao.pacto && i + 1 < conjuracao.espacos.length) return null
             const recurso = `espaco:${i + 1}`
             return (
               <Contador
@@ -169,14 +190,20 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
               />
             )
           })}
-          <p className="suave">Voltam todos no descanso longo.</p>
+          <p className="suave">
+            {conjuracao.pacto
+              ? 'Voltam todos no descanso curto ou longo.'
+              : 'Voltam todos no descanso longo.'}
+          </p>
           <AjusteAvulso
             personagem={personagem}
             titulo="Ajustar os espaços"
-            numeros={conjuracao.espacos.map((_, i) => ({
-              nome: `Espaços do ${i + 1}º círculo`,
-              alvo: `espaco:${i + 1}`,
-            }))}
+            numeros={conjuracao.espacos
+              .map((_, i) => ({
+                nome: `Espaços do ${i + 1}º círculo`,
+                alvo: `espaco:${i + 1}`,
+              }))
+              .slice(conjuracao.pacto ? -1 : 0)}
           />
         </section>
       )}
@@ -251,7 +278,16 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
 const resumoCurto = (magia: Magia) =>
   `${magia.tempo}, ${magia.alcance.charAt(0).toLowerCase()}${magia.alcance.slice(1)}`
 
-function Explicacao({ magia, semComponentes }: { magia: Magia; semComponentes?: boolean }) {
+function Explicacao({
+  magia,
+  semComponentes,
+  ritual,
+}: {
+  magia: Magia
+  semComponentes?: boolean
+  /** Nem toda classe sabe conjurar rituais. */
+  ritual?: string
+}) {
   const { verbal, somatico, material, precoDoMaterial, consomeMaterial } = magia.componentes
   const custo = precoDoMaterial
     ? `, de ${escreverPreco(precoDoMaterial)}${consomeMaterial ? ', gasto ao conjurar' : ''}`
@@ -278,9 +314,7 @@ function Explicacao({ magia, semComponentes }: { magia: Magia; semComponentes?: 
         <strong>Componentes:</strong>{' '}
         {semComponentes ? 'nenhum, porque a magia vem de um item' : juntar(componentes)}.
       </p>
-      {magia.ritual && !semComponentes && (
-        <p><strong>Ritual:</strong> leva 10 minutos a mais e não gasta espaço.</p>
-      )}
+      {magia.ritual && ritual && <p><strong>Ritual:</strong> {ritual}</p>}
     </>
   )
 }
@@ -290,6 +324,9 @@ function LinhaDaMagia(props: {
   magia: Magia | undefined
   nome: string
   dados: Dados
+  ficha: FichaMontada
+  uso?: { recurso: string; total: number; resta: number; voltaNo: 'curto' | 'longo'; texto: string }
+  soRitual: boolean
   espacos: number[]
   semFoco: boolean
   aberta: boolean
@@ -312,7 +349,22 @@ function LinhaDaMagia(props: {
   const deItem = guardada.fonte === FONTE_DE_ITEM
   const resta = (c: number) =>
     Math.max(0, espacos[c - 1] - (personagem.gastos?.[`espaco:${c}`] ?? 0))
-  const possiveis = espacos.map((_, i) => i + 1).filter((c) => c >= circulo)
+  const possiveis = espacos.map((_, i) => i + 1).filter((c) => c >= circulo && espacos[c - 1] > 0)
+  const { conjuracao, classe, subclasse } = props.ficha
+  const daClasse = [classe?.nome, subclasse?.nome].includes(guardada.fonte)
+  // O bruxo só conjura rituais pelo familiar do pacto ou pelo Livro de segredos antigos.
+  const pelaOpcao =
+    !!conjuracao?.pacto &&
+    (conjuracao.sempre.includes(guardada.magia) ||
+      props.ficha.partes.some((p) =>
+        p.efeitos.some((e) => e.tipo === 'habilidade' && e.habilidade === 'livro-de-segredos-antigos'),
+      ))
+  const ritual =
+    (conjuracao?.ritual || pelaOpcao) && daClasse && !props.soRitual
+      ? conjuracao?.grimorio
+        ? 'leva 10 minutos a mais, não gasta espaço e não precisa estar preparada.'
+        : 'leva 10 minutos a mais e não gasta espaço.'
+      : undefined
 
   async function tentar(acao: Promise<unknown>) {
     setErro('')
@@ -350,7 +402,11 @@ function LinhaDaMagia(props: {
       return (
         <div className="bloqueio">
           <strong>Esta magia não está preparada hoje</strong>
-          <p>Você não pode conjurá-la agora. Troque as preparadas depois de um descanso longo.</p>
+          <p>
+            {magia?.ritual && conjuracao?.grimorio
+              ? 'Hoje, você só pode conjurá-la como ritual. Troque as preparadas depois de um descanso longo.'
+              : 'Você não pode conjurá-la agora. Troque as preparadas depois de um descanso longo.'}
+          </p>
         </div>
       )
     }
@@ -363,6 +419,44 @@ function LinhaDaMagia(props: {
       )
     }
     if (circulo === 0) return null
+    if (props.soRitual) {
+      return (
+        <p>
+          Está no Livro das Sombras: você só a conjura como ritual, com 10 minutos a mais e sem
+          gastar espaço.
+        </p>
+      )
+    }
+    if (props.uso) {
+      const { recurso, total, resta: restam, voltaNo, texto } = props.uso
+      return (
+        <>
+          <p>{texto}</p>
+          <p>
+            Não gasta espaço de magia: {restam} de {total} {total === 1 ? 'uso' : 'usos'}. Volta no
+            descanso {voltaNo === 'curto' ? 'curto ou longo' : 'longo'}.
+          </p>
+          <span className="acoes">
+            <button
+              type="button"
+              disabled={restam === 0}
+              onClick={() => tentar(mudarGasto({ personagemId: personagem._id, recurso, quantos: 1 }))}
+            >
+              Gastar uso
+            </button>
+            {restam < total && (
+              <button
+                type="button"
+                className="vazado"
+                onClick={() => tentar(mudarGasto({ personagemId: personagem._id, recurso, quantos: -1 }))}
+              >
+                Devolver
+              </button>
+            )}
+          </span>
+        </>
+      )
+    }
     if (deItem) return <p>Vem de um item: não gasta espaço de magia.</p>
     if (possiveis.length === 0) {
       return (
@@ -434,7 +528,7 @@ function LinhaDaMagia(props: {
       }}
     >
       {magia ? (
-        <Explicacao magia={magia} semComponentes={deItem} />
+        <Explicacao magia={magia} semComponentes={deItem} ritual={ritual} />
       ) : (
         guardada.propria?.resumo && <p className="livre">{guardada.propria.resumo}</p>
       )}
@@ -442,7 +536,11 @@ function LinhaDaMagia(props: {
         <strong>
           {guardada.fonte === 'Outra' ? 'De outra fonte' : `Vem de ${guardada.fonte}`}
           {circulo > 0 && guardada.preparada === 'sempre' && !guardada.foraDasRegras
-            ? '. Sempre preparada, fora do limite'
+            ? conjuracao?.prepara && daClasse
+              ? '. Sempre preparada, fora do limite'
+              : conjuracao && daClasse && !props.uso
+                ? '. Você conhece esta magia e não precisa preparar'
+                : ''
             : guardada.preparada === 'sim'
               ? '. Preparada para hoje'
               : ''}

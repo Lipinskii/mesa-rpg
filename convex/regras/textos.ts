@@ -34,12 +34,19 @@ const DANOS: Record<string, string> = {
   fogo: "fogo",
   frio: "frio",
   necrotico: "energia necrótica",
+  energia: "energia",
 };
 
 const GRUPOS_DE_EQUIPAMENTO: Record<string, string> = {
   arma: "Arma",
   "segunda-arma": "Segunda arma",
   "escudo-ou-arma": "Escudo ou arma",
+  armadura: "Armadura",
+  "arma-e-escudo": "Arma e escudo, ou duas armas",
+  "arma-extra": "Arma extra",
+  foco: "Foco ou bolsa de componentes",
+  instrumento: "Instrumento musical",
+  simbolo: "Símbolo sagrado",
   pacote: "Pacote",
   fixo: "Você também recebe",
 };
@@ -52,6 +59,33 @@ const OPCOES: Record<string, string> = {
   montanha: "Montanha",
   pantano: "Pântano",
   pradaria: "Pradaria",
+  subterraneo: "Subterrâneo",
+
+  aberracoes: "Aberrações",
+  bestas: "Bestas",
+  celestiais: "Celestiais",
+  constructos: "Constructos",
+  corruptores: "Corruptores",
+  dragoes: "Dragões",
+  elementais: "Elementais",
+  fadas: "Fadas",
+  gigantes: "Gigantes",
+  humanoides: "Humanoides (duas raças)",
+  limos: "Limos",
+  monstruosidades: "Monstruosidades",
+  "mortos-vivos": "Mortos-vivos",
+  plantas: "Plantas",
+
+  "dragao-azul": "Azul: elétrico",
+  "dragao-branco": "Branco: frio",
+  "dragao-de-bronze": "Bronze: elétrico",
+  "dragao-de-cobre": "Cobre: ácido",
+  "dragao-dourado": "Dourado: fogo",
+  "dragao-de-latao": "Latão: fogo",
+  "dragao-negro": "Negro: ácido",
+  "dragao-prateado": "Prateado: frio",
+  "dragao-verde": "Verde: veneno",
+  "dragao-vermelho": "Vermelho: fogo",
 };
 
 export const nomeDoDano = (tipo: string) => DANOS[tipo] ?? tipo;
@@ -100,7 +134,7 @@ export const nomeDaMedida = (metros: number) => `${emNumero(metros)} m`;
 export const nomeDoAtributo = (chave: string) =>
   ATRIBUTOS.find((a) => a.chave === chave)?.nome ?? chave;
 export const nomeDoGrupo = (chave: string) => GRUPOS_DE_EQUIPAMENTO[chave] ?? chave;
-export const nomeDaOpcao = (chave: string) => OPCOES[chave] ?? chave;
+export const nomeDaOpcao = (chave: string) => OPCOES[chave] ?? nomeDoAtributo(chave);
 
 export function juntar(partes: string[]): string {
   if (partes.length < 2) return partes.join("");
@@ -155,8 +189,27 @@ export function descreverEfeito(
         nome: "Resistência",
         texto: `Proficiência em resistências de ${nomeDoAtributo(efeito.atributo)}.`,
       };
+    case "somaNasResistencias":
+      return {
+        nome: "Resistências",
+        texto: `Soma ${nomeDoAtributo(efeito.atributo)} em todas.`,
+      };
     case "deslocamentoExtra":
-      return { nome: "Deslocamento", texto: `Mais ${emNumero(efeito.metros)} m sem armadura pesada.` };
+      return {
+        nome: "Deslocamento",
+        texto: `Mais ${emNumero(efeito.metros)} m sem armadura${efeito.semArmadura ? "" : " pesada"}.`,
+      };
+    case "meiaProficiencia":
+      return { nome: "Testes sem proficiência", texto: "Soma metade da proficiência." };
+    case "estilo":
+      return { nome: "Estilo de luta", texto: "Já entra nas contas." };
+    case "artesMarciais":
+      return { nome: "Artes marciais", texto: `${efeito.dado} de dano.` };
+    case "magiaNaLista":
+      return {
+        nome: "Magia na lista",
+        texto: `${catalogo.magias.find((m) => m.chave === efeito.magia)?.nome ?? efeito.magia}.`,
+      };
     case "deslocamento":
       return { nome: "Deslocamento", texto: `${emNumero(efeito.metros)} m.` };
     case "idioma":
@@ -176,7 +229,7 @@ export function descreverEfeito(
     }
     case "magia": {
       const magia = catalogo.magias.find((m) => m.chave === efeito.magia);
-      return { nome: magia?.nome ?? efeito.magia, texto: "Sempre preparada, fora do limite." };
+      return { nome: magia?.nome ?? efeito.magia, texto: "Já vem pronta, fora do limite." };
     }
     case "texto":
       return { nome: efeito.nome, texto: efeito.texto };
@@ -185,10 +238,26 @@ export function descreverEfeito(
 
 /** Os efeitos em linhas, com idiomas e proficiências reunidos em uma linha só. */
 export function descreverEfeitos(efeitos: Efeito[], catalogo: Catalogo) {
+  // Estes já aparecem na habilidade que os dá.
+  const naHabilidade = [
+    "idioma", "proficiencia", "resistencia", "somaNasResistencias", "deslocamentoExtra",
+    "meiaProficiencia", "estilo", "artesMarciais", "magiaNaLista",
+  ];
   const linhas = efeitos
-    .filter((e) => !["idioma", "proficiencia", "resistencia", "deslocamentoExtra"].includes(e.tipo))
+    .filter(
+      (e) =>
+        !naHabilidade.includes(e.tipo) &&
+        !(e.tipo === "magia" && e.recurso) &&
+        !(e.tipo === "ca" && e.habilidade),
+    )
     .map((e) => descreverEfeito(e, catalogo));
   const idiomas = efeitos.flatMap((e) => (e.tipo === "idioma" ? [e.idioma] : []));
+  const naLista = efeitos.flatMap((e) =>
+    e.tipo === "magiaNaLista" ? [descreverEfeito(e, catalogo).texto.slice(0, -1)] : [],
+  );
+  if (naLista.length) {
+    linhas.push({ nome: "Mais magias na sua lista", texto: `${juntar(naLista)}. Você escolhe se quer aprendê-las.` });
+  }
   const proficiencias = efeitos.flatMap((e) =>
     e.tipo === "proficiencia" ? [nomeDe(e.em, catalogo)] : [],
   );

@@ -3,7 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import { modificador } from "./atributos";
 import { DADOS_DE_VIDA } from "./descanso";
 import { montarFicha } from "./ficha";
-import type { Catalogo, EscolhaPronta, FichaMontada } from "./ficha";
+import type { Catalogo, EscolhaPronta, FichaMontada, MagiaDaFicha } from "./ficha";
 import { habilidadesDaFicha } from "./habilidades";
 import { mediaDoDado } from "./pv";
 import { ATRIBUTOS, comSinal, descreverEfeito, juntar } from "./textos";
@@ -18,9 +18,6 @@ export type PedidoDeNivel = {
   /** O que saiu no dado, para quem rola. */
   dado?: number;
 };
-
-/** A magia que o personagem ganha com o nível, e de onde ela vem. */
-export type MagiaGanha = { magia: string; fonte: string };
 
 /** O método já está decidido depois da primeira subida. */
 export const metodoDecidido = (p: Pick<Personagem, "nivel" | "metodoPv">) =>
@@ -38,22 +35,17 @@ export function dadosPorNivel(
   );
 }
 
-const magiasDaFicha = (ficha: FichaMontada): MagiaGanha[] => [
-  ...ficha.escolhas.flatMap((e) =>
-    e.tipo === "truque" ? e.validas.map((magia) => ({ magia, fonte: e.origem })) : [],
-  ),
-  ...(ficha.conjuracao?.sempre ?? []).map((magia) => ({
-    magia,
-    fonte: ficha.subclasse?.nome ?? ficha.classe!.nome,
-  })),
-];
+/** As que estão em uma ficha e não na outra. A mesma magia pode vir da raça e da classe. */
+const semAsDe = ({ magias }: FichaMontada, { magias: outras }: FichaMontada): MagiaDaFicha[] =>
+  magias.filter((m) => !outras.some((o) => o.magia === m.magia && o.fonte === m.fonte));
 
-const semAsDe = (magias: MagiaGanha[], outras: MagiaGanha[]) =>
-  magias.filter((m) => !outras.some((o) => o.magia === m.magia));
+/** Uma magia que ficou faltando, como depois de voltar de nível, pode ser escolhida ao subir. */
+const ficouFaltando = (e: EscolhaPronta) =>
+  (e.tipo === "magia" || e.tipo === "opcao") && e.faltam > 0;
 
 /** Só as respostas das escolhas que a ficha tem: o rascunho pode ter deixado outras. */
 function respostasDe(personagem: Personagem, ficha: FichaMontada) {
-  const chaves = ficha.escolhas.map((e) => e.chave);
+  const chaves = [...ficha.escolhas.map((e) => e.chave), ...ficha.escondidas];
   return Object.fromEntries(
     Object.entries(personagem.respostas).filter(([chave]) => chaves.includes(chave)),
   );
@@ -67,6 +59,11 @@ export function calcularSubida(personagem: Personagem, catalogo: Catalogo, pedid
   const dadoDeVida = classe?.dadoDeVida ?? 0;
   const metodoPv = metodoDecidido(personagem) ?? pedido.metodoPv;
 
+  const completadas = Object.fromEntries(
+    antes.escolhas
+      .filter((e) => ficouFaltando(e) && pedido.respostas[e.chave])
+      .map((e) => [e.chave, pedido.respostas[e.chave]]),
+  );
   const rolou = metodoPv === "rolagem";
   const pvPorNivel = dadosPorNivel(personagem, dadoDeVida);
   if (rolou) pvPorNivel.push(pedido.dado ?? 0);
@@ -76,14 +73,24 @@ export function calcularSubida(personagem: Personagem, catalogo: Catalogo, pedid
     metodoPv,
     // Quem usa a média não precisa guardar nada: a conta sai do dado da classe.
     pvPorNivel: rolou ? pvPorNivel : personagem.pvPorNivel.slice(0, personagem.nivel - 1),
-    respostas: { ...pedido.respostas, ...respostasDe(personagem, antes) },
+    respostas: { ...pedido.respostas, ...respostasDe(personagem, antes), ...completadas },
   };
   const depois = montarFicha(novo, catalogo);
   novo.respostas = respostasDe(novo, depois);
 
-  const novas: EscolhaPronta[] = depois.escolhas.filter(
-    (e) => !antes.escolhas.some((a) => a.chave === e.chave),
+  const todas: EscolhaPronta[] = depois.escolhas.filter(
+    (e) => {
+      const velha = antes.escolhas.find((a) => a.chave === e.chave);
+      return !velha || ficouFaltando(velha);
+    },
   );
+  // O que uma opção abre, como os truques do Livro das Sombras, vem logo depois dela.
+  const novas = todas.filter((e) => !e.seOpcao);
+  for (const e of todas) {
+    if (!e.seOpcao) continue;
+    const onde = novas.findLastIndex((n) => n.validas.includes(e.seOpcao!));
+    novas.splice(onde < 0 ? novas.length : onde + 1, 0, e);
+  }
   const { dado } = pedido;
   const dadoErrado =
     rolou && !(dado !== undefined && Number.isInteger(dado) && dado >= 1 && dado <= dadoDeVida);
@@ -109,7 +116,9 @@ export function calcularSubida(personagem: Personagem, catalogo: Catalogo, pedid
     depois,
     ganhos: ganhosDoNivel(antes, depois, catalogo),
     mudancas: mudancasDoNivel(antes, depois, !!metodoPv && !dadoErrado),
-    magias: semAsDe(magiasDaFicha(depois), magiasDaFicha(antes)),
+    magias: semAsDe(depois, antes),
+    /** As que saíram em uma troca. */
+    magiasQueSaem: semAsDe(antes, depois),
   };
 }
 
@@ -119,7 +128,7 @@ function ganhosDoNivel(antes: FichaMontada, depois: FichaMontada, catalogo: Cata
   const deAntes = habilidadesDaFicha(antes, catalogo);
   const novas = habilidadesDaFicha(depois, catalogo);
   for (const parte of depois.partes) {
-    if (parte.nivel !== depois.nivel) continue;
+    if (parte.nivel !== depois.nivel || parte.escolhida) continue;
     for (const efeito of parte.efeitos) {
       if (efeito.tipo !== "habilidade" && efeito.tipo !== "texto") continue;
       const { nome, texto } = descreverEfeito(efeito, catalogo);
@@ -134,25 +143,40 @@ function ganhosDoNivel(antes: FichaMontada, depois: FichaMontada, catalogo: Cata
     if (!velha) continue;
     const partes = [
       h.agora !== velha.agora && h.agora,
-      h.usos && h.usos.total !== velha.usos?.total && `${h.usos.total} usos`,
+      h.usos && h.usos.total !== velha.usos?.total && `${h.usos.total} ${h.usos.total === 1 ? "uso" : "usos"}`,
     ].filter(Boolean);
     if (partes.length > 0) ganhos.push({ nome: h.nome, detalhe: `Agora: ${partes.join(", ")}.` });
   }
-  const magias = semAsDe(magiasDaFicha(depois), magiasDaFicha(antes)).filter((m) =>
+  const magias = semAsDe(depois, antes).filter((m) =>
     depois.conjuracao?.sempre.includes(m.magia),
   );
+  for (const { magia, recurso } of semAsDe(depois, antes)) {
+    if (!recurso || depois.escolhas.some((e) => e.recurso === recurso)) continue;
+    const nome = catalogo.magias.find((m) => m.chave === magia)?.nome ?? magia;
+    ganhos.push({ nome, detalhe: "Entra na aba Magias, sem gastar espaço." });
+  }
   if (magias.length > 0) {
     const nomes = magias.map((m) => catalogo.magias.find((x) => x.chave === m.magia)?.nome ?? "");
-    ganhos.push({
-      nome: "Magias sempre preparadas",
-      detalhe: `${juntar(nomes)}, fora do limite do dia.`,
-    });
+    ganhos.push(
+      depois.conjuracao?.prepara
+        ? {
+            nome: "Magias sempre preparadas",
+            detalhe: `${juntar(nomes)}, fora do limite do dia.`,
+          }
+        : { nome: "Mais uma magia", detalhe: `${juntar(nomes)}, além das que você escolhe.` },
+    );
   }
-  const espacos = (depois.conjuracao?.espacos ?? []).flatMap((n, i) => {
+  const { pacto, espacos: novosEspacos = [] } = depois.conjuracao ?? {};
+  const espacos = novosEspacos.flatMap((n, i) => {
     const eram = antes.conjuracao?.espacos[i] ?? 0;
     return n > eram ? [`${i + 1}º círculo: ${eram ? `de ${eram} para ${n}` : n}`] : [];
   });
-  if (espacos.length > 0) {
+  if (espacos.length > 0 && pacto) {
+    ganhos.push({
+      nome: "Espaços de magia",
+      detalhe: `Agora são ${novosEspacos.at(-1)}, todos do ${novosEspacos.length}º círculo.`,
+    });
+  } else if (espacos.length > 0) {
     ganhos.push({ nome: "Espaços de magia", detalhe: `${juntar(espacos)}.` });
   }
   if (depois.proficiencia > antes.proficiencia) {
@@ -176,7 +200,7 @@ function mudancasDoNivel(antes: FichaMontada, depois: FichaMontada, comPv: boole
     mudou(nome, escrever(antes.atributos?.[chave] ?? 0), escrever(depois.atributos?.[chave] ?? 0));
   }
   if (antes.conjuracao?.prepara || depois.conjuracao?.prepara) {
-    mudou("Magias por dia", antes.conjuracao?.limite ?? 0, depois.conjuracao?.limite ?? 0);
+    mudou("Magias preparadas", antes.conjuracao?.limite ?? 0, depois.conjuracao?.limite ?? 0);
   }
   return mudancas;
 }
@@ -211,6 +235,8 @@ export function calcularVolta(personagem: Personagem, catalogo: Catalogo) {
     novo,
     antes: agora,
     depois,
-    magias: semAsDe(magiasDaFicha(agora), magiasDaFicha(depois)),
+    magias: semAsDe(agora, depois),
+    /** As que tinham saído em uma troca, e voltam. */
+    magiasQueVoltam: semAsDe(depois, agora),
   };
 }

@@ -96,7 +96,7 @@ export function calcularDescanso(
       recurso: `espaco:${i + 1}`,
       nome: `Espaços do ${i + 1}º círculo`,
       total,
-      voltaNo: "longo",
+      voltaNo: ficha.conjuracao?.pacto ? "curto" : "longo",
     })),
     ...habilidadesNaMesa(ficha, catalogo, adicionadas, personagem.habilidadesRemovidas).flatMap(
       (h) => (h.usos ? [{ ...h.usos, nome: h.nome }] : []),
@@ -115,6 +115,17 @@ export function calcularDescanso(
     if (curto && voltaNo !== "curto") continue;
     mudou(nome, Math.max(0, total - (personagem.gastos?.[recurso] ?? 0)), total);
     delete gastos[recurso];
+  }
+  // No nível 20, o feiticeiro recupera alguns pontos também no descanso curto.
+  const pontos = recursos.find((r) => r.recurso === "habilidade:pontos-de-feiticaria");
+  const temRestauracao = ficha.partes.some((p) =>
+    p.efeitos.some((e) => e.tipo === "habilidade" && e.habilidade === "restauracao-mistica"),
+  );
+  if (curto && pontos && temRestauracao && !ficha.removidas.includes("restauracao-mistica")) {
+    const gastosAntes = Math.min(pontos.total, gastos[pontos.recurso] ?? 0);
+    const gastosAgora = Math.max(0, gastosAntes - 4);
+    mudou(pontos.nome, pontos.total - gastosAntes, pontos.total - gastosAgora);
+    gastos[pontos.recurso] = gastosAgora;
   }
   const dadosGastos = personagem.nivel - novosDados;
   if (dadosGastos > 0) gastos[DADOS_DE_VIDA] = dadosGastos;
@@ -137,9 +148,11 @@ export function calcularDescanso(
       }`,
     );
   }
-  const natural = recursos.find((r) => r.recurso === "habilidade:recuperacao-natural");
-  if (curto && natural && natural.total > (personagem.gastos?.[natural.recurso] ?? 0)) {
-    notas.push("Você ainda pode usar Recuperação natural, na aba Habilidades.");
+  const recuperar = recursos.find((r) =>
+    ["habilidade:recuperacao-natural", "habilidade:recuperacao-arcana"].includes(r.recurso),
+  );
+  if (curto && recuperar && recuperar.total > (personagem.gastos?.[recuperar.recurso] ?? 0)) {
+    notas.push(`Você ainda pode usar ${recuperar.nome}, na aba Habilidades.`);
   }
   if (!curto && prepara) notas.push("Depois dele, você pode trocar as magias preparadas.");
   if (!curto && pv === 0) {

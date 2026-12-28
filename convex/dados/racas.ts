@@ -1,3 +1,4 @@
+import { pericias } from "./pericias";
 import type { Efeito, Escolha } from "./tipos";
 
 type Raca = {
@@ -7,6 +8,35 @@ type Raca = {
   racaMae?: string;
   efeitos: Efeito[];
   escolhas: Escolha[];
+};
+
+/** O dragão define o tipo de dano, a forma do sopro e como se resiste a ele. */
+const linhagem = (dano: string, forma: string): Efeito[] => [
+  { tipo: "texto", nome: "Forma do sopro", texto: `${forma}. Dano ${dano}.` },
+  { tipo: "texto", nome: "Resistência dracônica", texto: `Sofre metade do dano ${dano}.` },
+];
+const LINHA = "Linha de 9 m por 1,5 m, e o alvo resiste com Destreza";
+const CONE = "Cone de 4,5 m, e o alvo resiste com Destreza";
+const CONE_FRIO = "Cone de 4,5 m, e o alvo resiste com Constituição";
+const linhagens = {
+  "dragao-azul": linhagem("elétrico", LINHA),
+  "dragao-branco": linhagem("de frio", CONE_FRIO),
+  "dragao-de-bronze": linhagem("elétrico", LINHA),
+  "dragao-de-cobre": linhagem("de ácido", LINHA),
+  "dragao-dourado": linhagem("de fogo", CONE),
+  "dragao-de-latao": linhagem("de fogo", LINHA),
+  "dragao-negro": linhagem("de ácido", LINHA),
+  "dragao-prateado": linhagem("de frio", CONE_FRIO),
+  "dragao-verde": linhagem("de veneno", CONE_FRIO),
+  "dragao-vermelho": linhagem("de fogo", CONE),
+};
+const ancestralDoDraconato: Escolha = {
+  chave: "raca-draconato",
+  titulo: "Ancestral dracônico",
+  tipo: "opcao",
+  quantas: 1,
+  opcoes: Object.keys(linhagens),
+  efeitosPorOpcao: linhagens,
 };
 
 export const racas: Raca[] = [
@@ -168,6 +198,164 @@ export const racas: Raca[] = [
     efeitos: [
         { tipo: "atributo", atributo: "sabedoria", bonus: 1 },
         { tipo: "pvPorNivel", bonus: 1 },
+    ],
+    escolhas: [],
+  },
+  {
+    chave: "draconato",
+    nome: "Draconato",
+    resumo: "Orgulhoso descendente de dragões, com um sopro de energia.",
+    efeitos: [
+      { tipo: "atributo", atributo: "forca", bonus: 2 },
+      { tipo: "atributo", atributo: "carisma", bonus: 1 },
+      { tipo: "deslocamento", metros: 9 },
+      { tipo: "idioma", idioma: "Comum" },
+      { tipo: "idioma", idioma: "Dracônico" },
+      { tipo: "habilidade", habilidade: "sopro-de-dragao" },
+    ],
+    escolhas: [
+      ancestralDoDraconato,
+    ],
+  },
+  {
+    chave: "gnomo",
+    nome: "Gnomo",
+    resumo: "Pequeno, curioso e muito inteligente.",
+    efeitos: [
+      { tipo: "atributo", atributo: "inteligencia", bonus: 2 },
+      { tipo: "deslocamento", metros: 7.5 },
+      { tipo: "idioma", idioma: "Comum" },
+      { tipo: "idioma", idioma: "Gnômico" },
+      {
+        tipo: "texto",
+        nome: "Visão no escuro",
+        texto: "Enxerga até 18 m na penumbra como se fosse luz plena, e no escuro como se fosse penumbra, sem cores.",
+      },
+      {
+        tipo: "texto",
+        nome: "Esperteza gnômica",
+        texto: "Vantagem para resistir a magias que testam Inteligência, Sabedoria ou Carisma.",
+      },
+    ],
+    escolhas: [],
+  },
+  {
+    chave: "gnomo-das-rochas",
+    nome: "Gnomo das rochas",
+    resumo: "Inventor nato e mais resistente.",
+    racaMae: "gnomo",
+    efeitos: [
+      { tipo: "atributo", atributo: "constituicao", bonus: 1 },
+      { tipo: "proficiencia", em: "ferramentas-de-funileiro" },
+      {
+        tipo: "texto",
+        nome: "Conhecimento de artífice",
+        texto: "Dobro da proficiência em História sobre itens mágicos, objetos alquímicos e engenhocas.",
+      },
+      {
+        tipo: "texto",
+        nome: "Engenhoqueiro",
+        texto: "Com 1 hora e 10 PO, monta um aparelho Miúdo com CA 5 e 1 PV: um brinquedo, um isqueiro ou uma caixa de música. Dura 24 horas, e dá para ter até três.",
+      },
+    ],
+    escolhas: [],
+  },
+  {
+    chave: "meio-elfo",
+    nome: "Meio-elfo",
+    resumo: "Entre dois mundos: carismático e bom em muita coisa.",
+    efeitos: [
+      { tipo: "atributo", atributo: "carisma", bonus: 2 },
+      { tipo: "deslocamento", metros: 9 },
+      { tipo: "idioma", idioma: "Comum" },
+      { tipo: "idioma", idioma: "Élfico" },
+      {
+        tipo: "texto",
+        nome: "Visão no escuro",
+        texto: "Enxerga até 18 m na penumbra como se fosse luz plena, e no escuro como se fosse penumbra, sem cores.",
+      },
+      {
+        tipo: "texto",
+        nome: "Ancestral feérico",
+        texto: "Vantagem para resistir a ser enfeitiçado, e magia não faz você dormir.",
+      },
+    ],
+    escolhas: [
+      {
+        chave: "raca-atributos",
+        titulo: "Mais 1 em dois atributos",
+        tipo: "opcao",
+        quantas: 2,
+        opcoes: ["forca", "destreza", "constituicao", "inteligencia", "sabedoria"],
+        efeitosPorOpcao: {
+          forca: [{ tipo: "atributo", atributo: "forca", bonus: 1 }],
+          destreza: [{ tipo: "atributo", atributo: "destreza", bonus: 1 }],
+          constituicao: [{ tipo: "atributo", atributo: "constituicao", bonus: 1 }],
+          inteligencia: [{ tipo: "atributo", atributo: "inteligencia", bonus: 1 }],
+          sabedoria: [{ tipo: "atributo", atributo: "sabedoria", bonus: 1 }],
+        },
+      },
+      {
+        chave: "raca-pericias",
+        titulo: "Perícias do meio-elfo",
+        tipo: "pericia",
+        quantas: 2,
+        opcoes: Object.keys(pericias),
+      },
+      { chave: "raca-idioma", titulo: "Idioma extra", tipo: "idioma", quantas: 1 },
+    ],
+  },
+  {
+    chave: "meio-orc",
+    nome: "Meio-orc",
+    resumo: "Forte, resistente e difícil de derrubar.",
+    efeitos: [
+      { tipo: "atributo", atributo: "forca", bonus: 2 },
+      { tipo: "atributo", atributo: "constituicao", bonus: 1 },
+      { tipo: "deslocamento", metros: 9 },
+      { tipo: "idioma", idioma: "Comum" },
+      { tipo: "idioma", idioma: "Orc" },
+      { tipo: "proficiencia", em: "intimidacao" },
+      {
+        tipo: "texto",
+        nome: "Visão no escuro",
+        texto: "Enxerga até 18 m na penumbra como se fosse luz plena, e no escuro como se fosse penumbra, sem cores.",
+      },
+      { tipo: "habilidade", habilidade: "resistencia-implacavel" },
+      {
+        tipo: "texto",
+        nome: "Ataques selvagens",
+        texto: "Em um acerto crítico corpo a corpo com arma, rola mais um dado de dano dela.",
+      },
+    ],
+    escolhas: [],
+  },
+  {
+    chave: "tiefling",
+    nome: "Tiefling",
+    resumo: "Herdeiro de um pacto infernal, com chifres e magia própria.",
+    efeitos: [
+      { tipo: "atributo", atributo: "inteligencia", bonus: 1 },
+      { tipo: "atributo", atributo: "carisma", bonus: 2 },
+      { tipo: "deslocamento", metros: 9 },
+      { tipo: "idioma", idioma: "Comum" },
+      { tipo: "idioma", idioma: "Infernal" },
+      {
+        tipo: "texto",
+        nome: "Visão no escuro",
+        texto: "Enxerga até 18 m na penumbra como se fosse luz plena, e no escuro como se fosse penumbra, sem cores.",
+      },
+      {
+        tipo: "texto",
+        nome: "Resistência infernal",
+        texto: "Sofre metade do dano de fogo.",
+      },
+      { tipo: "habilidade", habilidade: "legado-infernal" },
+      { tipo: "habilidade", habilidade: "legado-repreensao" },
+      { tipo: "habilidade", habilidade: "legado-escuridao" },
+      { tipo: "magia", magia: "taumaturgia", atributo: "carisma" },
+      { tipo: "magia", magia: "repreensao-infernal", nivel: 3, recurso: "legado-repreensao", atributo: "carisma" },
+      { tipo: "magia", magia: "escuridao", nivel: 5, recurso: "legado-escuridao", atributo: "carisma" },
     ],
     escolhas: [],
   },

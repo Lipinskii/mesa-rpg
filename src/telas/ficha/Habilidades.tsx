@@ -12,6 +12,7 @@ import AvisoDeRemovido from './AvisoDeRemovido'
 import Contador from './Contador'
 import type { Dados } from './Ficha'
 import { ContadorDeExaustao } from './Exaustao'
+import GastarVarios from './GastarVarios'
 import { Grupo, Linha } from './Linha'
 import { useRemovidos } from './useRemovidos'
 import { ACOES } from './usos'
@@ -121,6 +122,14 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
                           tentar(mudarGasto({ personagemId, recurso: h.usos!.recurso, quantos: -1 }))
                         }
                       />
+                      {h.usos.total >= 10 && resta > 0 && (
+                        <GastarVarios
+                          resta={resta}
+                          aoGastar={(quantos) =>
+                            tentar(mudarGasto({ personagemId, recurso: h.usos!.recurso, quantos }))
+                          }
+                        />
+                      )}
                       <p>Os usos voltam no descanso {VOLTA[h.usos.voltaNo]}.</p>
                       <Ajustes personagem={personagem} alvo={h.usos.recurso} />
                     </>

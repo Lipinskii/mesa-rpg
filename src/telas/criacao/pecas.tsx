@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { EscolhaPronta } from '../../../convex/regras/ficha'
+import { useRecolher } from './useRecolher'
 
 /** Um título com o conteúdo embaixo, como "Perícias da classe — 2 de 4". */
 export function Bloco(props: {
@@ -9,9 +10,10 @@ export function Bloco(props: {
   notaOk?: boolean
   explica?: ReactNode
   children?: ReactNode
+  id?: string
 }) {
   return (
-    <section className="bloco">
+    <section className="bloco" id={props.id}>
       {props.titulo && (
         <div className="bloco-topo">
           <h2>{props.titulo}</h2>
@@ -66,6 +68,14 @@ export function Chip(props: {
   )
 }
 
+export function VerTodas(props: { quantas: number; aoAbrir: () => void }) {
+  return (
+    <button type="button" className="contorno" onClick={props.aoAbrir}>
+      {props.quantas === 1 ? 'Escolher outra' : 'Ver todas'}
+    </button>
+  )
+}
+
 /**
  * Serve para toda escolha do catálogo: idioma, perícia, truque, subclasse...
  * Com uma vaga só, tocar em outra opção troca. Com mais, é preciso desmarcar.
@@ -78,6 +88,7 @@ export function EscolherAlguns(props: {
   const { escolha } = props
   const { quantas, validas } = escolha
   const cheia = validas.length >= quantas
+  const { bloco, recolhida, abrir, completou } = useRecolher(cheia, escolha.opcoes.length)
 
   function tocar(chave: string) {
     let novas: string[]
@@ -85,6 +96,7 @@ export function EscolherAlguns(props: {
     else if (quantas === 1) novas = [chave]
     else novas = [...validas, chave]
     props.aoEscolher(novas)
+    if (comResumo && novas.length === quantas) completou()
   }
 
   const repetidas = escolha.opcoes.filter((o) => o.jaTem)
@@ -97,13 +109,14 @@ export function EscolherAlguns(props: {
 
   return (
     <Bloco
+      id={bloco}
       titulo={escolha.titulo}
       nota={`${validas.length} de ${quantas}`}
       notaOk={validas.length === quantas}
       explica={explicacoes.join(' ')}
     >
       <div className={comResumo ? 'opcoes' : 'chips'}>
-        {livres.map((opcao) => {
+        {livres.filter((o) => !comResumo || !recolhida || validas.includes(o.chave)).map((opcao) => {
           const ativo = validas.includes(opcao.chave)
           const comum = {
             nome: opcao.nome,
@@ -118,6 +131,7 @@ export function EscolherAlguns(props: {
           )
         })}
       </div>
+      {comResumo && recolhida && <VerTodas quantas={quantas} aoAbrir={abrir} />}
     </Bloco>
   )
 }

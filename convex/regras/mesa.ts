@@ -139,15 +139,17 @@ export function numerosDaMesa(
   let ca: number;
   let origemDaCa: string;
   if (armadura?.ca && "base" in armadura.ca) {
+    const defesa = ficha.estilos.has("defesa") ? 1 : 0;
     const maximo = armadura.ca.maximoDestreza ?? Infinity;
     const destreza = Math.min(mod("destreza"), maximo);
-    ca = armadura.ca.base + destreza;
+    ca = armadura.ca.base + destreza + defesa;
     origemDaCa =
       maximo === 0
         ? `${armadura.ca.base} de ${armadura.nome}, que não soma Destreza`
         : `${armadura.ca.base} de ${armadura.nome} e ${comSinal(destreza)} de Destreza${
             destreza < mod("destreza") ? ` (o máximo desta armadura é ${comSinal(maximo)})` : ""
           }`;
+    if (defesa) origemDaCa += ". +1 do estilo Defesa";
     if (!temProficiencia(armadura)) {
       avisos.push(
         `Sem proficiência em ${armadura.nome}: desvantagem em testes, resistências e ataques de Força e Destreza, e não dá para conjurar.`,
@@ -158,18 +160,11 @@ export function numerosDaMesa(
       avisos.push(`${armadura.nome} pede Força ${armadura.forcaMinima}: o deslocamento cai 3 m.`);
     }
   } else {
-    ca = 10 + mod("destreza");
-    origemDaCa = `10 e ${parcela("destreza")}, sem armadura`;
-    for (const parte of ficha.partes) {
-      for (const efeito of parte.efeitos) {
-        if (efeito.tipo !== "ca") continue;
-        if (efeito.habilidade && ficha.removidas.includes(efeito.habilidade)) continue;
-        const valor = efeito.somar.reduce((soma, a) => soma + mod(a), efeito.base);
-        if (valor <= ca) continue;
-        ca = valor;
-        origemDaCa = `${efeito.base}, ${juntar(efeito.somar.map(parcela))}, sem armadura (${parte.origem})`;
-      }
-    }
+    const { valor, base, somar, origem } = ficha.caSemArmadura(!!escudo);
+    ca = valor;
+    origemDaCa = origem
+      ? `${base}, ${juntar(somar.map(parcela))}, sem armadura (${origem})`
+      : `10 e ${parcela("destreza")}, sem armadura`;
   }
   if (escudo?.ca && "bonus" in escudo.ca) {
     ca += escudo.ca.bonus;
@@ -196,13 +191,17 @@ export function numerosDaMesa(
     !!armadura?.forcaMinima && (ficha.atributos?.forca ?? 0) < armadura.forcaMinima;
 
   const semPesada = armadura?.categoria !== "armaduras-pesadas";
-  const deslocamentosExtras = ficha.partes.flatMap((parte) =>
-    parte.efeitos.flatMap((e) =>
-      e.tipo === "deslocamentoExtra" && semPesada && !ficha.removidas.includes(e.habilidade)
-        ? [{ metros: e.metros, origem: parte.origem }]
-        : [],
-    ),
-  );
+  const deslocamentosExtras: { metros: number; origem: string }[] = [];
+  for (const { efeitos, origem } of ficha.partes) {
+    for (const e of efeitos) {
+      if (e.tipo !== "deslocamentoExtra" || ficha.removidas.includes(e.habilidade)) continue;
+      if (e.semArmadura ? armadura || escudo : !semPesada) continue;
+      // O monge ganha um pouco em vários níveis: aparece somado.
+      const mesma = deslocamentosExtras.find((d) => d.origem === origem);
+      if (mesma) mesma.metros += e.metros;
+      else deslocamentosExtras.push({ metros: e.metros, origem });
+    }
+  }
   const somaDosExtras = deslocamentosExtras.reduce((n, e) => n + e.metros, 0);
 
   // Mãos e ataques
@@ -215,6 +214,13 @@ export function numerosDaMesa(
     ({ item }) => item.propriedades?.includes("leve") && item.categoria.endsWith("-corpo"),
   );
   const duasArmas = naMao.length === 2;
+  // Só valem sem armadura e sem escudo.
+  const artesMarciais = armadura || escudo ? undefined : ficha.artesMarciais;
+  const maior = mod("destreza") > mod("forca") ? "destreza" : "forca";
+  const media = (dados: string) => {
+    const [n, faces] = dados.split("d").map(Number);
+    return faces ? (n * (faces + 1)) / 2 : n;
+  };
 
   const ataques: Ataque[] = [];
   const temAjuste = (alvo: string) => ajustesDe(ajustes, alvo).length > 0;
@@ -230,20 +236,29 @@ export function numerosDaMesa(
     const tem = (p: NonNullable<DadosDoItem["propriedades"]>[number]) =>
       !!item.propriedades?.includes(p);
     const aDistancia = item.categoria.endsWith("-distancia");
-    const atributo: keyof Atributos = tem("acuidade")
-      ? mod("destreza") > mod("forca")
-        ? "destreza"
-        : "forca"
+    const deMonge =
+      !!artesMarciais &&
+      (item.chave === "espada-curta" ||
+        (item.categoria === "armas-simples-corpo" && !tem("duas-maos") && !tem("pesada")));
+    const comDado = (dados: string) =>
+      deMonge && media(artesMarciais) > media(dados) ? artesMarciais : dados;
+    const atributo: keyof Atributos = tem("acuidade") || deMonge
+      ? maior
       : aDistancia
         ? "destreza"
         : "forca";
     const treinado = temProficiencia(item);
+    const arquearia = aDistancia && ficha.estilos.has("arquearia") ? 2 : 0;
     const extra = {
-      acerto: bonus + somarAjustes(ajustes, alvo, "acerto"),
+      acerto: arquearia + bonus + somarAjustes(ajustes, alvo, "acerto"),
       dano: bonus + somarAjustes(ajustes, alvo, "dano"),
     };
-    const somaDoDano = (acaoBonus ? Math.min(0, mod(atributo)) : mod(atributo)) + extra.dano;
+    const comAtributo = !acaoBonus || ficha.estilos.has("duas-armas");
+    const somaDoDano = (comAtributo ? mod(atributo) : Math.min(0, mod(atributo))) + extra.dano;
     const comSoma = (dados: string) => somarNoDado(dados, somaDoDano);
+    // Uma arma corpo a corpo em uma mão, e nenhuma outra arma.
+    const duelismo =
+      ficha.estilos.has("duelismo") && !aDistancia && !tem("duas-maos") && naMao.length === 1 ? 2 : 0;
 
     const uso: string[] = [];
     if (item.alcance) {
@@ -267,7 +282,10 @@ export function numerosDaMesa(
 
     const origem = [
       `Para acertar: ${parcela(atributo)}${treinado ? ` e +${proficiencia} de proficiência` : ", sem proficiência nesta arma"}.`,
-      acaoBonus
+      arquearia ? "O estilo Arquearia soma 2 no acerto." : "",
+      duelismo ? "O estilo Duelismo soma 2 no dano, com a arma em uma mão só." : "",
+      deMonge ? "É arma de monge: vale o maior entre Força e Destreza, e o dado das artes marciais se for melhor." : "",
+      !comAtributo
         ? "No dano deste ataque, o atributo não soma."
         : item.dano
           ? `No dano: ${parcela(atributo)}.`
@@ -283,11 +301,11 @@ export function numerosDaMesa(
       extra,
       acaoBonus,
       acerto: comSinal(mod(atributo) + (treinado ? proficiencia : 0) + extra.acerto),
-      dano: item.dano ? comSoma(item.dano.dados) : "",
+      dano: item.dano ? somarNoDado(comDado(item.dano.dados), somaDoDano + duelismo) : "",
       tipoDeDano: item.dano ? nomeDoDano(item.dano.tipo) : "",
       duasMaos: item.dano?.versatil
         ? {
-            dano: comSoma(item.dano.versatil),
+            dano: comSoma(comDado(item.dano.versatil)),
             aviso: maosOcupadas > 1 ? "Precisa da outra mão livre" : "",
           }
         : null,
@@ -295,19 +313,25 @@ export function numerosDaMesa(
       origem: origem.filter(Boolean).join(" "),
     });
   });
-  if (ataques.length === 0) {
+  if (ataques.length === 0 || artesMarciais) {
     const alvo = "ataque:desarmado";
+    const atributo = artesMarciais ? maior : "forca";
+    const doAjuste = somarAjustes(ajustes, alvo, "dano");
     ataques.push({
       chave: "desarmado",
       nome: "Golpe desarmado",
       alvo,
       acaoBonus: false,
-      acerto: comSinal(mod("forca") + proficiencia + somarAjustes(ajustes, alvo, "acerto")),
-      dano: String(Math.max(0, 1 + mod("forca") + somarAjustes(ajustes, alvo, "dano"))),
+      acerto: comSinal(mod(atributo) + proficiencia + somarAjustes(ajustes, alvo, "acerto")),
+      dano: artesMarciais
+        ? somarNoDado(artesMarciais, mod(atributo) + doAjuste)
+        : String(Math.max(0, 1 + mod(atributo) + doAjuste)),
       tipoDeDano: nomeDoDano("concussao"),
       duasMaos: null,
-      uso: "Soco, chute ou cabeçada. Para atacar com uma arma, use-a na aba Mochila.",
-      origem: `Para acertar: ${parcela("forca")} e +${proficiencia} de proficiência. No dano: 1 e ${parcela("forca")}.`,
+      uso: artesMarciais
+        ? "Depois de atacar com a ação, desarmado ou com arma de monge, você pode dar mais um golpe destes com a ação bônus."
+        : "Soco, chute ou cabeçada. Para atacar com uma arma, use-a na aba Mochila.",
+      origem: `Para acertar: ${parcela(atributo)} e +${proficiencia} de proficiência. No dano: ${artesMarciais ? `${artesMarciais} das artes marciais` : "1"} e ${parcela(atributo)}.`,
     });
   }
 
@@ -316,7 +340,9 @@ export function numerosDaMesa(
     .map(([chave, { nome, atributo }]) => {
       const especialista = ficha.especialistas.has(chave);
       const treinada = ficha.pericias.some((p) => p.chave === chave);
-      const extra = treinada ? proficiencia * (especialista ? 2 : 1) : 0;
+      const extra = treinada
+        ? proficiencia * (especialista ? 2 : 1)
+        : ficha.semTreino(atributo);
       return {
         chave,
         nome,
@@ -325,7 +351,9 @@ export function numerosDaMesa(
         bonus: mod(atributo) + extra + somarAjustes(ajustes, `pericia:${chave}`),
         origem: treinada
           ? `${parcela(atributo)} e +${extra} de ${especialista ? "especialização (proficiência em dobro)" : "proficiência"}.`
-          : `${parcela(atributo)}. Sem proficiência.`,
+          : extra
+            ? `${parcela(atributo)} e +${extra}, metade da proficiência.`
+            : `${parcela(atributo)}. Sem proficiência.`,
       };
     })
     .sort((a, b) => a.nome.localeCompare(b.nome));
@@ -360,9 +388,11 @@ export function numerosDaMesa(
         mod(chave) +
         (treinado ? proficiencia : 0) +
         somaDaResistencia +
+        ficha.somaNasResistencias +
         somarAjustes(ajustes, alvo, "resistencia"),
       resistenciaTreinada: treinado,
       resistenciaDeItens: [
+        ...(ficha.somaNasResistencias ? [`+${ficha.somaNasResistencias} da aura de proteção`] : []),
         ...daResistencia.map(({ item }) => `+${item.bonus!.resistencias} de ${item.nome}`),
         ...ajustesDe(ajustes, alvo, "resistencia").map((a) => `ajuste de ${comSinal(a.valor)}`),
       ].join(" e "),
@@ -398,8 +428,10 @@ export function numerosDaMesa(
       avisos,
     },
     iniciativa: {
-      valor: mod("destreza") + somarAjustes(ajustes, "iniciativa"),
-      origem: `${parcela("destreza")}.`,
+      valor: ficha.iniciativa + somarAjustes(ajustes, "iniciativa"),
+      origem: `${parcela("destreza")}${
+        ficha.semTreino("destreza") ? ` e +${ficha.semTreino("destreza")}, metade da proficiência` : ""
+      }.`,
     },
     deslocamento: {
       valor: deslocamentoComExaustao(

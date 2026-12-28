@@ -161,3 +161,5 @@
 .ganhos span { color: var(--texto-suave); }
 .caixa-aviso.confirmar { color: var(--texto); }
 .criacao h1:focus { outline: none; }
+
+.caixa-dica { padding: 14px 16px; border-radius: 12px; background: var(--superficie); }
