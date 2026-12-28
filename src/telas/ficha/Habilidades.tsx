@@ -107,6 +107,7 @@ function Habilidades(props: { ficha: FichaMontada; dados: Dados; catalogo: Catal
                 >
                   {h.escolhido && <p><strong>{h.escolhido}.</strong></p>}
                   {h.texto && <p className="livre">{h.texto}</p>}
+                  {h.agora && <p><strong>No seu nível: {h.agora}.</strong></p>}
                   {h.usos && (
                     <>
                       <Contador

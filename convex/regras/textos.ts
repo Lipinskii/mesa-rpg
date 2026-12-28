@@ -150,6 +150,13 @@ export function descreverEfeito(
   switch (efeito.tipo) {
     case "atributo":
       return { nome: nomeDoAtributo(efeito.atributo), texto: `${comSinal(efeito.bonus)}.` };
+    case "resistencia":
+      return {
+        nome: "Resistência",
+        texto: `Proficiência em resistências de ${nomeDoAtributo(efeito.atributo)}.`,
+      };
+    case "deslocamentoExtra":
+      return { nome: "Deslocamento", texto: `Mais ${emNumero(efeito.metros)} m sem armadura pesada.` };
     case "deslocamento":
       return { nome: "Deslocamento", texto: `${emNumero(efeito.metros)} m.` };
     case "idioma":
@@ -179,7 +186,7 @@ export function descreverEfeito(
 /** Os efeitos em linhas, com idiomas e proficiências reunidos em uma linha só. */
 export function descreverEfeitos(efeitos: Efeito[], catalogo: Catalogo) {
   const linhas = efeitos
-    .filter((e) => e.tipo !== "idioma" && e.tipo !== "proficiencia")
+    .filter((e) => !["idioma", "proficiencia", "resistencia", "deslocamentoExtra"].includes(e.tipo))
     .map((e) => descreverEfeito(e, catalogo));
   const idiomas = efeitos.flatMap((e) => (e.tipo === "idioma" ? [e.idioma] : []));
   const proficiencias = efeitos.flatMap((e) =>

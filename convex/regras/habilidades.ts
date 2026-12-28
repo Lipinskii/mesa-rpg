@@ -11,6 +11,8 @@ export type HabilidadeDaFicha = {
   chave: string;
   nome: string;
   texto: string;
+  /** O que vale no nível atual, como "2d6 de dano extra". */
+  agora?: string;
   /** Uma linha curta com o que foi escolhido, como "Furtividade e Percepção". */
   escolhido?: string;
   origem: string;
@@ -25,6 +27,14 @@ type HabilidadeGuardada = Pick<
   "_id" | "habilidade" | "fonte" | "foraDasRegras" | "propria"
 >;
 
+/** O que a habilidade vale neste nível, como "2d6 de dano extra". */
+export const valorNoNivel = (dados: Pick<Doc<"habilidades">, "porNivel"> | undefined, nivel: number) =>
+  dados?.porNivel?.filter((l) => l.nivel <= nivel).at(-1)?.valor;
+
+/** Já teve limite de usos, mas não tem mais neste nível. */
+export const semLimiteNoNivel = (dados: Pick<Doc<"habilidades">, "usos"> | undefined, nivel: number) =>
+  (dados?.usos?.filter((u) => u.nivel <= nivel).at(-1)?.quantos ?? 0) < 0;
+
 /** Quantos usos a habilidade tem neste nível: a última linha alcançada da tabela. */
 export function usosNoNivel(
   dados: Pick<Doc<"habilidades">, "chave" | "usos" | "voltaNo"> | undefined,
@@ -32,7 +42,7 @@ export function usosNoNivel(
   ajustes?: Ajuste[],
 ): HabilidadeDaFicha["usos"] {
   const linha = dados?.usos?.filter((u) => u.nivel <= nivel).at(-1);
-  if (!dados || !linha) return undefined;
+  if (!dados || !linha || linha.quantos < 0) return undefined;
   const recurso = `habilidade:${dados.chave}`;
   return {
     recurso,
@@ -41,8 +51,18 @@ export function usosNoNivel(
   };
 }
 
+function agoraDe(dados: Doc<"habilidades"> | undefined, nivel: number) {
+  const partes = [
+    valorNoNivel(dados, nivel),
+    semLimiteNoNivel(dados, nivel) && "sem limite de usos",
+  ].filter(Boolean);
+  return partes.length > 0 ? partes.join(", ") : undefined;
+}
+
 export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): HabilidadeDaFicha[] {
   const lista: HabilidadeDaFicha[] = [];
+  const foraDe = (origem: string) =>
+    ficha.talentosForaDasRegras.find((t) => t.origem === origem)?.motivo;
   for (const { origem, efeitos } of ficha.partes) {
     for (const efeito of efeitos) {
       const { nome, texto } = descreverEfeito(efeito, catalogo);
@@ -54,6 +74,8 @@ export function habilidadesDaFicha(ficha: FichaMontada, catalogo: Catalogo): Hab
           texto,
           origem,
           acao: dados?.acao ?? "passiva",
+          agora: agoraDe(dados, ficha.nivel),
+          adicionada: foraDe(origem) ? { propria: false, foraDasRegras: foraDe(origem) } : undefined,
           usos: usosNoNivel(dados, ficha.nivel, ficha.ajustes),
         });
       } else if (efeito.tipo === "texto") {
@@ -116,6 +138,7 @@ export function habilidadesNaMesa(
       texto: propria?.resumo ?? dados!.resumo,
       origem: fonte,
       acao: dados?.acao ?? "especial",
+      agora: agoraDe(dados, ficha.nivel),
       usos: propria?.usos
         ? {
             recurso,
@@ -144,7 +167,12 @@ export function origemNoCatalogo(chave: string, catalogo: Catalogo) {
 /** Vazio quando a habilidade é da classe e do nível do personagem. */
 export function motivoDaHabilidade(chave: string, ficha: FichaMontada, catalogo: Catalogo): string {
   const origem = origemNoCatalogo(chave, catalogo);
-  if (!origem) return "";
+  if (!origem) {
+    const talento = catalogo.talentos.find((t) =>
+      t.efeitos.some((e) => e.tipo === "habilidade" && e.habilidade === chave),
+    );
+    return talento ? `Vem do talento ${talento.nome}, que se escolhe ao subir de nível.` : "";
+  }
   if (origem.chave !== ficha.classe?.chave && origem.chave !== ficha.subclasse?.chave) {
     return `Fora da sua classe: é de ${origem.nome}, nível ${origem.nivel}.`;
   }

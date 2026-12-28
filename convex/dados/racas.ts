@@ -119,7 +119,7 @@ export const racas: Raca[] = [
   {
     chave: "anao",
     nome: "Anão",
-    resumo: "Baixo e robusto",
+    resumo: "Baixo e robusto.",
     efeitos: [
         { tipo: "atributo", atributo: "constituicao", bonus: 2 },
         { tipo: "deslocamento", metros: 7.5 },

@@ -18,6 +18,8 @@ export const ver = query({
     return {
       personagem,
       visaoDoMestre: personagem.donoId !== usuarioId,
+      // Vale também para o mestre que joga com uma ficha dele na própria campanha.
+      ehMestre: campanha?.mestreId === usuarioId,
       jogador: dono?.nome ?? "",
       campanha: campanha ? { id: campanha._id, nome: campanha.nome } : null,
       itens: await itensDe(ctx, personagem._id),

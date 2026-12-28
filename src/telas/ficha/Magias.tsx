@@ -10,7 +10,7 @@ import {
   precisaDeFoco,
 } from '../../../convex/regras/magias'
 import { dadosDoItem } from '../../../convex/regras/mesa'
-import { comSinal, juntar, nomeDoAtributo } from '../../../convex/regras/textos'
+import { comSinal, escreverPreco, juntar, nomeDoAtributo } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
 import { AjusteAvulso } from './Ajustes'
 import AdicionarPoder from './AdicionarPoder'
@@ -252,11 +252,14 @@ const resumoCurto = (magia: Magia) =>
   `${magia.tempo}, ${magia.alcance.charAt(0).toLowerCase()}${magia.alcance.slice(1)}`
 
 function Explicacao({ magia, semComponentes }: { magia: Magia; semComponentes?: boolean }) {
-  const { verbal, somatico, material } = magia.componentes
+  const { verbal, somatico, material, precoDoMaterial, consomeMaterial } = magia.componentes
+  const custo = precoDoMaterial
+    ? `, de ${escreverPreco(precoDoMaterial)}${consomeMaterial ? ', gasto ao conjurar' : ''}`
+    : ''
   const componentes = [
     verbal && 'verbal',
     somatico && 'somático',
-    material && `material (${material})`,
+    material && `material (${material}${custo})`,
   ].filter((c) => typeof c === 'string')
   return (
     <>

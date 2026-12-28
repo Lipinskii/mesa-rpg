@@ -32,7 +32,7 @@ export function FichasParaOMestre({ campanhaId }: { campanhaId: Id<'campanhas'> 
           return (
             <Link key={personagem._id} to={`/personagem/${personagem._id}`} className="cartao">
               <strong>
-                {personagem.nome} {foraDasRegras && <Triangulo />} {temAjuste && <Lapis />}
+                {personagem.nome} {(foraDasRegras || ficha.talentosForaDasRegras.length > 0) && <Triangulo />} {temAjuste && <Lapis />}
               </strong>
               <span className="suave">
                 {[ficha.raca?.nome, ficha.classe?.nome, `nível ${personagem.nivel}`]

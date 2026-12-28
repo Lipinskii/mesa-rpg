@@ -8,6 +8,8 @@
 .ficha h2 { font-size: 25px; }
 .grupo { gap: 8px; }
 .grupo-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.resumo-e-nivel { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.resumo-e-nivel .texto { flex-shrink: 0; }
 .voltar { display: inline-flex; align-items: center; min-height: 44px; }
 
 .painel { gap: 14px; padding: 18px; border-radius: 14px; background: var(--superficie); }
@@ -277,6 +279,11 @@
 .ficha :is(h2, form):focus { outline: none; }
 
 @media (max-width: 360px) {
+  .painel .caixa { padding: 12px; }
+  .caixa .tres button { font-size: 14px; }
+  .painel .caixa .contador { gap: 6px; }
+  .painel .caixa .contador > span { gap: 4px; }
+  .painel .caixa .contador button { width: 42px; }
   .painel .quadro .suave { font-size: 12px; }
   .topo-fixo .acoes button { padding: 0 8px; font-size: 16px; }
   .topo-fixo h2 { font-size: 21px; }

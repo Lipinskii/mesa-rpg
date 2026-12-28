@@ -8,6 +8,7 @@ import {
   camposDaMagia,
   camposDoAntecedente,
   camposDoItem,
+  camposDoTalento,
   vEfeito,
   vEscolha,
   vItemProprio,
@@ -84,6 +85,11 @@ export default defineSchema({
     ...camposDoAntecedente,
   }).index("por_chave", ["campanhaId", "chave"]),
 
+  talentos: defineTable({
+    ...camposComuns,
+    ...camposDoTalento,
+  }).index("por_chave", ["campanhaId", "chave"]),
+
   personagens: defineTable({
     ...camposDaCriacao,
     donoId: v.id("users"),
@@ -95,6 +101,8 @@ export default defineSchema({
     // Quanto já foi gasto de cada recurso, como "espaco:1", "habilidade:furia" e "dados-de-vida".
     gastos: v.optional(v.record(v.string(), v.number())),
     exaustao: v.optional(v.number()), // de 0 a 6
+    // Até este nível, vale o que está em pvPorNivel, mesmo se o mestre trocou o método.
+    pvFixosAte: v.optional(v.number()),
     ajustes: v.optional(v.array(vAjuste)),
     // Depois de um descanso longo, até o jogador concluir a preparação.
     trocaLiberada: v.optional(v.boolean()),

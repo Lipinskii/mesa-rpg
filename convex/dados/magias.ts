@@ -1,7 +1,8 @@
 import type { ObjectType } from "convex/values";
+import { magiasAltas } from "./magiasAltas";
 import type { camposDaMagia } from "./tipos";
 
-type Magia = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDaMagia>;
+export type Magia = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDaMagia>;
 
 export const magias: Magia[] = [
   // Truques
@@ -46,7 +47,7 @@ export const magias: Magia[] = [
     chave: "rajada-de-veneno",
     nome: "Rajada de veneno",
     resumo: "O alvo resiste com Constituição ou sofre 1d12 de dano de veneno.",
-    emNivelMaior: "O dano vai a 2d12 no nível 5.",
+    emNivelMaior: "O dano vai a 2d12 no nível 5, 3d12 no 11 e 4d12 no 17.",
     circulo: 0,
     escola: "conjuracao",
     tempo: "1 ação",
@@ -59,7 +60,7 @@ export const magias: Magia[] = [
     chave: "produzir-chama",
     nome: "Produzir chama",
     resumo: "Uma chama na mão ilumina 3 m, e mais 3 m de penumbra. Pode ser arremessada a até 9 m: ataque de magia, 1d8 de dano de fogo.",
-    emNivelMaior: "O dano vai a 2d8 no nível 5.",
+    emNivelMaior: "O dano vai a 2d8 no nível 5, 3d8 no 11 e 4d8 no 17.",
     circulo: 0,
     escola: "conjuracao",
     tempo: "1 ação",
@@ -101,7 +102,7 @@ export const magias: Magia[] = [
     chave: "respingo-acido",
     nome: "Respingo ácido",
     resumo: "Um alvo, ou dois a até 1,5 m um do outro, resiste com Destreza ou sofre 1d6 de dano ácido.",
-    emNivelMaior: "O dano vai a 2d6 no nível 5.",
+    emNivelMaior: "O dano vai a 2d6 no nível 5, 3d6 no 11 e 4d6 no 17.",
     circulo: 0,
     escola: "conjuracao",
     tempo: "1 ação",
@@ -114,7 +115,7 @@ export const magias: Magia[] = [
     chave: "toque-arrepiante",
     nome: "Toque arrepiante",
     resumo: "Ataque de magia à distância: 1d8 de dano necrótico, e o alvo não recupera PV até o seu próximo turno.",
-    emNivelMaior: "O dano vai a 2d8 no nível 5.",
+    emNivelMaior: "O dano vai a 2d8 no nível 5, 3d8 no 11 e 4d8 no 17.",
     circulo: 0,
     escola: "necromancia",
     tempo: "1 ação",
@@ -144,7 +145,7 @@ export const magias: Magia[] = [
     chave: "raio-de-fogo",
     nome: "Raio de fogo",
     resumo: "Ataque de magia à distância: 1d10 de dano de fogo.",
-    emNivelMaior: "O dano vai a 2d10 no nível 5.",
+    emNivelMaior: "O dano vai a 2d10 no nível 5, 3d10 no 11 e 4d10 no 17.",
     circulo: 0,
     escola: "evocacao",
     tempo: "1 ação",
@@ -221,7 +222,7 @@ export const magias: Magia[] = [
     chave: "raio-de-gelo",
     nome: "Raio de gelo",
     resumo: "Ataque de magia à distância: 1d8 de dano de frio, e o alvo perde 3 m de deslocamento até o seu próximo turno.",
-    emNivelMaior: "O dano vai a 2d8 no nível 5.",
+    emNivelMaior: "O dano vai a 2d8 no nível 5, 3d8 no 11 e 4d8 no 17.",
     circulo: 0,
     escola: "evocacao",
     tempo: "1 ação",
@@ -238,7 +239,7 @@ export const magias: Magia[] = [
     chave: "toque-chocante",
     nome: "Toque chocante",
     resumo: "Ataque de magia corpo a corpo: 1d8 de dano elétrico, e o alvo não usa reações até o próximo turno dele. Tem vantagem se ele usa armadura de metal.",
-    emNivelMaior: "O dano vai a 2d8 no nível 5.",
+    emNivelMaior: "O dano vai a 2d8 no nível 5, 3d8 no 11 e 4d8 no 17.",
     circulo: 0,
     escola: "evocacao",
     tempo: "1 ação",
@@ -831,4 +832,6 @@ export const magias: Magia[] = [
     componentes: { verbal: true, somatico: true, material: "um pouco de teia de aranha" },
     classes: ["mago"],
   },
+
+  ...magiasAltas,
 ];

@@ -154,3 +154,10 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.ganhos li { flex-direction: column; gap: 2px; padding: 12px 16px; border: 0; }
+.ganhos li + li { border-top: 1px solid var(--fundo); }
+.ganhos { border-radius: 12px; background: var(--superficie); }
+.ganhos span { color: var(--texto-suave); }
+.caixa-aviso.confirmar { color: var(--texto); }
+.criacao h1:focus { outline: none; }

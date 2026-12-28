@@ -1,5 +1,5 @@
 import type { ObjectType } from "convex/values";
-import type { Nivel, camposDaClasse } from "./tipos";
+import type { Efeito, Escolha, Nivel, camposDaClasse } from "./tipos";
 
 type Classe = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDaClasse>;
 type Subclasse = {
@@ -9,6 +9,57 @@ type Subclasse = {
   classe: string;
   niveis: Nivel[];
 };
+
+/** Um nível que só dá habilidades. */
+const comHabilidades = (nivel: number, ...habilidades: string[]): Nivel => ({
+  nivel,
+  efeitos: habilidades.map((habilidade): Efeito => ({ tipo: "habilidade", habilidade })),
+  escolhas: [],
+});
+
+const melhoria = (nivel: number): Escolha => ({
+  chave: `melhoria-${nivel}`,
+  titulo: "Atributo ou talento",
+  tipo: "melhoria",
+  quantas: 2,
+});
+
+/** O nível de aumentar atributos, com o que mais ele der. */
+const comMelhoria = (nivel: number, ...habilidades: string[]): Nivel => ({
+  ...comHabilidades(nivel, ...habilidades),
+  escolhas: [melhoria(nivel)],
+});
+
+/** Espaços de magia de quem conjura desde o nível 1, do 4º nível em diante. */
+const ESPACOS: Record<number, number[]> = {
+  4: [4, 3],
+  5: [4, 3, 2],
+  6: [4, 3, 3],
+  7: [4, 3, 3, 1],
+  8: [4, 3, 3, 2],
+  9: [4, 3, 3, 3, 1],
+  10: [4, 3, 3, 3, 2],
+  11: [4, 3, 3, 3, 2, 1],
+  12: [4, 3, 3, 3, 2, 1],
+  13: [4, 3, 3, 3, 2, 1, 1],
+  14: [4, 3, 3, 3, 2, 1, 1],
+  15: [4, 3, 3, 3, 2, 1, 1, 1],
+  16: [4, 3, 3, 3, 2, 1, 1, 1],
+  17: [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  18: [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  19: [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  20: [4, 3, 3, 3, 3, 2, 2, 1, 1],
+};
+
+const comEspacos = (nivel: Nivel): Nivel => ({ ...nivel, espacos: ESPACOS[nivel.nivel] });
+
+const truqueDeDruida = (nivel: number): Escolha => ({
+  chave: `classe-truque-${nivel}`,
+  titulo: `Mais um truque de druida (nível ${nivel})`,
+  tipo: "truque",
+  quantas: 1,
+  classe: "druida",
+});
 
 export const classes: Classe[] = [
   {
@@ -93,6 +144,41 @@ export const classes: Classe[] = [
           { chave: "subclasse", titulo: "Arquétipo de ladino", tipo: "subclasse", quantas: 1 },
         ],
       },
+      comMelhoria(4),
+      comHabilidades(5, "esquiva-sobrenatural"),
+      {
+        nivel: 6,
+        efeitos: [],
+        escolhas: [
+          {
+            chave: "ladino-especializacao-6",
+            titulo: "Mais especialização: dobro da proficiência",
+            tipo: "especializacao",
+            quantas: 2,
+          },
+        ],
+      },
+      comHabilidades(7, "evasao"),
+      comMelhoria(8),
+      comHabilidades(9),
+      comMelhoria(10),
+      comHabilidades(11, "talento-confiavel"),
+      comMelhoria(12),
+      comHabilidades(13),
+      comHabilidades(14, "sentido-cego"),
+      {
+        nivel: 15,
+        efeitos: [
+          { tipo: "habilidade", habilidade: "mente-escorregadia" },
+          { tipo: "resistencia", atributo: "sabedoria", habilidade: "mente-escorregadia" },
+        ],
+        escolhas: [],
+      },
+      comMelhoria(16),
+      comHabilidades(17),
+      comHabilidades(18, "elusivo"),
+      comMelhoria(19),
+      comHabilidades(20, "golpe-de-sorte"),
     ],
   },
   {
@@ -180,6 +266,23 @@ export const classes: Classe[] = [
         ],
       },
       { nivel: 3, espacos: [4, 2], efeitos: [], escolhas: [] },
+      comEspacos({ nivel: 4, efeitos: [], escolhas: [melhoria(4), truqueDeDruida(4)] }),
+      comEspacos(comHabilidades(5)),
+      comEspacos(comHabilidades(6)),
+      comEspacos(comHabilidades(7)),
+      comEspacos(comMelhoria(8)),
+      comEspacos(comHabilidades(9)),
+      comEspacos({ nivel: 10, efeitos: [], escolhas: [truqueDeDruida(10)] }),
+      comEspacos(comHabilidades(11)),
+      comEspacos(comMelhoria(12)),
+      comEspacos(comHabilidades(13)),
+      comEspacos(comHabilidades(14)),
+      comEspacos(comHabilidades(15)),
+      comEspacos(comMelhoria(16)),
+      comEspacos(comHabilidades(17)),
+      comEspacos(comHabilidades(18, "corpo-atemporal", "magias-na-forma-selvagem")),
+      comEspacos(comMelhoria(19)),
+      comEspacos(comHabilidades(20, "arquidruida")),
     ],
   },
   {
@@ -257,9 +360,48 @@ export const classes: Classe[] = [
           { chave: "subclasse", titulo: "Caminho primitivo", tipo: "subclasse", quantas: 1 },
         ],
       },
+      comMelhoria(4),
+      {
+        nivel: 5,
+        efeitos: [
+          { tipo: "habilidade", habilidade: "ataque-extra" },
+          { tipo: "habilidade", habilidade: "movimento-rapido" },
+          { tipo: "deslocamentoExtra", metros: 3, habilidade: "movimento-rapido" },
+        ],
+        escolhas: [],
+      },
+      comHabilidades(6),
+      comHabilidades(7, "instinto-selvagem"),
+      comMelhoria(8),
+      comHabilidades(9, "critico-brutal"),
+      comHabilidades(10),
+      comHabilidades(11, "furia-implacavel"),
+      comMelhoria(12),
+      comHabilidades(13),
+      comHabilidades(14),
+      comHabilidades(15, "furia-persistente"),
+      comMelhoria(16),
+      comHabilidades(17),
+      comHabilidades(18, "forca-indomavel"),
+      comMelhoria(19),
+      {
+        nivel: 20,
+        efeitos: [
+          { tipo: "habilidade", habilidade: "campeao-primitivo" },
+          { tipo: "atributo", atributo: "forca", bonus: 4, maximo: 24 },
+          { tipo: "atributo", atributo: "constituicao", bonus: 4, maximo: 24 },
+        ],
+        escolhas: [],
+      },
     ],
   },
 ];
+
+/** As duas magias que o terreno dá em cada um dos níveis 5, 7 e 9. */
+const magiasDoTerreno = (...porNivel: [string, string, string]): Efeito[] =>
+  porNivel.flatMap((chaves, i) =>
+    chaves.split(" ").map((magia): Efeito => ({ tipo: "magia", magia, nivel: 5 + i * 2 })),
+  );
 
 export const subclasses: Subclasse[] = [
   {
@@ -276,6 +418,9 @@ export const subclasses: Subclasse[] = [
         ],
         escolhas: [],
       },
+      comHabilidades(9, "furtividade-suprema"),
+      comHabilidades(13, "usar-objeto-magico"),
+      comHabilidades(17, "reflexos-de-ladrao"),
     ],
   },
   {
@@ -311,35 +456,45 @@ export const subclasses: Subclasse[] = [
               artico: [
                 { tipo: "magia", magia: "imobilizar-pessoa" },
                 { tipo: "magia", magia: "crescer-espinhos" },
+                ...magiasDoTerreno("nevasca lentidao", "movimentacao-livre tempestade-de-gelo", "comunhao-com-a-natureza cone-de-frio"),
               ],
               costa: [
                 { tipo: "magia", magia: "reflexos" },
                 { tipo: "magia", magia: "passo-nebuloso" },
+                ...magiasDoTerreno("respirar-na-agua andar-sobre-a-agua", "controlar-a-agua movimentacao-livre", "conjurar-elemental videncia"),
               ],
               deserto: [
                 { tipo: "magia", magia: "nublar" },
                 { tipo: "magia", magia: "silencio" },
+                ...magiasDoTerreno("criar-comida-e-agua protecao-contra-energia", "malogro terreno-alucinogeno", "praga-de-insetos muralha-de-pedra"),
               ],
               floresta: [
                 { tipo: "magia", magia: "pele-de-arvore" },
                 { tipo: "magia", magia: "patas-de-aranha" },
+                ...magiasDoTerreno("convocar-relampagos crescer-plantas", "adivinhacao movimentacao-livre", "comunhao-com-a-natureza passo-arboreo"),
               ],
               montanha: [
                 { tipo: "magia", magia: "patas-de-aranha" },
                 { tipo: "magia", magia: "crescer-espinhos" },
+                ...magiasDoTerreno("relampago fundir-se-as-rochas", "moldar-rochas pele-de-pedra", "criar-passagem muralha-de-pedra"),
               ],
               pantano: [
                 { tipo: "magia", magia: "escuridao" },
                 { tipo: "magia", magia: "flecha-acida" },
+                ...magiasDoTerreno("andar-sobre-a-agua nevoa-fetida", "movimentacao-livre localizar-criatura", "praga-de-insetos videncia"),
               ],
               pradaria: [
                 { tipo: "magia", magia: "invisibilidade" },
                 { tipo: "magia", magia: "passos-sem-pegadas" },
+                ...magiasDoTerreno("luz-do-dia velocidade", "adivinhacao movimentacao-livre", "sonho praga-de-insetos"),
               ],
             },
           },
         ],
       },
+      comHabilidades(6, "passo-da-terra"),
+      comHabilidades(10, "protecao-da-natureza"),
+      comHabilidades(14, "santuario-da-natureza"),
     ],
   },
   {
@@ -349,6 +504,9 @@ export const subclasses: Subclasse[] = [
     classe: "barbaro",
     niveis: [
       { nivel: 3, efeitos: [{ tipo: "habilidade", habilidade: "frenesi" }], escolhas: [] },
+      comHabilidades(6, "furia-irracional"),
+      comHabilidades(10, "presenca-intimidante"),
+      comHabilidades(14, "retaliacao"),
     ],
   },
 ];

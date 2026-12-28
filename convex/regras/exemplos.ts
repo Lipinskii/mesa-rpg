@@ -5,11 +5,12 @@ import { habilidades } from "../dados/habilidades";
 import { itens } from "../dados/itens";
 import { magias } from "../dados/magias";
 import { racas } from "../dados/racas";
+import { talentos } from "../dados/talentos";
 import type { Catalogo, Escolhas } from "./ficha";
 
 /** O catálogo como a tela recebe, sem passar pelo banco. */
 export const catalogoDeTeste = {
-  antecedentes, categorias, classes, subclasses, habilidades, itens, magias, racas,
+  antecedentes, categorias, classes, subclasses, habilidades, itens, magias, racas, talentos,
 } as unknown as Catalogo;
 
 /** Três fichas completas de nível 3, usadas nos testes. */

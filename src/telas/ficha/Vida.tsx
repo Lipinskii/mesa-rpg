@@ -18,12 +18,15 @@ function Vida(props: {
   temporarios: number
   dado: number
   lapis: boolean
+  /** Só o mestre troca o jeito de ganhar PV. */
+  mudaMetodo: boolean
   origem: string
 }) {
   const { personagem } = props
   const personagemId = personagem._id
   const mudarVida = useMutation(api.fichas.mudarVida)
   const mudarGasto = useMutation(api.poderes.mudarGasto)
+  const mudarMetodo = useMutation(api.niveis.mudarMetodoPv)
   const [aberta, setAberta] = useState(false)
   const [quantidade, setQuantidade] = useState('')
   const [erro, setErro] = useState('')
@@ -45,6 +48,15 @@ function Vida(props: {
     setErro('')
     try {
       await mudarGasto({ personagemId, recurso: DADOS_DE_VIDA, quantos })
+    } catch (motivo) {
+      setErro(mensagemDeErro(motivo))
+    }
+  }
+
+  async function trocarMetodo(metodoPv: 'media' | 'rolagem') {
+    setErro('')
+    try {
+      await mudarMetodo({ personagemId, metodoPv })
     } catch (motivo) {
       setErro(mensagemDeErro(motivo))
     }
@@ -141,6 +153,24 @@ function Vida(props: {
           />
           <p>Cada nível dá um dado. Gaste no descanso curto; metade volta no longo.</p>
           <p><strong>{props.origem}</strong></p>
+          {props.mudaMetodo && (
+            <div role="group" aria-label="PV dos próximos níveis">
+              <strong>PV dos próximos níveis</strong>
+              <div className="bonus onde">
+                {(['media', 'rolagem'] as const).map((metodo) => (
+                  <button
+                    key={metodo}
+                    type="button"
+                    aria-pressed={personagem.metodoPv === metodo}
+                    onClick={() => trocarMetodo(metodo)}
+                  >
+                    {metodo === 'media' ? 'Média fixa' : 'Rolar o dado'}
+                  </button>
+                ))}
+              </div>
+              <p>Só o mestre vê esta opção. Os níveis já ganhos não mudam.</p>
+            </div>
+          )}
           <Ajustes personagem={personagem} alvo="pv" />
         </div>
       )}

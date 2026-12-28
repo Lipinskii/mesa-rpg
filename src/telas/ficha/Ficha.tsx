@@ -27,6 +27,7 @@ import Habilidades from './Habilidades'
 import Lapis from './Lapis'
 import Magias from './Magias'
 import Mochila from './Mochila'
+import SubirNivel from './SubirNivel'
 import Triangulo from './Triangulo'
 import Vida from './Vida'
 import { USOS_DAS_PERICIAS, USOS_DOS_ATRIBUTOS } from './usos'
@@ -79,6 +80,8 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   const { personagem, visaoDoMestre, campanha } = dados
   const [aba, setAba] = useState<(typeof ABAS)[number]>('Ficha')
   const [topo, setTopo] = useState('')
+  const [subindo, setSubindo] = useState(false)
+  const [chegouEm, setChegouEm] = useState(0)
   const [descanso, setDescanso] = useState<TipoDeDescanso | null>(null)
   // O "Desfazer" vale para um descanso recente, mesmo se a página recarregar.
   const [desde] = useState(() => Date.now() - 10 * 60 * 1000)
@@ -98,7 +101,9 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   const marcada = (nome: string) =>
     visaoDoMestre &&
     ((nome === 'Magias' && dados.magias.some((m) => m.foraDasRegras)) ||
-      (nome === 'Habilidades' && dados.habilidades.some((h) => h.foraDasRegras)))
+      (nome === 'Habilidades' &&
+        (dados.habilidades.some((h) => h.foraDasRegras) ||
+          ficha.talentosForaDasRegras.length > 0)))
 
   const comLapis = (alvo: string) =>
     visaoDoMestre && ajustesDe(personagem.ajustes, alvo).length > 0
@@ -136,6 +141,21 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   ]
   const quadro = quadros.find((q) => q.nome === topo)
 
+  if (subindo) {
+    return (
+      <SubirNivel
+        dados={dados}
+        catalogo={catalogo}
+        aoFechar={() => setSubindo(false)}
+        aoSubir={(nivel) => {
+          setSubindo(false)
+          setChegouEm(nivel)
+          window.scrollTo(0, 0)
+        }}
+      />
+    )
+  }
+
   return (
     <div className="ficha">
       <div>
@@ -143,13 +163,27 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
           {visaoDoMestre && campanha ? campanha.nome : 'Meus personagens'}
         </Link>
         <h1>{personagem.nome}</h1>
-        <p className="suave">
-          {[ficha.raca?.nome, ficha.classe?.nome, `nível ${personagem.nivel}`]
-            .filter(Boolean)
-            .join(', ')}
-        </p>
+        <div className="resumo-e-nivel">
+          <p className="suave">
+            {[ficha.raca?.nome, ficha.classe?.nome, `nível ${personagem.nivel}`]
+              .filter(Boolean)
+              .join(', ')}
+          </p>
+          <button type="button" className="texto" onClick={() => setSubindo(true)}>
+            Subir de nível
+          </button>
+        </div>
         {visaoDoMestre && <p className="suave">Ficha de {dados.jogador}. Você vê como mestre.</p>}
       </div>
+      {chegouEm === personagem.nivel && (
+        <div className="recado parado" role="status">
+          <span>
+            Agora no nível {chegouEm}.
+            {ficha.conjuracao?.prepara && ' As magias preparadas mudam depois de um descanso longo.'}
+          </span>
+          <button type="button" onClick={() => setChegouEm(0)}>Fechar</button>
+        </div>
+      )}
 
       <section className="painel">
         <Vida
@@ -159,7 +193,8 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
           temporarios={personagem.pvTemporario ?? 0}
           dado={ficha.classe?.dadoDeVida ?? 0}
           lapis={comLapis('pv')}
-          origem={origemDoPv(personagem.metodoPv, personagem.nivel, ficha)}
+          mudaMetodo={dados.ehMestre && personagem.nivel > 1}
+          origem={origemDoPv(personagem, ficha)}
         />
         <Exaustao personagem={personagem} />
         <div className="tres">
@@ -256,12 +291,19 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
   )
 }
 
-function origemDoPv(metodo: string | undefined, nivel: number, ficha: FichaMontada) {
+function origemDoPv(personagem: Dados['personagem'], ficha: FichaMontada) {
+  const { metodoPv, nivel, pvFixosAte = 0 } = personagem
   const dado = `d${ficha.classe?.dadoDeVida}`
   const metade = ficha.exaustao >= 4 ? ' Pela metade, por causa da exaustão.' : ''
-  const constituicao = `${comSinal(ficha.mod('constituicao'))} de Constituição por nível`
+  const daRaca = ficha.pvExtraPorNivel > 0 ? `, com mais ${ficha.pvExtraPorNivel} da raça em cada` : ''
+  const constituicao = `${comSinal(ficha.mod('constituicao'))} de Constituição por nível${daRaca}`
   if (nivel === 1) return `Máximo: o ${dado} inteiro no nível 1 e ${constituicao}.${metade}`
-  const depois = metodo === 'rolagem' ? 'o que você rolou' : 'a média'
+  const depois =
+    pvFixosAte > 1
+      ? 'o que cada nível deu'
+      : metodoPv === 'rolagem'
+        ? 'o que você rolou'
+        : 'a média'
   return `Máximo: o ${dado} inteiro no nível 1, ${depois} nos seguintes e ${constituicao}.${metade}`
 }
 

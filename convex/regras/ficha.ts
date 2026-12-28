@@ -11,6 +11,8 @@ import { somarAjustes } from "./ajustes";
 import { modificador, problemaNosAtributos } from "./atributos";
 import type { Atributos } from "./atributos";
 import { pvComExaustao } from "./exaustao";
+import { LIMITE_COMUM, aumentar, avisoDoTalento, lerMelhoria } from "./melhorias";
+import type { Aumento } from "./melhorias";
 import { mediaDoDado, pvMaximo } from "./pv";
 import { ATRIBUTOS, juntar, nomeDaOpcao, nomeDe } from "./textos";
 
@@ -23,10 +25,11 @@ export type Catalogo = {
   categorias: Doc<"categorias">[];
   itens: Doc<"itens">[];
   magias: Doc<"magias">[];
+  talentos: Doc<"talentos">[];
 };
 
 export type Escolhas = Pick<Doc<"personagens">, keyof typeof camposDaCriacao> &
-  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas" | "ajustes" | "exaustao">>;
+  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas" | "ajustes" | "exaustao" | "pvFixosAte">>;
 
 export const ETAPAS = [
   "nome",
@@ -57,6 +60,11 @@ export type EscolhaPronta = {
   opcoes: OpcaoPronta[];
   /** As respostas que ainda valem. */
   validas: string[];
+  /** Quantas respostas ainda faltam. */
+  faltam: number;
+  /** Só nas melhorias: o que está errado, e os atributos antes dela. */
+  problema?: string;
+  antes?: Atributos | null;
   /** As que deixaram de valer, guardadas para o caso de o jogador voltar atrás. */
   invalidas: string[];
 };
@@ -73,7 +81,14 @@ export const ATRIBUTO_DA_LISTA: Record<string, keyof Atributos> = {
   paladino: "carisma",
 };
 
-type Parte = { origem: string; etapa: Etapa; efeitos: Efeito[]; escolhas: Escolha[] };
+type Parte = {
+  origem: string;
+  etapa: Etapa;
+  efeitos: Efeito[];
+  escolhas: Escolha[];
+  /** Em que nível se ganha. Só no que vem da classe. */
+  nivel?: number;
+};
 type Quantidade = { item: string; quantidade: number };
 
 /** A categoria pedida e todas as que ficam dentro dela. */
@@ -97,6 +112,7 @@ export const chaveDoGrupo = (classe: string, grupo: string) => `${classe}:${grup
 function etapaDaEscolha(tipo: Escolha["tipo"], origem: Etapa): Etapa {
   if (tipo === "pericia" || tipo === "especializacao") return "pericias";
   if (tipo === "truque") return "magias";
+  if (tipo === "melhoria") return "atributos";
   return origem;
 }
 
@@ -125,11 +141,16 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     partes.push({ origem: antecedente.nome, etapa: "pericias", ...soEfeitos(antecedente) });
   }
   for (const nivel of niveisDaClasse) {
-    partes.push({ origem: classe!.nome, etapa: "classe", ...soEfeitos(nivel) });
+    partes.push({ origem: classe!.nome, etapa: "classe", nivel: nivel.nivel, ...soEfeitos(nivel) });
   }
   for (const nivel of subclasse?.niveis ?? []) {
     if (nivel.nivel <= p.nivel) {
-      partes.push({ origem: subclasse!.nome, etapa: "classe", ...soEfeitos(nivel) });
+      partes.push({
+        origem: subclasse!.nome,
+        etapa: "classe",
+        nivel: nivel.nivel,
+        ...soEfeitos(nivel),
+      });
     }
   }
   // Opções que dão algo, como o terreno do druida.
@@ -137,7 +158,69 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     for (const escolha of parte.escolhas) {
       const [resposta] = p.respostas[escolha.chave] ?? [];
       const efeitos = resposta ? escolha.efeitosPorOpcao?.[resposta] : undefined;
-      if (efeitos) partes.push({ origem: parte.origem, etapa: "classe", efeitos, escolhas: [] });
+      if (!efeitos) continue;
+      // Algumas magias do terreno só chegam em níveis mais altos.
+      const alcancados = efeitos.filter((e) => e.tipo !== "magia" || (e.nivel ?? 1) <= p.nivel);
+      partes.push({ origem: parte.origem, etapa: "classe", efeitos: alcancados, escolhas: [] });
+    }
+  }
+
+  // Os atributos vão subindo nível a nível, porque cada melhoria respeita o limite de 20.
+  const bonusDaRaca = (atributo: string) =>
+    partes
+      .filter((parte) => parte.etapa === "raca")
+      .flatMap((parte) => parte.efeitos)
+      .reduce((n, e) => (e.tipo === "atributo" && e.atributo === atributo ? n + e.bonus : n), 0);
+  const naturais = {} as Atributos;
+  for (const { chave } of ATRIBUTOS) naturais[chave] = (p.atributos?.[chave] ?? 0) + bonusDaRaca(chave);
+  const comMelhorias = { ...naturais };
+  const subir = (aumento: Aumento) => {
+    comMelhorias[aumento.atributo] = aumentar(comMelhorias[aumento.atributo], aumento);
+  };
+  const melhorias = new Map<string, ReturnType<typeof lerMelhoria> & { antes: Atributos | null; talentos: OpcaoPronta[] }>();
+  const talentos: Doc<"talentos">[] = [];
+  for (const parte of [...partes].sort((a, b) => (a.nivel ?? 0) - (b.nivel ?? 0))) {
+    if (parte.etapa === "raca") continue;
+    const dosEfeitos = (efeitosDela: Efeito[]) => {
+      for (const e of efeitosDela) {
+        if (e.tipo === "atributo") subir({ ...e, maximo: e.maximo ?? LIMITE_COMUM });
+      }
+    };
+    dosEfeitos(parte.efeitos);
+    for (const escolha of parte.escolhas) {
+      if (escolha.tipo !== "melhoria") continue;
+      const antes = p.atributos ? { ...comMelhorias } : null;
+      const lida = lerMelhoria(
+        p.respostas[escolha.chave],
+        antes,
+        talentos.map((t) => t.chave),
+        catalogo,
+      );
+      melhorias.set(escolha.chave, {
+        ...lida,
+        antes,
+        talentos: catalogo.talentos.map(({ chave, nome, resumo }) => ({
+          chave,
+          nome,
+          resumo,
+          jaTem: talentos.some((t) => t.chave === chave) ? "um nível anterior" : undefined,
+        })),
+      });
+      if (lida.talento) {
+        const { talento } = lida;
+        talentos.push(talento);
+        partes.push({
+          origem: talento.nome,
+          etapa: "atributos",
+          nivel: parte.nivel,
+          ...soEfeitos(talento),
+        });
+        dosEfeitos(talento.efeitos);
+      } else {
+        for (const atributo of lida.validas as (keyof Atributos)[]) {
+          subir({ atributo, bonus: 1, maximo: LIMITE_COMUM });
+        }
+      }
     }
   }
   const efeitos = partes.flatMap((parte) => parte.efeitos);
@@ -163,20 +246,15 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const comOrigem = partes.flatMap((parte) =>
     parte.escolhas.map((escolha) => ({ escolha, parte })),
   );
+  // Nível a nível, contando a subclasse: quem escolheu antes fica com a opção.
   comOrigem.sort(
     (a, b) =>
-      Number(a.escolha.tipo === "especializacao") - Number(b.escolha.tipo === "especializacao"),
+      Number(a.escolha.tipo === "especializacao") - Number(b.escolha.tipo === "especializacao") ||
+      (a.parte.nivel ?? 0) - (b.parte.nivel ?? 0),
   );
+  const especializadas = new Map<string, string>();
   for (const { escolha, parte } of comOrigem) {
-    const cumulativa = !["especializacao", "subclasse", "opcao"].includes(escolha.tipo);
-    const opcoes = opcoesDe(escolha, classe?.chave, jaTem, catalogo).map((opcao) => {
-      const origem = cumulativa ? jaTem.get(opcao.chave) : undefined;
-      return origem ? { ...opcao, jaTem: origem } : opcao;
-    });
-    const livres = new Set(opcoes.filter((o) => !o.jaTem).map((o) => o.chave));
-    const resposta = [...new Set(p.respostas[escolha.chave] ?? [])];
-    const validas = resposta.filter((r) => livres.has(r));
-    escolhas.push({
+    const comum = {
       chave: escolha.chave,
       titulo: escolha.titulo,
       tipo: escolha.tipo,
@@ -185,26 +263,47 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       etapa: etapaDaEscolha(escolha.tipo, parte.etapa),
       etapaDeOrigem: parte.etapa,
       origem: parte.origem,
+    };
+    const melhoria = melhorias.get(escolha.chave);
+    if (escolha.tipo === "melhoria" && melhoria) {
+      const { validas, faltam, problema, antes } = melhoria;
+      escolhas.push({ ...comum, opcoes: melhoria.talentos, validas, faltam, problema, antes, invalidas: [] });
+      continue;
+    }
+    const cumulativa = !["especializacao", "subclasse", "opcao"].includes(escolha.tipo);
+    const opcoes = opcoesDe(escolha, classe?.chave, jaTem, catalogo).map((opcao) => {
+      const origem = cumulativa
+        ? jaTem.get(opcao.chave)
+        : escolha.tipo === "especializacao"
+          ? especializadas.get(opcao.chave)
+          : undefined;
+      return origem ? { ...opcao, jaTem: origem } : opcao;
+    });
+    const livres = new Set(opcoes.filter((o) => !o.jaTem).map((o) => o.chave));
+    const resposta = [...new Set(p.respostas[escolha.chave] ?? [])];
+    const validas = resposta.filter((r) => livres.has(r));
+    escolhas.push({
+      ...comum,
       opcoes,
       validas,
+      faltam: escolha.quantas - validas.length,
       invalidas: resposta.filter((r) => !livres.has(r)),
     });
     if (cumulativa) for (const valida of validas) jaTem.set(valida, parte.origem);
+    if (escolha.tipo === "especializacao") {
+      for (const valida of validas) especializadas.set(valida, parte.origem);
+    }
   }
 
   // 4. Números.
-  const bonusDaRaca = (atributo: string) =>
-    efeitos.reduce(
-      (soma, e) => (e.tipo === "atributo" && e.atributo === atributo ? soma + e.bonus : soma),
-      0,
-    );
+  const aumentoDosNiveis = (chave: keyof Atributos) => comMelhorias[chave] - naturais[chave];
   const problemaAtributos =
     p.metodoAtributos && p.atributos
       ? problemaNosAtributos(p.metodoAtributos, p.atributos)
       : "Escolha como definir os atributos.";
   const finais = {} as Atributos;
   for (const { chave } of ATRIBUTOS) {
-    const natural = (p.atributos?.[chave] ?? 0) + bonusDaRaca(chave);
+    const natural = comMelhorias[chave];
     const ajuste = somarAjustes(ajustes, `atributo:${chave}`, "valor");
     finais[chave] = ajuste ? Math.min(30, Math.max(1, natural + ajuste)) : natural;
   }
@@ -213,20 +312,22 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   const proficiencia = 2 + Math.floor((p.nivel - 1) / 4);
 
   const rolagens = Array.from({ length: p.nivel - 1 }, (_, i) => p.pvPorNivel[i] ?? 0);
+  // Os níveis ganhos antes de o mestre trocar o método continuam com o que já tinham.
+  const pelaMedia = (i: number) => p.metodoPv === "media" && i + 2 > (p.pvFixosAte ?? 0);
   const pvDefinido =
     p.nivel === 1 ||
-    p.metodoPv === "media" ||
-    (p.metodoPv === "rolagem" &&
+    (!!p.metodoPv &&
       !!classe &&
-      rolagens.every((r) => Number.isInteger(r) && r >= 1 && r <= classe.dadoDeVida));
+      rolagens.every(
+        (r, i) => pelaMedia(i) || (Number.isInteger(r) && r >= 1 && r <= classe.dadoDeVida),
+      ));
   let pv: number | null = null;
+  const pvExtraPorNivel = removidas.includes("pv-por-nivel")
+    ? 0
+    : efeitos.reduce((n, e) => (e.tipo === "pvPorNivel" ? n + e.bonus : n), 0);
   if (classe && atributos && !problemaAtributos && pvDefinido) {
-    const porNivel =
-      p.metodoPv === "rolagem" ? rolagens : rolagens.map(() => mediaDoDado(classe.dadoDeVida));
-    const extra = removidas.includes("pv-por-nivel")
-      ? 0
-      : efeitos.reduce((n, e) => (e.tipo === "pvPorNivel" ? n + e.bonus : n), 0);
-    pv = pvMaximo(classe.dadoDeVida, mod("constituicao"), porNivel) + extra * p.nivel;
+    const porNivel = rolagens.map((r, i) => (pelaMedia(i) ? mediaDoDado(classe.dadoDeVida) : r));
+    pv = pvMaximo(classe.dadoDeVida, mod("constituicao"), porNivel) + pvExtraPorNivel * p.nivel;
     pv = pvComExaustao(Math.max(1, pv + somarAjustes(ajustes, "pv")), exaustao);
   }
 
@@ -382,8 +483,17 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   }
 
   for (const escolha of escolhas) {
-    const diferenca = escolha.quantas - escolha.validas.length;
+    const diferenca = escolha.faltam;
+    if (escolha.problema) {
+      rever(escolha.etapa, `Nível ${escolha.chave.split("-")[1]}: ${escolha.problema}`);
+      continue;
+    }
     if (diferenca === 0) continue;
+    if (escolha.tipo === "melhoria") {
+      const nivel = escolha.chave.split("-")[1];
+      falta(escolha.etapa, `Nível ${nivel}: escolha o atributo ou o talento.`);
+      continue;
+    }
     if (diferenca < 0) {
       rever(escolha.etapa, `${escolha.titulo}: desmarque ${-diferenca}.`);
     } else if (escolha.invalidas.length > 0 && escolha.tipo !== "subclasse") {
@@ -436,9 +546,22 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     escolhas,
     atributos,
     bonusDaRaca,
+    aumentoDosNiveis,
+    /** Talentos que o personagem pegou sem cumprir o que pedem. */
+    talentosForaDasRegras: talentos.flatMap((t) => {
+      const motivo = avisoDoTalento(t, atributos);
+      return motivo ? [{ origem: t.nome, motivo }] : [];
+    }),
+    resistencias: [
+      ...(classe?.resistencias ?? []),
+      ...efeitos.flatMap((e) =>
+        e.tipo === "resistencia" && !removidas.includes(e.habilidade) ? [e.atributo] : [],
+      ),
+    ] as string[],
     mod,
     proficiencia,
     pv,
+    pvExtraPorNivel,
     ca,
     iniciativa: mod("destreza"),
     deslocamento: deslocamento || null,
@@ -503,18 +626,20 @@ function opcoesDe(
     case "opcao":
       return (escolha.opcoes ?? []).map((chave) => {
         const magias = (escolha.efeitosPorOpcao?.[chave] ?? []).flatMap((e) =>
-          e.tipo === "magia" ? [nomeDaResposta(e.magia, { opcoes: [], tipo: "truque" }, catalogo)] : [],
+          e.tipo === "magia" && !e.nivel ? [nomeDaResposta(e.magia, { opcoes: [], tipo: "truque" }, catalogo)] : [],
         );
         return {
           chave,
           nome: nomeDaOpcao(chave),
-          resumo: magias.length ? `Dá ${juntar(magias)}.` : "",
+          resumo: magias.length ? `Dá ${juntar(magias)}, e outras em níveis mais altos.` : "",
         };
       });
     case "subclasse":
       return catalogo.subclasses
         .filter((s) => s.classe === classe)
         .map(({ chave, nome, resumo }) => ({ chave, nome, resumo }));
+    case "melhoria":
+      return [];
     case "truque":
       return catalogo.magias
         .filter((m) => m.circulo === 0 && m.classes.includes(escolha.classe ?? ""))

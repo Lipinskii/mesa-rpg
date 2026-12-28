@@ -277,6 +277,12 @@ p a {
   font-size: 16px;
 }
 
+@media (max-width: 360px) {
+  .numeros-do-grupo { gap: 8px; }
+  .cartao .numeros-do-grupo strong { font-size: 18px; }
+  .numeros-do-grupo .suave { font-size: 14px; }
+}
+
 .do-grupo {
   align-items: center;
 }

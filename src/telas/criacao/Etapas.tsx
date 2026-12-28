@@ -19,6 +19,7 @@ import {
   nomeDoGrupo,
   semAcento,
 } from '../../../convex/regras/textos'
+import EscolherMelhoria from './EscolherMelhoria'
 import ListaDeItens from './ListaDeItens'
 import { Bloco, CampoNumero, CampoTexto, Cartao, Chip, EscolherAlguns, Resumo } from './pecas'
 import { NOMES } from './tipos'
@@ -28,14 +29,28 @@ import type { PropsDaEtapa } from './tipos'
 function EscolhasDaEtapa(props: PropsDaEtapa & { etapa: Etapa; explicas?: Record<string, string> }) {
   return props.ficha.escolhas
     .filter((escolha) => escolha.etapa === props.etapa)
-    .map((escolha) => (
-      <EscolherAlguns
-        key={escolha.chave}
-        escolha={escolha}
-        explica={props.explicas?.[escolha.tipo]}
-        aoEscolher={(resposta) => props.salvar({ respostas: { [escolha.chave]: resposta } })}
-      />
-    ))
+    .map((escolha) => {
+      const comum = {
+        escolha,
+        aoEscolher: (resposta: string[]) =>
+          props.salvar({ respostas: { [escolha.chave]: resposta } }),
+      }
+      return escolha.tipo === 'melhoria' ? (
+        <EscolherMelhoria
+          key={escolha.chave}
+          {...comum}
+          resposta={props.escolhas.respostas[escolha.chave] ?? []}
+          catalogo={props.catalogo}
+          mostrarNivel
+        />
+      ) : (
+        <EscolherAlguns
+          key={escolha.chave}
+          {...comum}
+          explica={props.explicas?.[escolha.tipo]}
+        />
+      )
+    })
 }
 
 function Tracos({ ficha, catalogo, etapa }: Pick<PropsDaEtapa, 'ficha' | 'catalogo'> & { etapa: Etapa }) {
@@ -43,9 +58,17 @@ function Tracos({ ficha, catalogo, etapa }: Pick<PropsDaEtapa, 'ficha' | 'catalo
     .filter((parte) => parte.etapa === etapa)
     .flatMap((parte) => parte.efeitos)
   // O que esta etapa dá, mas se escolhe em outra, como a especialização do ladino.
+  const melhorias = ficha.escolhas.filter((e) => e.tipo === 'melhoria')
+  const niveis = melhorias.map((e) => e.chave.split('-')[1])
   const escolhidosDepois = ficha.escolhas
     .filter((e) => e.etapaDeOrigem === etapa && e.etapa !== etapa)
+    // Várias melhorias viram uma linha só, com os níveis.
+    .filter((e) => e.tipo !== 'melhoria' || e === melhorias[0])
     .map((e) => {
+      if (e.tipo === 'melhoria') {
+        const quais = `${niveis.length > 1 ? 'níveis' : 'nível'} ${juntar(niveis)}`
+        return { nome: e.titulo, texto: `Você escolhe na etapa ${NOMES[e.etapa]} (${quais}).` }
+      }
       const onde = `na etapa ${NOMES[e.etapa]}`
       return e.tipo === 'especializacao'
         ? {
@@ -81,7 +104,7 @@ export function EtapaNome({ escolhas, catalogo, salvar }: PropsDaEtapa) {
       />
       <Bloco
         titulo="Nível"
-        explica={`Por enquanto, dá para criar personagens até o nível ${maximo}.`}
+        explica={maximo < 20 ? `Por enquanto, dá para criar personagens até o nível ${maximo}.` : undefined}
       >
         <div className="passo">
           <button
@@ -249,7 +272,8 @@ const INICIAIS: Record<MetodoAtributos, Atributos> = {
   rolagem: todosCom(() => 0),
 }
 
-export function EtapaAtributos({ escolhas, ficha, salvar }: PropsDaEtapa) {
+export function EtapaAtributos(props: PropsDaEtapa) {
+  const { escolhas, ficha, salvar } = props
   // Trocar de método e voltar não perde o que já estava distribuído.
   const [guardados, setGuardados] = useState<Partial<Record<MetodoAtributos, Atributos>>>({})
   const metodo = escolhas.metodoAtributos
@@ -301,7 +325,13 @@ export function EtapaAtributos({ escolhas, ficha, salvar }: PropsDaEtapa) {
           <div className="atributos" key={metodo}>
             {ATRIBUTOS.map(({ chave, nome }) => {
               const base = atributos[chave]
-              const bonus = ficha.bonusDaRaca(chave)
+              const daRaca = ficha.bonusDaRaca(chave)
+              const dosNiveis = ficha.aumentoDosNiveis(chave)
+              const bonus = daRaca + dosNiveis
+              const somas = [
+                daRaca && `${comSinal(daRaca)} da raça`,
+                dosNiveis && `${comSinal(dosNiveis)} dos níveis`,
+              ].filter(Boolean)
               const valido = metodo !== 'rolagem' || (Number.isInteger(base) && base >= 3 && base <= 18)
               const menos = metodo === 'rolagem' ? null : mexer(chave, -1)
               const mais = metodo === 'rolagem' ? null : mexer(chave, 1)
@@ -315,7 +345,7 @@ export function EtapaAtributos({ escolhas, ficha, salvar }: PropsDaEtapa) {
                         : !valido
                           ? 'Use de 3 a 18'
                           : bonus
-                          ? `${comSinal(bonus)} da raça, total ${base + bonus}`
+                          ? `${somas.join(', ')}, total ${base + bonus}`
                           : `Total ${base}`}
                     </span>
                   </div>
@@ -360,6 +390,7 @@ export function EtapaAtributos({ escolhas, ficha, salvar }: PropsDaEtapa) {
           </div>
         </Bloco>
       )}
+      <EscolhasDaEtapa {...props} etapa="atributos" />
     </>
   )
 }
@@ -606,7 +637,7 @@ export function EtapaMagias(props: PropsDaEtapa) {
             return (
               <div key={circulo} className="opcoes">
                 <h3>
-                  {circulo}º círculo <span className="suave">{espacos} espaços por dia</span>
+                  {circulo}º círculo <span className="suave">{espacos} {espacos === 1 ? 'espaço' : 'espaços'} por dia</span>
                 </h3>
                 {doCirculo.map((m) => {
                   const ativo = conjuracao.preparadas.includes(m.chave)
@@ -616,7 +647,7 @@ export function EtapaMagias(props: PropsDaEtapa) {
                       key={m.chave}
                       nome={m.nome}
                       detalhe={m.resumo}
-                      extra={[m.tempo, m.alcance, m.concentracao && 'concentração', m.ritual && 'ritual']
+                      extra={[m.tempo, m.alcance.toLowerCase(), m.concentracao && 'concentração', m.ritual && 'ritual']
                         .filter(Boolean)
                         .join(', ')}
                       ativo={ativo}
@@ -687,7 +718,7 @@ export function ResumoDaFicha({
         <Bloco titulo="Testes de resistência">
           <Resumo
             linhas={ATRIBUTOS.map(({ chave, nome }) => {
-              const treinado = classe.resistencias.includes(chave)
+              const treinado = ficha.resistencias.includes(chave)
               return [
                 treinado ? `${nome} (proficiente)` : nome,
                 comSinal(ficha.mod(chave) + (treinado ? ficha.proficiencia : 0)),

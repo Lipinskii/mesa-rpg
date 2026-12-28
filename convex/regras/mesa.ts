@@ -195,6 +195,16 @@ export function numerosDaMesa(
   const pesoDemais =
     !!armadura?.forcaMinima && (ficha.atributos?.forca ?? 0) < armadura.forcaMinima;
 
+  const semPesada = armadura?.categoria !== "armaduras-pesadas";
+  const deslocamentosExtras = ficha.partes.flatMap((parte) =>
+    parte.efeitos.flatMap((e) =>
+      e.tipo === "deslocamentoExtra" && semPesada && !ficha.removidas.includes(e.habilidade)
+        ? [{ metros: e.metros, origem: parte.origem }]
+        : [],
+    ),
+  );
+  const somaDosExtras = deslocamentosExtras.reduce((n, e) => n + e.metros, 0);
+
   // Mãos e ataques
   const maosOcupadas = emUso.reduce((n, { item, quantas }) => n + maosDoItem(item) * quantas, 0);
   const armas = emUso.filter(({ item }) => tipoDoItem(item) === "arma");
@@ -321,12 +331,19 @@ export function numerosDaMesa(
     .sort((a, b) => a.nome.localeCompare(b.nome));
   const percepcao = listaDePericias.find((p) => p.chave === "percepcao")!.bonus;
 
-  const resistencias = ficha.classe?.resistencias ?? [];
+  const { resistencias } = ficha;
   const daResistencia = magicos.filter(({ item }) => item.bonus!.resistencias);
   const somaDaResistencia = daResistencia.reduce((n, { item }) => n + item.bonus!.resistencias!, 0);
   const atributos = ATRIBUTOS.map(({ chave, nome }) => {
     const base = escolhas.atributos?.[chave] ?? 0;
     const daRaca = ficha.bonusDaRaca(chave);
+    const dosNiveis = ficha.aumentoDosNiveis(chave);
+    const semAjuste = base + daRaca + dosNiveis;
+    const origens = [
+      `${base} da criação`,
+      ...(daRaca ? [`${daRaca} da raça`] : []),
+      ...(dosNiveis ? [`${dosNiveis} dos níveis`] : []),
+    ];
     const treinado = resistencias.includes(chave);
     const alvo = `atributo:${chave}`;
     const valor = ficha.atributos?.[chave] ?? 0;
@@ -335,9 +352,10 @@ export function numerosDaMesa(
       nome,
       valor,
       mod: mod(chave),
-      origem: daRaca
-        ? `Valor ${base + daRaca}: ${base} da criação e ${daRaca} da raça.`
-        : `Valor ${base}, definido na criação.`,
+      origem:
+        origens.length > 1
+          ? `Valor ${semAjuste}: ${juntar(origens)}.`
+          : `Valor ${base}, definido na criação.`,
       resistencia:
         mod(chave) +
         (treinado ? proficiencia : 0) +
@@ -387,11 +405,13 @@ export function numerosDaMesa(
       valor: deslocamentoComExaustao(
         Math.max(
           0,
-          (ficha.deslocamento ?? 0) - (pesoDemais ? 3 : 0) + somarAjustes(ajustes, "deslocamento"),
+          (ficha.deslocamento ?? 0) + somaDosExtras - (pesoDemais ? 3 : 0) + somarAjustes(ajustes, "deslocamento"),
         ),
         ficha.exaustao,
       ),
-      origem: `${nomeDaMedida(ficha.deslocamento ?? 0)} da raça${pesoDemais ? `, menos 3 m pelo peso de ${armadura!.nome}` : ""}.${
+      origem: `${nomeDaMedida(ficha.deslocamento ?? 0)} da raça${deslocamentosExtras
+        .map((e) => ` e mais ${nomeDaMedida(e.metros)} de ${e.origem}`)
+        .join("")}${pesoDemais ? `, menos 3 m pelo peso de ${armadura!.nome}` : ""}.${
         ficha.exaustao >= 5
           ? " Zero, pela exaustão."
           : ficha.exaustao >= 2

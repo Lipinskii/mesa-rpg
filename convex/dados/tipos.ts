@@ -11,7 +11,17 @@ export const vAtributo = v.union(
 );
 
 export const vEfeito = v.union(
-  v.object({ tipo: v.literal("atributo"), atributo: vAtributo, bonus: v.number() }),
+  v.object({
+    tipo: v.literal("atributo"),
+    atributo: vAtributo,
+    bonus: v.number(),
+    // Até onde o atributo pode chegar. Sem valor, 20. O da raça não tem limite.
+    maximo: v.optional(v.number()),
+  }),
+  // Proficiência em mais um teste de resistência.
+  v.object({ tipo: v.literal("resistencia"), atributo: vAtributo, habilidade: v.string() }),
+  // Soma ao deslocamento de quem não usa armadura pesada.
+  v.object({ tipo: v.literal("deslocamentoExtra"), metros: v.number(), habilidade: v.string() }),
   v.object({ tipo: v.literal("deslocamento"), metros: v.number() }),
   v.object({ tipo: v.literal("idioma"), idioma: v.string() }),
   v.object({ tipo: v.literal("proficiencia"), em: v.string() }),
@@ -24,7 +34,12 @@ export const vEfeito = v.union(
     habilidade: v.optional(v.string()),
   }),
   v.object({ tipo: v.literal("habilidade"), habilidade: v.string() }),
-  v.object({ tipo: v.literal("magia"), magia: v.string() }),
+  v.object({
+    tipo: v.literal("magia"),
+    magia: v.string(),
+    // A partir de qual nível do personagem. Sem valor, assim que ganha o efeito.
+    nivel: v.optional(v.number()),
+  }),
   v.object({ tipo: v.literal("texto"), nome: v.string(), texto: v.string() }),
 );
 
@@ -40,6 +55,8 @@ export const vEscolha = v.object({
     v.literal("subclasse"),
     v.literal("opcao"),
     v.literal("idioma-ou-ferramenta"),
+    // +2 em um atributo, +1 em dois ou um talento.
+    v.literal("melhoria"),
   ),
   quantas: v.number(),
   opcoes: v.optional(v.array(v.string())),
@@ -76,7 +93,10 @@ export const camposDaHabilidade = {
     v.literal("passiva"),
     v.literal("especial"),
   ),
+  // Sem limite a partir de um nível: "quantos" vale -1.
   usos: v.optional(v.array(v.object({ nivel: v.number(), quantos: v.number() }))),
+  // O que cresce com o nível, como "2d6". Vale a última linha alcançada.
+  porNivel: v.optional(v.array(v.object({ nivel: v.number(), valor: v.string() }))),
   voltaNo: v.optional(v.union(v.literal("curto"), v.literal("longo"))),
 };
 
@@ -185,6 +205,13 @@ export const camposDaMagia = {
     }),
   ),
   classes: v.array(v.string()),
+};
+
+export const camposDoTalento = {
+  // Só avisa: o jogador pode pegar mesmo assim, e o mestre vê a marca.
+  requisito: v.optional(v.object({ atributo: vAtributo, minimo: v.number() })),
+  efeitos: v.array(vEfeito),
+  escolhas: v.array(vEscolha),
 };
 
 export const camposDoAntecedente = {

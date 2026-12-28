@@ -9,6 +9,8 @@ import { habilidades } from "./dados/habilidades";
 import { itens } from "./dados/itens";
 import { magias } from "./dados/magias";
 import { racas } from "./dados/racas";
+import { talentos } from "./dados/talentos";
+import { talentosEscolhidos } from "./regras/melhorias";
 import type { Catalogo } from "./regras/ficha";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 
@@ -22,7 +24,8 @@ type Tabela =
   | "categorias"
   | "itens"
   | "magias"
-  | "antecedentes";
+  | "antecedentes"
+  | "talentos";
 
 async function carregar(ctx: MutationCtx, tabela: Tabela, linhas: { chave: string }[]) {
   let novos = 0;
@@ -55,7 +58,8 @@ export const semear = internalMutation({
       (await carregar(ctx, "categorias", categorias)) +
       (await carregar(ctx, "itens", itens)) +
       (await carregar(ctx, "magias", magias)) +
-      (await carregar(ctx, "antecedentes", antecedentes));
+      (await carregar(ctx, "antecedentes", antecedentes)) +
+      (await carregar(ctx, "talentos", talentos));
     return { novos };
   },
 });
@@ -83,6 +87,7 @@ export async function lerCatalogo(
     categorias: await ler("categorias"),
     itens: await ler("itens"),
     magias: await ler("magias"),
+    talentos: await ler("talentos"),
   };
 }
 
@@ -105,6 +110,8 @@ export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"perso
   const existentes = <T>(linhas: (T | undefined)[]) => linhas.filter((l) => l !== undefined);
 
   const raca = await ler("racas", personagem.raca);
+  const talentos = [];
+  for (const chave of talentosEscolhidos(personagem.respostas)) talentos.push(await ler("talentos", chave));
   const catalogo: Catalogo = {
     racas: existentes([raca, await ler("racas", raca?.racaMae)]),
     classes: existentes([await ler("classes", personagem.classe)]),
@@ -114,6 +121,7 @@ export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"perso
     categorias: [],
     itens: [],
     magias: [],
+    talentos: existentes(talentos),
   };
   return {
     ...catalogo,
