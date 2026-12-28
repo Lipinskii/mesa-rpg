@@ -64,3 +64,19 @@
 }
 .barra-da-vez .sozinho { grid-column: 1 / -1; }
 .combate .quantia { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+
+/* Opções do turno */
+.combate h2 { font-size: 25px; }
+.vez .par > .titulo { text-align: left; }
+.vez .titulo { font: 600 30px/1.1 Grenze, serif; overflow-wrap: anywhere; }
+.vez .par { align-items: baseline; }
+.vez .par .suave { flex-shrink: 0; }
+.opcao-de-combate { border: 2px solid transparent; border-radius: 14px; }
+.opcao-de-combate.planejada { border-color: var(--destaque); }
+.pasta { display: flex; flex-direction: column; gap: 8px; }
+.botao-da-pasta { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; margin: 2px; padding: 10px 16px; border-radius: 12px; background: var(--superficie); color: var(--texto); font-weight: 500; text-align: left; }
+.botao-da-pasta > span { display: flex; flex-direction: column; }
+.botao-da-pasta .suave { font-size: 16px; }
+.botao-da-pasta[aria-expanded='true'] { background: var(--ativo); }
+.feito { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 16px; border: 1.5px dashed var(--ativo); border-radius: 12px; color: var(--texto-suave); }
+.feito .mais-opcoes { flex-shrink: 0; align-self: center; }

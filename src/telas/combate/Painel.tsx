@@ -1,0 +1,280 @@
+import { useState } from 'react'
+import { useMutation, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
+import { Link } from 'react-router'
+import { api } from '../../../convex/_generated/api'
+import { montarFicha } from '../../../convex/regras/ficha'
+import { numerosDaMesa } from '../../../convex/regras/mesa'
+import { magiaImpedida, opcoesDeCombate } from '../../../convex/regras/opcoes'
+import type { Forma, Gasto, Opcao } from '../../../convex/regras/opcoes'
+import { juntar, nomeDaMedida } from '../../../convex/regras/textos'
+import { Linha } from '../ficha/Linha'
+import '../ficha/ficha.css'
+import { useTentar } from './useTentar'
+
+export type Meu = NonNullable<FunctionReturnType<typeof api.combate.doJogador>>['meus'][number]
+
+const NOMES: Record<Gasto, string> = {
+  acao: 'a ação', bonus: 'a ação bônus', reacao: 'a reação', livre: '',
+}
+
+/** Tudo o que este personagem pode fazer. Na vez, dá para usar; fora dela, para planejar. */
+function Painel({ meu, varios, soReacoes }: {
+  meu: Meu
+  varios: boolean
+  /** Enquanto outro personagem da mesma pessoa está na vez. */
+  soReacoes?: boolean
+}) {
+  const dados = useQuery(api.fichas.ver, { personagemId: meu.personagemId })
+  const catalogo = useQuery(
+    api.catalogo.paraCriacao,
+    dados ? { campanhaId: dados.personagem.campanhaId } : 'skip',
+  )
+  const [planejando, setPlanejando] = useState(false)
+  if (!dados || !catalogo) return <p>Carregando as suas opções…</p>
+
+  const { personagem } = dados
+  const ficha = montarFicha(personagem, catalogo)
+  const numeros = numerosDaMesa(personagem, ficha, dados.itens, catalogo)
+  const { opcoes, lembretes } = opcoesDeCombate({ ...dados, ficha, numeros, catalogo })
+  const maximo = ficha.pv ?? 1
+  const pv = Math.min(personagem.pvAtual ?? maximo, maximo)
+  const temporarios = personagem.pvTemporario ?? 0
+  const naVez = meu.vez !== null
+  const de = (gasto: Gasto) => opcoes.filter((o) => o.gasto === gasto)
+
+  const secao = (gasto: Gasto, titulo: string) => (
+    <Secao key={gasto} titulo={titulo} gasto={gasto} opcoes={de(gasto)} meu={meu} naVez={naVez} />
+  )
+
+  const falta = [
+    !meu.usou.acao && 'ação',
+    !meu.usou.bonus && de('bonus').length > 0 && 'ação bônus',
+  ].filter((f) => typeof f === 'string')
+
+  const caido = (
+    <section className="vez">
+      <strong>{meu.nome} está com 0 pontos de vida</strong>
+      <span>
+        {naVez
+          ? 'Nesta vez, só o teste contra a morte: role um d20, sem somar nada. Com 10 ou mais, é um sucesso. Conte ao mestre o que saiu.'
+          : 'Não dá para agir nem reagir até recuperar vida.'}
+      </span>
+    </section>
+  )
+
+  const abrirFicha = (
+    <Link to={`/personagem/${meu.personagemId}`} className="botao">
+      {varios ? `Abrir a ficha de ${meu.nome}` : 'Abrir minha ficha'}
+    </Link>
+  )
+
+  if (naVez) {
+    return (
+      <>
+        <section className="vez minha" aria-live="polite">
+          <div className="par">
+            <strong className="titulo">Sua vez, {meu.nome}</strong>
+            <span className="suave">
+              {pv} de {maximo} PV{temporarios > 0 && `, +${temporarios}`}
+            </span>
+          </div>
+          {pv > 0 && (
+            <span>
+              {falta.length > 0 ? `Falta: ${juntar(falta)}. ` : 'Você já usou tudo. '}
+              Andar até {nomeDaMedida(numeros.deslocamento.valor)}.
+            </span>
+          )}
+        </section>
+        {numeros.ca.avisos.map((aviso) => <p key={aviso} className="aviso">{aviso}</p>)}
+        {pv === 0 ? caido : (
+          <>
+            {secao('acao', 'Ação, escolha uma')}
+            {secao('bonus', 'Ação bônus, se quiser')}
+            {secao('livre', 'Quando a situação permite')}
+            {secao('reacao', 'Reação, fora da sua vez')}
+            <Lembretes lembretes={lembretes} />
+          </>
+        )}
+        {abrirFicha}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {varios && <h2>{meu.nome}</h2>}
+      {pv === 0 ? caido : (
+        <>
+          {secao('reacao', 'Você pode reagir')}
+          {!soReacoes && <button
+            type="button"
+            className="discreto"
+            aria-expanded={planejando}
+            onClick={() => setPlanejando(!planejando)}
+          >
+            {planejando ? 'Fechar o plano' : 'Planejar minha vez'}
+            {!planejando && meu.plano.length > 0 && ` (${meu.plano.length})`}
+          </button>}
+          {planejando && !soReacoes && (
+            <>
+              <p className="suave">
+                Leia com calma e marque o que pretende fazer. Só você vê, e o que marcar aparece
+                primeiro quando chegar a sua vez.
+              </p>
+              {secao('acao', 'Ação, escolha uma')}
+              {secao('bonus', 'Ação bônus, se quiser')}
+              {secao('livre', 'Quando a situação permite')}
+              <Lembretes lembretes={lembretes} />
+            </>
+          )}
+        </>
+      )}
+      {abrirFicha}
+    </>
+  )
+}
+
+function Lembretes({ lembretes }: { lembretes: ReturnType<typeof opcoesDeCombate>['lembretes'] }) {
+  const [aberto, setAberto] = useState('')
+  if (lembretes.length === 0) return null
+  return (
+    <section className="grupo">
+      <h2>Lembre</h2>
+      {lembretes.map((l) => (
+        <Linha
+          key={l.chave}
+          nome={l.nome}
+          aberta={aberto === l.chave}
+          aoTocar={() => setAberto(aberto === l.chave ? '' : l.chave)}
+        >
+          <p>{l.texto}</p>
+        </Linha>
+      ))}
+    </section>
+  )
+}
+
+function Secao(props: { titulo: string; gasto: Gasto; opcoes: Opcao[]; meu: Meu; naVez: boolean }) {
+  const { gasto, opcoes, meu, naVez } = props
+  const usar = useMutation(api.combate.usar)
+  const desfazer = useMutation(api.combate.desfazer)
+  const planejar = useMutation(api.combate.planejar)
+  const { erro, setErro, tentar } = useTentar()
+  const [aberta, setAberta] = useState('')
+  const [pasta, setPasta] = useState('')
+  const { combatenteId } = meu
+  const feito = meu.usou[gasto]
+  const gastavel = gasto === 'reacao' || gasto === 'livre' || naVez
+  const planejavel = gasto !== 'reacao'
+
+  if (opcoes.length === 0 && !feito) return null
+
+  const nomeDaForma = (forma: Forma) => {
+    const complemento = forma.rotulo && `, ${forma.rotulo}`
+    if (gasto !== 'livre') return `Usar ${NOMES[gasto]}${complemento}`
+    return forma.rotulo ? `Gastar ${forma.rotulo}` : 'Gastar 1 uso'
+  }
+
+  async function aoUsar(opcao: Opcao, forma: Forma) {
+    const { magiaId, circulo, recurso, quantos, itemId } = forma
+    const nome = opcao.nome.slice(0, 80)
+    if (await tentar(() => usar({ combatenteId, gasto, nome, magiaId, circulo, recurso, quantos, itemId, magia: opcao.circulo }))) {
+      setAberta('')
+    }
+  }
+
+  const linha = (opcao: Opcao) => {
+    const planejada = planejavel && meu.plano.includes(opcao.chave)
+    // Sem nada para gastar, uma opção livre só informa.
+    const impedida = naVez ? magiaImpedida(opcao, meu.usou) : ''
+    const formas = opcao.formas.filter((f) => !impedida && (gasto !== 'livre' || f.recurso))
+    // Aberta, a explicação inteira já começa com a mesma frase.
+    const repetida =
+      aberta === opcao.chave && opcao.textos[0]?.toLowerCase().startsWith(opcao.detalhe.toLowerCase())
+    return (
+      <div key={opcao.chave} className={planejada ? 'opcao-de-combate planejada' : 'opcao-de-combate'}>
+        <Linha
+          nome={opcao.nome}
+          detalhe={[planejada && 'No seu plano', !repetida && opcao.detalhe].filter(Boolean).join('. ')}
+          direita={opcao.direita}
+          aberta={aberta === opcao.chave}
+          aoTocar={() => {
+            setAberta(aberta === opcao.chave ? '' : opcao.chave)
+            setErro('')
+          }}
+        >
+          {opcao.textos.map((texto) => <p key={texto}>{texto}</p>)}
+          {impedida && <p><strong>{impedida}</strong></p>}
+          {gastavel && formas.map((forma) => (
+            <button key={forma.rotulo} type="button" onClick={() => aoUsar(opcao, forma)}>
+              {nomeDaForma(forma)}
+            </button>
+          ))}
+          {planejavel && !naVez && (
+            <button
+              type="button"
+              className={planejada ? 'vazado' : undefined}
+              onClick={() => tentar(() =>
+                planejar({ combatenteId, opcao: opcao.chave, marcada: !planejada }),
+              )}
+            >
+              {planejada ? 'Tirar do plano' : 'Colocar no plano'}
+            </button>
+          )}
+          {erro && <p role="alert"><strong>{erro}</strong></p>}
+        </Linha>
+      </div>
+    )
+  }
+
+  const abrirPasta = (chave: string, nome: string, detalhe: string, dentro: Opcao[]) => {
+    if (dentro.length === 0) return null
+    return (
+      <div className="pasta">
+        <button type="button" className="botao-da-pasta" aria-expanded={pasta === chave} onClick={() => setPasta(pasta === chave ? '' : chave)}>
+          <span>
+            <strong>{nome}</strong>
+            <span className="suave">{detalhe}</span>
+          </span>
+          <strong aria-hidden="true">{pasta === chave ? '−' : '+'}</strong>
+        </button>
+        {pasta === chave && dentro.map(linha)}
+      </div>
+    )
+  }
+
+  // O que foi planejado sai das pastas e vem primeiro.
+  const planejadas = opcoes.filter((o) => planejavel && meu.plano.includes(o.chave))
+  const resto = opcoes.filter((o) => !planejadas.includes(o))
+  const comPastas = gasto === 'acao'
+  const magias = comPastas ? resto.filter((o) => o.tipo === 'magia') : []
+  const gerais = comPastas ? resto.filter((o) => o.tipo === 'geral') : []
+  const soltas = resto.filter((o) => !magias.includes(o) && !gerais.includes(o))
+
+  return (
+    <section className="grupo">
+      <h2>{props.titulo}</h2>
+      {feito && (
+        <div className="feito">
+          <span>{gasto === 'livre' ? `Por último: ${feito.nome}.` : `Já usou: ${feito.nome}.`}</span>
+          <button type="button" className="mais-opcoes" onClick={() => tentar(() => desfazer({ combatenteId, gasto }))}>
+            Desfazer
+          </button>
+        </div>
+      )}
+      {erro && !aberta && <p className="aviso" role="alert">{erro}</p>}
+      {(!feito || gasto === 'livre' || !gastavel) && (
+        <>
+          {planejadas.map(linha)}
+          {soltas.filter((o) => o.tipo === 'ataque').map(linha)}
+          {abrirPasta('magias', 'Conjurar uma magia', magias.length === 1 ? '1 pronta' : `${magias.length} prontas`, magias)}
+          {soltas.filter((o) => o.tipo !== 'ataque').map(linha)}
+          {abrirPasta('gerais', 'Outras ações', 'Esquivar, correr, ajudar, esconder e mais', gerais)}
+        </>
+      )}
+    </section>
+  )
+}
+
+export default Painel

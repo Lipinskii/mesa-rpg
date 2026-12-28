@@ -66,6 +66,7 @@ import type * as regras_melhorias from "../regras/melhorias.js";
 import type * as regras_mesa from "../regras/mesa.js";
 import type * as regras_moedas from "../regras/moedas.js";
 import type * as regras_nivel from "../regras/nivel.js";
+import type * as regras_opcoes from "../regras/opcoes.js";
 import type * as regras_pv from "../regras/pv.js";
 import type * as regras_textos from "../regras/textos.js";
 import type * as regras_trocas from "../regras/trocas.js";
@@ -136,6 +137,7 @@ declare const fullApi: ApiFromModules<{
   "regras/mesa": typeof regras_mesa;
   "regras/moedas": typeof regras_moedas;
   "regras/nivel": typeof regras_nivel;
+  "regras/opcoes": typeof regras_opcoes;
   "regras/pv": typeof regras_pv;
   "regras/textos": typeof regras_textos;
   "regras/trocas": typeof regras_trocas;

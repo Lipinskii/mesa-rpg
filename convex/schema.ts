@@ -190,6 +190,8 @@ export default defineSchema({
     rodada: v.number(),
     vez: v.optional(v.number()), // o grupo de quem está agindo
     proximoGrupo: v.number(),
+    // As últimas vezes, para dar para voltar.
+    anteriores: v.optional(v.array(v.object({ vez: v.number(), rodada: v.number() }))),
   }).index("por_campanha", ["campanhaId"]),
 
   combatentes: defineTable(camposDoCombatente)

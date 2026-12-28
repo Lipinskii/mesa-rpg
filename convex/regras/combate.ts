@@ -44,30 +44,18 @@ const age = (turno: Turno<Combatente>) =>
 /** O primeiro turno de quem ainda pode agir. */
 export const primeiraVez = (ordem: Turno<Combatente>[]) => ordem.find(age)?.grupo;
 
-/** Para onde vai a vez. Ao passar do último, começa outra rodada. */
-export function vezSeguinte(ordem: Turno<Combatente>[], { vez, rodada }: Vez): Vez {
-  const aqui = ordem.findIndex((t) => t.grupo === vez);
-  if (aqui < 0) return { vez: primeiraVez(ordem), rodada };
-  for (let passo = 1; passo <= ordem.length; passo++) {
-    const posicao = aqui + passo;
-    const turno = ordem[posicao % ordem.length];
-    if (age(turno)) {
-      return { vez: turno.grupo, rodada: rodada + (posicao >= ordem.length ? 1 : 0) };
-    }
-  }
-  return { vez, rodada };
-}
+const jaAgiu = (turno: Turno<Combatente>, rodada: number) =>
+  turno.membros.some((c) => c.agiuNa === rodada);
 
-/** Desfaz um toque a mais. No começo do combate não há para onde voltar. */
-export function vezAnterior(ordem: Turno<Combatente>[], { vez, rodada }: Vez): Vez {
-  const aqui = ordem.findIndex((t) => t.grupo === vez);
-  for (let passo = 1; aqui >= 0 && passo <= ordem.length; passo++) {
-    const posicao = aqui - passo;
-    if (posicao < 0 && rodada <= 1) break;
-    const turno = ordem[(posicao + ordem.length) % ordem.length];
-    if (age(turno)) return { vez: turno.grupo, rodada: rodada - (posicao < 0 ? 1 : 0) };
-  }
-  return { vez, rodada };
+/**
+ * O próximo é o primeiro da ordem que ainda não agiu na rodada. Assim, mudar uma
+ * iniciativa no meio não faz ninguém perder a vez nem agir de novo.
+ */
+export function vezSeguinte(ordem: Turno<Combatente>[], { vez, rodada }: Vez): Vez {
+  const nesta = ordem.find((t) => t.grupo !== vez && age(t) && !jaAgiu(t, rodada));
+  if (nesta) return { vez: nesta.grupo, rodada };
+  const primeiro = primeiraVez(ordem);
+  return primeiro === undefined ? { vez, rodada } : { vez: primeiro, rodada: rodada + 1 };
 }
 
 /** Os jogadores só conhecem quem já agiu, ou quem o mestre revelou. */

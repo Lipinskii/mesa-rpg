@@ -25,6 +25,7 @@ function Membro(props: {
   numeros: Numeros | undefined
   aberto: boolean
   aoTocar: () => void
+  agindo: boolean
   aindaNaoVisto: boolean
 }) {
   const { combatente: c, grupo, numeros } = props
@@ -37,6 +38,7 @@ function Membro(props: {
   const [quantidade, setQuantidade] = useState('')
   const [iniciativa, setIniciativa] = useState('')
   const { erro, setErro, tentar } = useTentar()
+  const daIniciativa = useTentar()
   const inimigo = c.tipo === 'inimigo'
   const emGrupo = inimigo && grupo.length > 1
 
@@ -53,15 +55,15 @@ function Membro(props: {
 
   async function mudarIniciativa() {
     const total = lerComSinal(iniciativa)
-    if (Number.isNaN(total)) return setErro('Digite o total da iniciativa.')
-    if (await tentar(() => definir({ combatenteId: c._id, total }))) setIniciativa('')
+    if (Number.isNaN(total)) return daIniciativa.setErro('Digite o total da iniciativa.')
+    if (await daIniciativa.tentar(() => definir({ combatenteId: c._id, total }))) setIniciativa('')
   }
 
   const mudarEscondido = (escondido: boolean, grupoTodo: boolean) =>
     tentar(() => esconder({ combatenteId: c._id, escondido, grupoTodo }))
 
   const detalhes = [
-    c.escondido && 'Escondido',
+    c.escondido && (props.agindo ? 'Escondido, se revela ao passar a vez' : 'Escondido'),
     props.aindaNaoVisto && 'Aparece quando agir',
     numeros?.ca !== undefined && `CA ${numeros.ca}`,
     numeros?.percepcao !== undefined && `Percepção ${numeros.percepcao}`,
@@ -71,7 +73,7 @@ function Membro(props: {
     <>
       <button
         type="button"
-        className={c.escondido || (inimigo && numeros?.pv === 0) ? 'membro apagado' : 'membro'}
+        className={!props.agindo && (c.escondido || (inimigo && numeros?.pv === 0)) ? 'membro apagado' : 'membro'}
         aria-expanded={props.aberto}
         onClick={props.aoTocar}
       >
@@ -103,6 +105,7 @@ function Membro(props: {
             <button type="button" onClick={() => mudarVida('dano')}>Dano</button>
             <button type="button" onClick={() => mudarVida('cura')}>Cura</button>
           </div>
+          {erro && <p role="alert"><strong>{erro}</strong></p>}
 
           {inimigo && (
             <button type="button" className="vazado" onClick={() => mudarEscondido(!c.escondido, false)}>
@@ -136,7 +139,7 @@ function Membro(props: {
               <button type="button" onClick={mudarIniciativa}>Mudar</button>
             </span>
           </label>
-          {erro && <p role="alert"><strong>{erro}</strong></p>}
+          {daIniciativa.erro && <p role="alert"><strong>{daIniciativa.erro}</strong></p>}
           {c.personagemId && <Link to={`/personagem/${c.personagemId}`}>Abrir a ficha</Link>}
           <button
             type="button"

@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Combatente } from "./regras/combate";
-import { nomeDoTurno, nomesDoGrupo, ordemDoCombate, vezAnterior, vezSeguinte } from "./regras/combate";
+import { nomeDoTurno, nomesDoGrupo, ordemDoCombate, vezSeguinte } from "./regras/combate";
 import { barbaro, ladina } from "./regras/exemplos";
 import schema from "./schema";
 
@@ -24,9 +24,8 @@ test("a ordem vai pela iniciativa, depois pelo bônus; sem iniciativa fica fora"
 test("a vez pula inimigos caídos, mas não personagens, e vira a rodada", () => {
   const ordem = ordemDoCombate([um(0, 20), um(1, 15, { pv: 0 }), um(2, 10, { tipo: "personagem", pv: undefined })]);
   expect(vezSeguinte(ordem, { vez: 0, rodada: 1 })).toEqual({ vez: 2, rodada: 1 });
+  ordem[0].membros[0].agiuNa = 1;
   expect(vezSeguinte(ordem, { vez: 2, rodada: 1 })).toEqual({ vez: 0, rodada: 2 });
-  expect(vezAnterior(ordem, { vez: 0, rodada: 2 })).toEqual({ vez: 2, rodada: 1 });
-  expect(vezAnterior(ordem, { vez: 0, rodada: 1 })).toEqual({ vez: 0, rodada: 1 });
   const mortos = ordemDoCombate([um(0, 20, { pv: 0 }), um(1, 15, { pv: 0 })]);
   expect(vezSeguinte(mortos, { vez: 0, rodada: 3 })).toEqual({ vez: 0, rodada: 3 });
 });
@@ -105,7 +104,8 @@ test("a primeira rodada só mostra quem já agiu", async () => {
   expect(v.meus[0].proximo).toBe(true);
   expect(JSON.stringify(v)).not.toMatch(/Vulto|"pv"|"ca"|iniciativa":1[67]/);
 
-  await passar(ana);
+  const { vez, rodada } = (await mestre()).combate;
+  await ana.mutation(api.combate.passar, { combateId, vez, rodada, semRevelar: true });
   await passar(caio);
   v = await ve(caio);
   expect(v.rodada).toBe(2);
@@ -115,6 +115,17 @@ test("a primeira rodada só mostra quem já agiu", async () => {
   await ana.mutation(api.combate.esconder, { combatenteId: (await achar("Vulto"))._id, escondido: false, grupoTodo: false });
   expect((await ve(caio)).lista).toHaveLength(6);
   expect((await mestre()).combate.rodada).toBe(2);
+});
+
+test("o escondido se revela sozinho quando termina a vez", async () => {
+  const { ana, bia, combateId, inimigos, passar, achar, ve } = await mesa();
+  await inimigos("Vulto", 1, 20, true);
+  await inimigos("Orc", 1, 5);
+  await ana.mutation(api.combate.iniciar, { combateId });
+  expect((await ve(bia)).lista).toEqual([]);
+  await passar(ana);
+  expect(await achar("Vulto")).toMatchObject({ escondido: false, apareceu: true });
+  expect((await ve(bia)).lista.map((l) => l.nome)).toEqual(["Vulto"]);
 });
 
 test("toque duplo não pula ninguém e voltar desfaz", async () => {
@@ -128,6 +139,48 @@ test("toque duplo não pula ninguém e voltar desfaz", async () => {
   const agora = (await mestre()).combate;
   await ana.mutation(api.combate.voltar, { combateId, vez: agora.vez, rodada: agora.rodada });
   expect((await mestre()).combate).toMatchObject({ vez, rodada });
+  await expect(ana.mutation(api.combate.voltar, { combateId, vez, rodada })).rejects.toThrow("primeira vez");
+});
+
+test("mudar a iniciativa no meio não tira nem repete a vez de ninguém", async () => {
+  const { ana, combateId, inimigos, mestre, achar, passar } = await mesa();
+  for (const [nome, n] of [["A", 20], ["B", 15], ["C", 10], ["D", 5]] as const) await inimigos(nome, 1, n);
+  await ana.mutation(api.combate.iniciar, { combateId });
+  const daVez = async () => {
+    const { combate, combatentes } = await mestre();
+    return combate.rodada + combatentes.find((c) => c.grupo === combate.vez)!.nome;
+  };
+  const muda = async (nome: string, total: number) =>
+    ana.mutation(api.combate.definirIniciativa, { combatenteId: (await achar(nome))._id, total });
+  await muda("A", 1); // quem está na vez vai para o fim
+  await passar(ana);
+  expect(await daVez()).toBe("1B");
+  await muda("D", 30); // quem não agiu sobe
+  await inimigos("E", 1, 25); // chega com o número já passado
+  await passar(ana);
+  expect(await daVez()).toBe("1D");
+  await muda("B", 2); // quem já agiu desce
+  await passar(ana);
+  expect(await daVez()).toBe("1C");
+  const visto = [];
+  for (let i = 0; i < 5; i++) {
+    await passar(ana);
+    visto.push(await daVez());
+  }
+  expect(visto).toEqual(["2D", "2E", "2C", "2B", "2A"]);
+  // Voltar atravessa a rodada e o caminho de ida se repete.
+  const voltar = async () => {
+    const { vez, rodada } = (await mestre()).combate;
+    await ana.mutation(api.combate.voltar, { combateId, vez, rodada });
+  };
+  for (let i = 0; i < 6; i++) await voltar();
+  expect(await daVez()).toBe("1D");
+  await passar(ana);
+  expect(await daVez()).toBe("1C");
+  await passar(ana);
+  expect(await daVez()).toBe("2D");
+  await passar(ana);
+  expect(await daVez()).toBe("2E");
 });
 
 test("cada um rola só o seu d20, e o jogador não mexe no combate", async () => {
@@ -184,4 +237,45 @@ test("ficha que sai da campanha sai do combate, e pode ser trazida de volta", as
   await ana.mutation(api.combate.encerrar, { combateId });
   expect(await ana.query(api.combate.doMestre, { campanhaId })).toBeNull();
   expect(await ana.query(api.combate.doJogador, { campanhaId })).toBeNull();
+});
+
+test("usar gasta e marca, desfazer devolve, e o plano é só do dono", async () => {
+  const { ana, bia, caio, campanhaId, combateId, nim, kor, fichas, inimigos, passar, ve, mestre } = await mesa();
+  await bia.mutation(api.combate.rolar, { combatenteId: nim, d20: 5 });
+  await caio.mutation(api.combate.rolar, { combatenteId: kor, d20: 20 });
+  await inimigos("Orc", 1, 1);
+  await ana.mutation(api.combate.iniciar, { combateId });
+  const furia = { combatenteId: kor, gasto: "bonus" as const, nome: "Fúria", recurso: "habilidade:furia" };
+  const gastos = async () =>
+    (await caio.query(api.fichas.ver, { personagemId: fichas[1] })).personagem.gastos?.["habilidade:furia"] ?? 0;
+
+  await caio.mutation(api.combate.usar, furia);
+  expect(await gastos()).toBe(1);
+  expect((await ve(caio)).meus[0].usou.bonus?.nome).toBe("Fúria");
+  await expect(caio.mutation(api.combate.usar, furia)).rejects.toThrow("já usou a ação bônus");
+  expect(await gastos()).toBe(1);
+  await caio.mutation(api.combate.desfazer, { combatenteId: kor, gasto: "bonus" });
+  expect(await gastos()).toBe(0);
+  await caio.mutation(api.combate.usar, furia);
+
+  // Fora da vez: a ação não, a reação sim, e a ficha dos outros nunca.
+  const atacar = { combatenteId: nim, gasto: "acao" as const, nome: "Atacar" };
+  await expect(bia.mutation(api.combate.usar, atacar)).rejects.toThrow("Espere a sua vez");
+  await bia.mutation(api.combate.usar, { ...atacar, gasto: "reacao" });
+  await expect(caio.mutation(api.combate.usar, { ...atacar, gasto: "reacao" })).rejects.toThrow("não é sua");
+
+  await bia.mutation(api.combate.planejar, { combatenteId: nim, opcao: "geral:esquivar", marcada: true });
+  expect((await ve(bia)).meus[0].plano).toEqual(["geral:esquivar"]);
+  expect(JSON.stringify([await ve(caio), await mestre()])).not.toContain("esquivar");
+
+  await passar(caio);
+  // Na vez dela, a reação voltou e o plano continua lá.
+  expect((await ve(bia)).meus[0]).toMatchObject({ usou: {}, plano: ["geral:esquivar"] });
+  await bia.mutation(api.combate.usar, atacar);
+  await passar(bia);
+  expect((await ve(bia)).meus[0].plano).toEqual([]);
+  expect((await ve(caio)).meus[0].usou).toEqual({});
+  await passar(ana);
+  expect((await ve(caio)).meus[0].usou).toEqual({});
+  expect(await ana.query(api.combate.doJogador, { campanhaId })).not.toBeNull();
 });

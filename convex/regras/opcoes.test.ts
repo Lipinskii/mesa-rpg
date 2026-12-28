@@ -1,0 +1,72 @@
+import { expect, test } from "vitest";
+import type { Doc } from "../_generated/dataModel";
+import { habilidadesDoLivro as doLivro } from "../dados/livroDoJogador/habilidades";
+import { barbaro, catalogoDeTeste, druida, ladina } from "./exemplos";
+import type { Escolhas } from "./ficha";
+import { montarFicha } from "./ficha";
+import { numerosDaMesa } from "./mesa";
+import { CUSTOS, FORA_DO_COMBATE, LEMBRETES, magiaImpedida, opcoesDeCombate } from "./opcoes";
+
+const opcoesDe = (escolhas: Escolhas, resto: {
+  gastos?: Record<string, number>;
+  magias?: { magia: string; preparada: "sempre" | "sim" | "nao"; fonte?: string }[];
+  itens?: { item: string; emUso?: boolean }[];
+} = {}) => {
+  const personagem = { ...escolhas, gastos: resto.gastos } as unknown as Doc<"personagens">;
+  const ficha = montarFicha(personagem, catalogoDeTeste);
+  const itens = (resto.itens ?? []).map((i, n) => ({ _id: `i${n}`, quantidade: 1, ...i })) as unknown as Doc<"itensDoPersonagem">[];
+  const magias = (resto.magias ?? []).map((m, n) => ({ _id: `m${n}`, fonte: ficha.classe!.nome, ...m })) as unknown as Doc<"magiasDoPersonagem">[];
+  const numeros = numerosDaMesa(personagem, ficha, itens, catalogoDeTeste);
+  return opcoesDeCombate({ personagem, ficha, numeros, itens, magias, habilidades: [], catalogo: catalogoDeTeste });
+};
+const nomes = (r: ReturnType<typeof opcoesDe>, gasto: string, tipo?: string) =>
+  r.opcoes.filter((o) => o.gasto === gasto && (!tipo || o.tipo === tipo)).map((o) => o.nome);
+
+test("as chaves das tabelas existem no catálogo", () => {
+  const todas = new Set([...catalogoDeTeste.habilidades, ...doLivro].map((h) => h.chave));
+  const usadas = [...Object.keys(CUSTOS), ...Object.values(CUSTOS).map(([r]) => r), ...FORA_DO_COMBATE, ...LEMBRETES];
+  expect(usadas.filter((c) => !todas.has(c))).toEqual([]);
+});
+
+test("a ladina vê a rapieira com o furtivo, e a ação ardilosa como bônus", () => {
+  const r = opcoesDe(ladina, { itens: [{ item: "rapieira", emUso: true }] });
+  const rapieira = r.opcoes.find((o) => o.nome === "Atacar com Rapieira")!;
+  expect(rapieira).toMatchObject({ gasto: "acao", direita: "+5" });
+  expect(rapieira.detalhe).toContain("+2d6 com vantagem");
+  expect(nomes(r, "bonus")).toContain("Ação ardilosa");
+  expect(nomes(r, "reacao")).toEqual(["Ataque de oportunidade"]);
+  expect(nomes(r, "acao", "geral")).toContain("Esquivar");
+});
+
+test("o uso que acabou some das opções", () => {
+  expect(nomes(opcoesDe(barbaro), "bonus")).toContain("Fúria");
+  expect(nomes(opcoesDe(barbaro, { gastos: { "habilidade:furia": 99 } }), "bonus")).not.toContain("Fúria");
+});
+
+test("magias: só as preparadas, no tempo certo e com espaço", () => {
+  const foco = [{ item: "bolsa-de-componentes" }];
+  const magias = [
+    { magia: "curar-ferimentos", preparada: "sim" as const },
+    { magia: "palavra-curativa", preparada: "sim" as const },
+    { magia: "enredar", preparada: "nao" as const },
+  ];
+  const r = opcoesDe(druida, { magias, itens: foco });
+  expect(nomes(r, "acao", "magia")).toEqual(["Curar ferimentos"]);
+  expect(nomes(r, "bonus", "magia")).toHaveLength(1);
+  const cura = r.opcoes.find((o) => o.nome === "Curar ferimentos")!;
+  expect(cura.formas.map((f) => f.circulo)).toEqual([1, 2]);
+  const semPrimeiro = opcoesDe(druida, { magias, itens: foco, gastos: { "espaco:1": 4 } });
+  expect(semPrimeiro.opcoes.find((o) => o.nome === "Curar ferimentos")!.formas.map((f) => f.circulo)).toEqual([2]);
+  const sem = opcoesDe(druida, { magias, itens: foco, gastos: { "espaco:1": 4, "espaco:2": 9 } });
+  expect(nomes(sem, "acao", "magia")).toEqual([]);
+});
+
+test("magia com a ação bônus só combina com truque na ação", () => {
+  const cura = { gasto: "acao" as const, circulo: 1 };
+  expect(magiaImpedida(cura, { bonus: { magia: 1 } })).toContain("só truques");
+  expect(magiaImpedida(cura, { bonus: {} })).toBe("");
+  expect(magiaImpedida({ gasto: "acao", circulo: 0 }, { bonus: { magia: 1 } })).toBe("");
+  expect(magiaImpedida({ gasto: "bonus", circulo: 1 }, { acao: { magia: 2 } })).not.toBe("");
+  expect(magiaImpedida({ gasto: "bonus", circulo: 1 }, { acao: { magia: 0 } })).toBe("");
+  expect(magiaImpedida({ gasto: "bonus" }, { acao: { magia: 2 } })).toBe("");
+});

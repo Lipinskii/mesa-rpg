@@ -5,8 +5,9 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { nomeDoTurno } from '../../../convex/regras/combate'
 import { ESTADOS } from '../estados'
+import Painel from './Painel'
 import RolarIniciativa from './RolarIniciativa'
-import { useTentar } from './useTentar'
+import { PAUSA_DA_VEZ, useTentar } from './useTentar'
 
 /** O combate para quem joga: a vez, a própria iniciativa e quem já apareceu. */
 function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
@@ -30,6 +31,14 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   const naVez = meus.filter((m) => m.vez !== null)
   const proximos = meus.filter((m) => m.proximo)
   const semRolar = meus.filter((m) => m.iniciativa === null || m.combatenteId === corrigindo)
+
+  const avisoDeProximo = proximos.length > 0 && (
+    <span className="acao">
+      {meus.length > 1
+        ? `Depois é a vez de ${nomeDoTurno(proximos.map((m) => m.nome))}. Já pense no que fazer.`
+        : 'Você é o próximo. Já pense no que fazer.'}
+    </span>
+  )
 
   return (
     <>
@@ -57,34 +66,16 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
       ))}
       {!rodando && meus.length === 0 && <p>Nenhum personagem seu está neste combate.</p>}
 
-      {rodando && (
-        <section className={naVez.length > 0 ? 'vez minha' : 'vez'} aria-live="polite">
-          {naVez.length > 0 ? (
-            <>
-              <strong>Sua vez</strong>
-              <span>{nomeDoTurno(naVez.map((m) => m.nome))} age agora.</span>
-              <button
-                type="button"
-                onClick={() => tentar(() => passar({ combateId, vez: naVez[0].vez ?? undefined, rodada }))}
-              >
-                Terminar minha vez
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="suave">Agindo agora</span>
-              <strong>{agindo ?? 'Vez do mestre'}</strong>
-              {proximos.length > 0 && (
-                <span className="acao">
-                  {meus.length > 1
-                    ? `Depois é a vez de ${nomeDoTurno(proximos.map((m) => m.nome))}. Já pense no que fazer.`
-                    : 'Você é o próximo. Já pense no que fazer.'}
-                </span>
-              )}
-            </>
-          )}
+      {naVez.map((m) => <Painel key={m.combatenteId} meu={m} varios={meus.length > 1} />)}
+
+      {rodando && naVez.length === 0 && (
+        <section className="vez" aria-live="polite">
+          <span className="suave">Agindo agora</span>
+          <strong>{agindo ?? 'Vez do mestre'}</strong>
+          {avisoDeProximo}
         </section>
       )}
+      {naVez.length > 0 && avisoDeProximo}
       {erro && <p className="aviso" role="alert">{erro}</p>}
 
       {rodando && (
@@ -105,11 +96,27 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
         </section>
       )}
 
-      {meus.map((m) => (
-        <Link key={m.personagemId} to={`/personagem/${m.personagemId}`} className="botao">
-          {meus.length > 1 ? `Abrir a ficha de ${m.nome}` : 'Abrir minha ficha'}
-        </Link>
-      ))}
+      {rodando
+        ? meus.filter((m) => m.vez === null).map((m) => (
+            <Painel key={m.combatenteId} meu={m} varios={meus.length > 1} soReacoes={naVez.length > 0} />
+          ))
+        : meus.map((m) => (
+            <Link key={m.personagemId} to={`/personagem/${m.personagemId}`} className="botao">
+              {meus.length > 1 ? `Abrir a ficha de ${m.nome}` : 'Abrir minha ficha'}
+            </Link>
+          ))}
+
+      {naVez.length > 0 && (
+        <div className="barra-da-vez">
+          <button
+            type="button"
+            className="sozinho"
+            onClick={() => tentar(() => passar({ combateId, vez: naVez[0].vez ?? undefined, rodada }), PAUSA_DA_VEZ)}
+          >
+            {meus.length > 1 ? `Terminar a vez de ${nomeDoTurno(naVez.map((m) => m.nome))}` : 'Terminar minha vez'}
+          </button>
+        </div>
+      )}
     </>
   )
 }

@@ -79,7 +79,8 @@ async function lerRecurso(ctx: QueryCtx, personagem: Personagem, recurso: string
   throw new ConvexError("Esta ficha não tem esse recurso.");
 }
 
-async function gastar(
+/** Também usada pelo combate. */
+export async function gastar(
   ctx: MutationCtx,
   personagem: Personagem,
   recurso: string,
@@ -127,31 +128,40 @@ async function exigirMagia(ctx: QueryCtx, id: Id<"magiasDoPersonagem">, removida
 }
 
 /** Gasta um espaço para conjurar, se a magia estiver preparada e houver foco. */
+export async function gastarEspaco(
+  ctx: MutationCtx,
+  magiaId: Id<"magiasDoPersonagem">,
+  circulo: number,
+) {
+  const { guardada, personagem } = await exigirMagia(ctx, magiaId);
+  const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+  const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
+  if (!magia || magia.circulo === 0) throw new ConvexError("Esta magia não gasta espaço.");
+  const ficha = montarFicha(personagem, catalogo);
+  if (pedePreparo(guardada, magia, ficha) && guardada.preparada === "nao") {
+    throw new ConvexError(`${magia.nome} não está preparada hoje.`);
+  }
+  if (soComoRitual(guardada, ficha)) {
+    throw new ConvexError(`${magia.nome} só pode ser conjurada como ritual, sem gastar espaço.`);
+  }
+  if (precisaDeFoco(guardada, magia, ficha)) {
+    const itens = await itensDe(ctx, personagem._id);
+    const temFoco = itens.some(
+      (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
+    );
+    if (!temFoco) throw new ConvexError("Falta um foco ou uma bolsa de componentes.");
+  }
+  if (!Number.isInteger(circulo) || circulo < magia.circulo) {
+    throw new ConvexError(`${magia.nome} pede um espaço do ${magia.circulo}º círculo ou maior.`);
+  }
+  await gastar(ctx, personagem, `espaco:${circulo}`, 1);
+  return personagem._id;
+}
+
 export const conjurar = mutation({
   args: { magiaId: v.id("magiasDoPersonagem"), circulo: v.number() },
   handler: async (ctx, { magiaId, circulo }) => {
-    const { guardada, personagem } = await exigirMagia(ctx, magiaId);
-    const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
-    const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
-    if (!magia || magia.circulo === 0) throw new ConvexError("Esta magia não gasta espaço.");
-    const ficha = montarFicha(personagem, catalogo);
-    if (pedePreparo(guardada, magia, ficha) && guardada.preparada === "nao") {
-      throw new ConvexError(`${magia.nome} não está preparada hoje.`);
-    }
-    if (soComoRitual(guardada, ficha)) {
-      throw new ConvexError(`${magia.nome} só pode ser conjurada como ritual, sem gastar espaço.`);
-    }
-    if (precisaDeFoco(guardada, magia, ficha)) {
-      const itens = await itensDe(ctx, personagem._id);
-      const temFoco = itens.some(
-        (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
-      );
-      if (!temFoco) throw new ConvexError("Falta um foco ou uma bolsa de componentes.");
-    }
-    if (!Number.isInteger(circulo) || circulo < magia.circulo) {
-      throw new ConvexError(`${magia.nome} pede um espaço do ${magia.circulo}º círculo ou maior.`);
-    }
-    await gastar(ctx, personagem, `espaco:${circulo}`, 1);
+    await gastarEspaco(ctx, magiaId, circulo);
   },
 });
 

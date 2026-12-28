@@ -11,7 +11,7 @@ import '../ficha/ficha.css'
 import Membro from './Membro'
 import type { Numeros } from './Membro'
 import NovoInimigo from './NovoInimigo'
-import { useTentar } from './useTentar'
+import { PAUSA_DA_VEZ, useTentar } from './useTentar'
 
 type Dados = NonNullable<FunctionReturnType<typeof api.combate.doMestre>>
 type Combatente = Doc<'combatentes'>
@@ -81,6 +81,9 @@ function Aberto({ dados }: { dados: Dados }) {
     nomeDoTurno((ordem.find((t) => t.grupo === grupo)?.membros ?? []).map(nomeDe))
   const proximo = rodando ? vezSeguinte(ordem, combate).vez : undefined
 
+  const escondidoNaVez =
+    rodando && combatentes.some((c) => c.grupo === combate.vez && c.escondido)
+
   async function comecarTurnos() {
     const nomes = semIniciativa.map(nomeDe)
     if (
@@ -108,6 +111,7 @@ function Aberto({ dados }: { dados: Dados }) {
       }
       aberto={aberto === c._id}
       aoTocar={() => setAberto(aberto === c._id ? null : c._id)}
+      agindo={rodando && c.grupo === combate.vez}
       aindaNaoVisto={rodando && c.tipo === 'inimigo' && !c.escondido && !c.apareceu}
     />
   )
@@ -122,6 +126,7 @@ function Aberto({ dados }: { dados: Dados }) {
         </p>
       )}
 
+      {combatentes.length === 0 && <p>Ninguém no combate. Adicione um inimigo ou traga alguém de volta.</p>}
       {ordem.length > 0 && (
         <section className="turnos" aria-label="Ordem de iniciativa">
           {ordem.map((turno) => (
@@ -169,20 +174,33 @@ function Aberto({ dados }: { dados: Dados }) {
       {erro && <p className="aviso" role="alert">{erro}</p>}
 
       <div className="barra-da-vez">
+        {escondidoNaVez && (
+          <button
+            type="button"
+            className="discreto sozinho"
+            onClick={() => tentar(
+              () => passar({ combateId, vez: combate.vez, rodada: combate.rodada, semRevelar: true }),
+              PAUSA_DA_VEZ,
+            )}
+          >
+            Passar sem revelar
+          </button>
+        )}
         {rodando ? (
           <>
             <button
               type="button"
               className="discreto"
-              onClick={() => tentar(() => voltar({ combateId, vez: combate.vez, rodada: combate.rodada }))}
+              disabled={!combate.anteriores?.length}
+              onClick={() => tentar(() => voltar({ combateId, vez: combate.vez, rodada: combate.rodada }), PAUSA_DA_VEZ)}
             >
-              Voltar
+              Voltar a vez
             </button>
             <button
               type="button"
-              onClick={() => tentar(() => passar({ combateId, vez: combate.vez, rodada: combate.rodada }))}
+              onClick={() => tentar(() => passar({ combateId, vez: combate.vez, rodada: combate.rodada }), PAUSA_DA_VEZ)}
             >
-              {proximo === undefined ? 'Passar a vez' : `Próximo: ${nomeDaVez(proximo)}`}
+              {proximo === undefined || proximo === combate.vez ? 'Passar a vez' : `Próximo: ${nomeDaVez(proximo)}`}
             </button>
           </>
         ) : (

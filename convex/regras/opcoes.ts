@@ -1,0 +1,423 @@
+/** O que dá para fazer no combate agora, tirado da ficha. Só informa: quem joga é o jogador. */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { Catalogo, FichaMontada } from "./ficha";
+import { habilidadesNaMesa, usosNoNivel } from "./habilidades";
+import {
+  FONTE_DE_ITEM,
+  ataquesDeMagia,
+  comBordaoMistico,
+  custoDaMagia,
+  custosMaioresDa,
+  ehFoco,
+  pedePreparo,
+  precisaDeFoco,
+  recursoDaMagia,
+  soComoRitual,
+} from "./magias";
+import type { numerosDaMesa } from "./mesa";
+import { dadosDoItem } from "./mesa";
+
+export type Gasto = "acao" | "bonus" | "reacao" | "livre";
+
+/** Um jeito de usar a opção, com o que ela gasta. */
+export type Forma = {
+  rotulo: string;
+  magiaId?: Id<"magiasDoPersonagem">;
+  circulo?: number;
+  recurso?: string;
+  quantos?: number;
+  itemId?: Id<"itensDoPersonagem">;
+};
+
+export type Opcao = {
+  chave: string;
+  gasto: Gasto;
+  tipo: "ataque" | "magia" | "habilidade" | "geral";
+  nome: string;
+  detalhe: string;
+  direita?: string;
+  /** O círculo, quando é magia. Truque é zero. */
+  circulo?: number;
+  textos: string[];
+  /** Vazio quando algo impede, e o texto diz o quê. */
+  formas: Forma[];
+};
+
+/** Habilidades que gastam os pontos de outra: qual e quantos. */
+export const CUSTOS: Record<string, [recurso: string, quantos: number]> = {
+  "rajada-de-golpes": ["chi", 1],
+  "defesa-paciente": ["chi", 1],
+  "passo-do-vento": ["chi", 1],
+  "ataque-atordoante": ["chi", 1],
+  "palma-vibrante": ["chi", 3],
+  "corpo-vazio": ["chi", 4],
+  "artes-sombrias": ["chi", 2],
+  "disciplina-presas-de-fogo": ["chi", 1],
+  "disciplina-cavalgar-o-vento": ["chi", 4],
+  "disciplina-chamas-da-fenix": ["chi", 4],
+  "disciplina-chicote-de-agua": ["chi", 2],
+  "disciplina-defesa-da-montanha": ["chi", 5],
+  "disciplina-varredura-cauterizante": ["chi", 2],
+  "disciplina-gongo-do-pico": ["chi", 3],
+  "disciplina-investida-da-ventania": ["chi", 2],
+  "disciplina-moldar-o-rio": ["chi", 1],
+  "disciplina-pedras-rolantes": ["chi", 6],
+  "disciplina-postura-da-neblina": ["chi", 4],
+  "disciplina-punho-do-ar": ["chi", 2],
+  "disciplina-quatro-trovoes": ["chi", 2],
+  "disciplina-chamas-famintas": ["chi", 5],
+  "disciplina-vento-do-norte": ["chi", 3],
+  "disciplina-sopro-do-inverno": ["chi", 6],
+  "presenca-draconica": ["pontos-de-feiticaria", 5],
+  "dobrar-a-sorte": ["pontos-de-feiticaria", 2],
+  "magia-acelerada": ["pontos-de-feiticaria", 2],
+  "magia-aumentada": ["pontos-de-feiticaria", 3],
+  "magia-cuidadosa": ["pontos-de-feiticaria", 1],
+  "magia-distante": ["pontos-de-feiticaria", 1],
+  "magia-estendida": ["pontos-de-feiticaria", 1],
+  "magia-potencializada": ["pontos-de-feiticaria", 1],
+  "magia-sutil": ["pontos-de-feiticaria", 1],
+  "palavras-cortantes": ["inspiracao-de-bardo", 1],
+  "pericia-inigualavel": ["inspiracao-de-bardo", 1],
+  "forma-selvagem-elemental": ["forma-selvagem", 2],
+  "expulsar-mortos-vivos": ["canalizar-divindade", 1],
+  "preservar-a-vida": ["canalizar-divindade", 1],
+  "radiancia-do-amanhecer": ["canalizar-divindade", 1],
+  "invocar-duplicidade": ["canalizar-divindade", 1],
+  "manto-de-sombras-divino": ["canalizar-divindade", 1],
+  "enfeiticar-animais-e-plantas": ["canalizar-divindade", 1],
+  "conhecimento-das-eras": ["canalizar-divindade", 1],
+  "ler-pensamentos": ["canalizar-divindade", 1],
+  "ataque-dirigido": ["canalizar-divindade", 1],
+  "bencao-do-deus-da-guerra": ["canalizar-divindade", 1],
+  "ira-destruidora": ["canalizar-divindade", 1],
+  "arma-sagrada": ["canalizar-divindade-do-paladino", 1],
+  "expulsar-o-profano": ["canalizar-divindade-do-paladino", 1],
+  "voto-de-inimizade": ["canalizar-divindade-do-paladino", 1],
+  "abjurar-inimigo": ["canalizar-divindade-do-paladino", 1],
+  "furia-da-natureza": ["canalizar-divindade-do-paladino", 1],
+  "expulsar-os-infieis": ["canalizar-divindade-do-paladino", 1],
+};
+const MANOBRA = /^manobra-/;
+const custoDe = (chave: string) =>
+  CUSTOS[chave] ?? (MANOBRA.test(chave) ? (["dados-de-superioridade", 1] as const) : undefined);
+
+/** Só contam pontos, ou levam tempo demais para um combate. */
+export const FORA_DO_COMBATE = new Set([
+  "chi", "pontos-de-feiticaria", "dados-de-superioridade", "canalizar-divindade",
+  "canalizar-divindade-do-paladino", "recuperacao-natural", "recuperacao-arcana", "camuflagem",
+  "cancao-do-descanso", "mestre-mistico", "visoes-do-passado", "conheca-seu-inimigo",
+  "especializacao-em-infiltracao", "impostor", "alterar-memorias", "alquimia-menor",
+  "pedra-do-transmutador", "talento-lider-inspirador", "vinculo-com-arma",
+  "companheiro-de-patrulha",
+]);
+
+/** O que vale sozinho, mas muda o turno se a pessoa lembrar. */
+export const LEMBRETES = new Set([
+  "ataque-extra", "ataque-extra-do-guerreiro", "lamina-sedenta", "critico-brutal",
+  "critico-aprimorado", "destruicao-divina-aprimorada", "assassinar", "golpe-letal",
+  "golpe-mistico", "totem-lobo", "totem-aguia", "elusivo", "escapar-da-horda",
+  "vingador-implacavel", "furia-bestial", "talento-combatente-montado",
+  "talento-conjurador-de-guerra", "talento-mobilidade", "defesa-contra-multiplos-ataques",
+]);
+
+/** Usar devolve a ação do turno. */
+export const SURTO_DE_ACAO = "habilidade:surto-de-acao";
+
+const GERAIS: Pick<Opcao, "chave" | "nome" | "detalhe" | "textos">[] = [
+  {
+    chave: "esquivar",
+    nome: "Esquivar",
+    detalhe: "Fica difícil de acertar",
+    textos: ["Até o seu próximo turno, quem atacar você tem desvantagem, se você puder ver o atacante. Você também tem vantagem nas resistências de Destreza."],
+  },
+  {
+    chave: "correr",
+    nome: "Correr",
+    detalhe: "Anda o dobro neste turno",
+    textos: ["Você ganha neste turno mais um deslocamento inteiro para andar."],
+  },
+  {
+    chave: "desengajar",
+    nome: "Desengajar",
+    detalhe: "Sai de perto sem levar ataque",
+    textos: ["Pelo resto do turno, você se afasta dos inimigos sem sofrer ataques de oportunidade."],
+  },
+  {
+    chave: "ajudar",
+    nome: "Ajudar",
+    detalhe: "Dá vantagem a um aliado",
+    textos: ["Escolha um aliado: ele tem vantagem no próximo teste da tarefa, ou no próximo ataque contra um inimigo que esteja a até 1,5 m de você."],
+  },
+  {
+    chave: "esconder",
+    nome: "Esconder",
+    detalhe: "Teste de Furtividade",
+    textos: ["Role Furtividade. Você precisa de um lugar onde não seja visto. Escondido, o seu próximo ataque tem vantagem."],
+  },
+  {
+    chave: "preparar",
+    nome: "Preparar uma ação",
+    detalhe: "Espera algo acontecer para agir",
+    textos: ["Diga o que você espera e o que vai fazer. Quando acontecer, você age com a reação. Uma magia preparada assim gasta o espaço na hora e pede concentração."],
+  },
+  {
+    chave: "agarrar",
+    nome: "Agarrar ou empurrar",
+    detalhe: "Teste de Atletismo",
+    textos: ["Seu Atletismo contra o Atletismo ou a Acrobacia do alvo, que pode ser até um tamanho maior que você. Agarrado, ele não anda. Empurrado, ele cai ou recua 1,5 m. Se você ataca mais de uma vez por ação, isto troca só um dos ataques."],
+  },
+  {
+    chave: "usar-objeto",
+    nome: "Usar um item",
+    detalhe: "Poção, tocha, alavanca",
+    textos: ["Beber ou dar uma poção usa a ação. Uma coisa simples, como abrir uma porta ou sacar uma arma, é de graça uma vez por turno."],
+  },
+  {
+    chave: "procurar",
+    nome: "Procurar",
+    detalhe: "Percepção ou Investigação",
+    textos: ["Procure algo ou alguém escondido. O mestre diz qual teste rolar."],
+  },
+];
+
+const gastoDoTempo = (tempo: string): Gasto | undefined =>
+  /^1 ação bônus/.test(tempo) ? "bonus"
+    : /^1 reação/.test(tempo) ? "reacao"
+      : /^1 ação/.test(tempo) ? "acao"
+        : undefined;
+
+const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+export function opcoesDeCombate({
+  personagem,
+  ficha,
+  numeros,
+  itens,
+  magias,
+  habilidades,
+  catalogo,
+}: {
+  personagem: Doc<"personagens">;
+  ficha: FichaMontada;
+  numeros: ReturnType<typeof numerosDaMesa>;
+  itens: Doc<"itensDoPersonagem">[];
+  magias: Doc<"magiasDoPersonagem">[];
+  habilidades: Doc<"habilidadesDoPersonagem">[];
+  catalogo: Catalogo;
+}): { opcoes: Opcao[]; lembretes: { chave: string; nome: string; texto: string }[] } {
+  const opcoes: Opcao[] = [];
+  const gastos = personagem.gastos ?? {};
+  /** Quanto resta de uma habilidade contada. Indefinido se a ficha não tem o contador. */
+  const pontos = (chave: string) => {
+    const dados = catalogo.habilidades.find((h) => h.chave === chave);
+    const usos = usosNoNivel(dados, ficha);
+    if (!usos) return undefined;
+    const resta = Math.max(0, usos.total - (gastos[usos.recurso] ?? 0));
+    return { ...usos, resta, nome: dados!.nome };
+  };
+
+  const naMesa = habilidadesNaMesa(ficha, catalogo, habilidades, personagem.habilidadesRemovidas);
+  const furtivo = naMesa.find((h) => (chaveNoCatalogo(h, habilidades) ?? h.chave) === "ataque-furtivo");
+  const serveParaFurtivo = (chaveDoAtaque: string) => {
+    const arma = catalogo.itens.find((i) => i.chave === chaveDoAtaque.replace(/-\d+$/, ""));
+    return !!arma?.propriedades?.includes("acuidade") || !!arma?.categoria.endsWith("-distancia");
+  };
+
+  // Ataques, com armas e com truques.
+  const deMagia = ataquesDeMagia(magias, ficha, catalogo);
+  const ataques = [...comBordaoMistico(numeros.ataques, magias, ficha, catalogo), ...deMagia];
+  for (const a of ataques) {
+    opcoes.push({
+      chave: `ataque:${a.chave}`,
+      gasto: a.acaoBonus ? "bonus" : "acao",
+      tipo: "ataque",
+      nome: `Atacar com ${a.nome}`,
+      ...(deMagia.includes(a) && { circulo: 0 }),
+      detalhe: [
+        a.dano && `${a.dano} de ${a.tipoDeDano}`,
+        a.duasMaos && `${a.duasMaos.dano} com duas mãos`,
+        a.resiste && `o alvo resiste com ${a.resiste}`,
+        furtivo && serveParaFurtivo(a.chave) &&
+          `+${furtivo.agora?.split(" ")[0]} com vantagem ou um aliado junto do alvo`,
+      ].filter(Boolean).join(", "),
+      direita: a.acerto,
+      textos: [
+        ...(a.acaoBonus ? ["Só depois de usar a ação para atacar com a outra arma."] : []),
+        a.uso,
+        a.origem,
+      ].filter(Boolean),
+      formas: [{ rotulo: "" }],
+    });
+  }
+
+  // Magias que cabem em um turno. Os truques de ataque já estão acima.
+  const temFoco = itens.some(
+    (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
+  );
+  const espacos = ficha.conjuracao?.espacos ?? [];
+  const restaDoCirculo = (c: number) => Math.max(0, espacos[c - 1] - (gastos[`espaco:${c}`] ?? 0));
+  for (const guardada of magias) {
+    const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
+    if (!magia || magia.ataque) continue;
+    const gasto = gastoDoTempo(magia.tempo);
+    if (!gasto || soComoRitual(guardada, ficha)) continue;
+    if (pedePreparo(guardada, magia, ficha) && guardada.preparada === "nao") continue;
+
+    const formas: Forma[] = [];
+    const recurso = recursoDaMagia(guardada, ficha);
+    const deGraca =
+      guardada.fonte === ficha.classe?.nome
+        ? ficha.semGastar.find((s) => s.magia === guardada.magia)?.recurso
+        : undefined;
+    const comPontos = (chave: string, custo: number, onde = "") => {
+      const contador = pontos(chave);
+      if (!contador) formas.push({ rotulo: "sem gastar espaço" });
+      else if (contador.resta >= custo) {
+        formas.push({
+          rotulo: custo > 1 ? `${custo} de ${contador.nome}${onde}` : `sem gastar espaço${onde}`,
+          recurso: contador.recurso,
+          quantos: custo,
+        });
+      }
+    };
+    if (magia.circulo === 0 || guardada.fonte === FONTE_DE_ITEM) formas.push({ rotulo: "" });
+    else if (recurso) {
+      comPontos(recurso, custoDaMagia(guardada, ficha));
+      for (const m of custosMaioresDa(guardada, ficha)) comPontos(recurso, m.custo, `, ${m.circulo}º círculo`);
+    } else {
+      if (deGraca) comPontos(deGraca, 1);
+      for (const [i] of espacos.entries()) {
+        const circulo = i + 1;
+        if (circulo >= magia.circulo && restaDoCirculo(circulo) > 0) {
+          formas.push({ rotulo: `espaço do ${circulo}º círculo`, magiaId: guardada._id, circulo });
+        }
+      }
+    }
+    // O que acabou não aparece como opção.
+    if (formas.length === 0) continue;
+    const semFoco = precisaDeFoco(guardada, magia, ficha) && !temFoco;
+    const quando = magia.tempo.replace(/^1 (ação bônus|reação|ação)(, )?/, "");
+    opcoes.push({
+      chave: `magia:${guardada._id}`,
+      gasto,
+      tipo: "magia",
+      nome: magia.nome,
+      circulo: magia.circulo,
+      detalhe: [
+        magia.circulo === 0 ? "Truque" : `${magia.circulo}º círculo`,
+        magia.alcance.charAt(0).toLowerCase() + magia.alcance.slice(1),
+        magia.concentracao && "concentração",
+      ].filter(Boolean).join(", "),
+      textos: [
+        ...(quando ? [`${maiuscula(quando)}.`] : []),
+        magia.resumo,
+        ...(magia.emNivelMaior && magia.circulo > 0 ? [`Em círculo maior: ${magia.emNivelMaior}`] : []),
+        `Duração: ${magia.duracao.toLowerCase()}.`,
+        ...(gasto === "bonus" ? ["Neste turno, com a ação, você só pode conjurar truques."] : []),
+        ...(semFoco ? ["Falta um foco ou uma bolsa de componentes na mochila."] : []),
+      ],
+      formas: semFoco ? [] : formas,
+    });
+  }
+
+  // Magias que saem de itens com cargas, como as varinhas.
+  for (const item of itens) {
+    const dados = dadosDoItem(item, catalogo);
+    if (!dados?.cargas || item.quantidade < 1 || (dados.sintonia && !item.sintonizado)) continue;
+    const resta = dados.cargas.total - (item.cargasGastas ?? 0);
+    if (resta < 1) continue;
+    for (const chave of dados.magias ?? []) {
+      const magia = catalogo.magias.find((m) => m.chave === chave);
+      const gasto = magia && gastoDoTempo(magia.tempo);
+      if (!magia || !gasto) continue;
+      opcoes.push({
+        chave: `item:${item._id}:${chave}`,
+        gasto,
+        tipo: "magia",
+        nome: magia.nome,
+        circulo: magia.circulo,
+        detalhe: `${dados.nome}, ${resta} ${resta === 1 ? "carga" : "cargas"}`,
+        textos: [magia.resumo, dados.resumo],
+        formas: [{ rotulo: "1 carga", itemId: item._id }],
+      });
+    }
+  }
+
+  // Habilidades.
+  const lembretes = [];
+  const daMagia = new Set(ficha.magias.map((m) => m.recurso));
+  for (const h of naMesa) {
+    const doCatalogo = h.adicionada?.propria ? "" : (chaveNoCatalogo(h, habilidades) ?? h.chave);
+    const texto = [h.texto, h.agora && `No seu nível: ${h.agora}.`].filter(Boolean).join(" ");
+    if (LEMBRETES.has(doCatalogo)) lembretes.push({ chave: h.chave, nome: h.nome, texto });
+    if (h.acao === "passiva" || FORA_DO_COMBATE.has(doCatalogo)) continue;
+    // As que só dão uma magia já aparecem como a própria magia.
+    if (daMagia.has(doCatalogo) || /de chi para conjurar/.test(h.texto)) continue;
+
+    const [qual, custo] = custoDe(doCatalogo) ?? [];
+    const contador = qual && !h.usos ? pontos(qual) : undefined;
+    const forma: Forma = { rotulo: "" };
+    let direita: string | undefined;
+    if (h.usos) {
+      const resta = Math.max(0, h.usos.total - (gastos[h.usos.recurso] ?? 0));
+      if (resta === 0) continue;
+      direita = `${resta} de ${h.usos.total}`;
+      Object.assign(forma, { recurso: h.usos.recurso, quantos: 1 });
+    } else if (contador && custo) {
+      if (contador.resta < custo) continue;
+      direita = `${contador.resta} de ${contador.total}`;
+      Object.assign(forma, {
+        rotulo: `${custo} de ${contador.nome}`, recurso: contador.recurso, quantos: custo,
+      });
+    }
+    opcoes.push({
+      chave: `habilidade:${h.chave}`,
+      gasto: h.acao === "especial" ? "livre" : h.acao,
+      tipo: "habilidade",
+      nome: h.nome,
+      detalhe: maiuscula(h.escolhido ?? h.agora ?? primeiraFrase(h.texto)),
+      direita,
+      textos: [texto],
+      // Reservas grandes, como a cura do paladino, a pessoa gasta aos poucos na ficha.
+      ...(h.usos && h.usos.total >= 10 && {
+        textos: [texto, "Depois, gaste na aba Habilidades da ficha a quantidade que usar."],
+      }),
+      formas: [h.usos && h.usos.total >= 10 ? { rotulo: "" } : forma],
+    });
+  }
+
+  for (const geral of GERAIS) {
+    opcoes.push({ ...geral, chave: `geral:${geral.chave}`, gasto: "acao", tipo: "geral", formas: [{ rotulo: "" }] });
+  }
+  opcoes.push({
+    chave: "geral:oportunidade",
+    gasto: "reacao",
+    tipo: "geral",
+    nome: "Ataque de oportunidade",
+    detalhe: "Se um inimigo sair do seu alcance",
+    textos: ["Quando um inimigo que você vê sai andando do seu alcance, faça um ataque corpo a corpo contra ele. Não vale se ele usou Desengajar."],
+    formas: [{ rotulo: "" }],
+  });
+  return { opcoes, lembretes };
+}
+
+type Feitos = Partial<Record<Gasto, { magia?: number }>>;
+
+/** Quem conjura com a ação bônus só pode usar truques com a ação, e o contrário também vale. */
+export function magiaImpedida(opcao: Pick<Opcao, "gasto" | "circulo">, usou: Feitos): string {
+  if (opcao.gasto === "acao" && opcao.circulo && usou.bonus?.magia !== undefined) {
+    return "Você já conjurou com a ação bônus: neste turno, com a ação, só truques.";
+  }
+  if (opcao.gasto === "bonus" && opcao.circulo !== undefined && usou.acao?.magia) {
+    return "Você já conjurou uma magia com a ação: neste turno, não dá para conjurar com a ação bônus.";
+  }
+  return "";
+}
+
+const primeiraFrase = (texto: string) => /^.*?[.](?=\s|$)/.exec(texto)?.[0].replace(/[.]$/, "") ?? texto;
+
+/** As adicionadas depois têm outra chave na ficha: a da linha guardada. */
+function chaveNoCatalogo(h: { chave: string }, guardadas: Doc<"habilidadesDoPersonagem">[]) {
+  return guardadas.find((g) => g._id === h.chave)?.habilidade;
+}

@@ -4,7 +4,10 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { avancar, combateDa, combatentesDe, tirar } from "./apoioDoCombate";
 import { catalogoDoPersonagem } from "./catalogo";
+import { vGasto } from "./dados/combate";
+import { gastarCargas } from "./mochila";
 import { exigirDono, exigirParticipacao } from "./permissoes";
+import { gastar, gastarEspaco } from "./poderes";
 import { somarAjustes } from "./regras/ajustes";
 import {
   ACABOU_DE_MUDAR,
@@ -15,10 +18,10 @@ import {
   nomesDoGrupo,
   ordemDoCombate,
   primeiraVez,
-  vezAnterior,
   vezSeguinte,
 } from "./regras/combate";
 import { montarFicha } from "./regras/ficha";
+import { SURTO_DE_ACAO, magiaImpedida } from "./regras/opcoes";
 
 const ACABOU = "Este combate já terminou.";
 
@@ -139,6 +142,9 @@ export const adicionarInimigos = mutation({
       throw new ConvexError("O combate está cheio.");
     }
     const nomes = nomesDoGrupo(nome, quantidade, combatentes.map((c) => c.nome));
+    // Quem chega com um número que já passou espera a próxima rodada.
+    const atual = combatentes.find((c) => c.grupo === combate.vez)?.iniciativa;
+    const jaPassou = atual !== undefined && iniciativa !== undefined && iniciativa > atual;
     for (const [i, nomeDele] of nomes.entries()) {
       await ctx.db.insert("combatentes", {
         combateId,
@@ -151,6 +157,7 @@ export const adicionarInimigos = mutation({
         pvMaximo: pv,
         ca,
         escondido,
+        agiuNa: jaPassou ? combate.rodada : undefined,
       });
     }
     await ctx.db.patch("combates", combateId, {
@@ -205,8 +212,8 @@ const naVez = { combateId: v.id("combates"), vez: v.optional(v.number()), rodada
 
 /** Quem está agindo ou o mestre. "vez" e "rodada" evitam que um toque duplo pule alguém. */
 export const passar = mutation({
-  args: naVez,
-  handler: async (ctx, { combateId, vez, rodada }) => {
+  args: { ...naVez, semRevelar: v.optional(v.boolean()) },
+  handler: async (ctx, { combateId, vez, rodada, semRevelar }) => {
     const { combate, papel, usuarioId } = await exigirCombate(ctx, combateId);
     if (combate.estado !== "rodando") throw new ConvexError("O combate ainda não começou.");
     if (combate.vez !== vez || combate.rodada !== rodada) throw new ConvexError(ACABOU_DE_MUDAR);
@@ -215,7 +222,7 @@ export const passar = mutation({
       const ficha = daVez?.personagemId && (await ctx.db.get("personagens", daVez.personagemId));
       if (!ficha || ficha.donoId !== usuarioId) throw new ConvexError("Não é a sua vez.");
     }
-    await avancar(ctx, combate);
+    await avancar(ctx, combate, { semRevelar });
   },
 });
 
@@ -224,8 +231,18 @@ export const voltar = mutation({
   handler: async (ctx, { combateId, vez, rodada }) => {
     const combate = await exigirMestre(ctx, combateId);
     if (combate.vez !== vez || combate.rodada !== rodada) throw new ConvexError(ACABOU_DE_MUDAR);
-    const ordem = ordemDoCombate(await combatentesDe(ctx, combateId));
-    await ctx.db.patch("combates", combateId, vezAnterior(ordem, { vez: combate.vez, rodada }));
+    const combatentes = await combatentesDe(ctx, combateId);
+    const anteriores = (combate.anteriores ?? []).filter((a) =>
+      combatentes.some((c) => c.grupo === a.vez),
+    );
+    const destino = anteriores.pop();
+    if (!destino) throw new ConvexError("Esta é a primeira vez do combate.");
+    for (const c of combatentes) {
+      if (c.grupo === destino.vez) {
+        await ctx.db.patch("combatentes", c._id, { agiuNa: destino.rodada - 1 });
+      }
+    }
+    await ctx.db.patch("combates", combateId, { ...destino, anteriores });
   },
 });
 
@@ -294,6 +311,99 @@ export const encerrar = mutation({
   },
 });
 
+async function exigirMeu(ctx: QueryCtx, combatenteId: Id<"combatentes">) {
+  const combatente = await exigirCombatente(ctx, combatenteId);
+  if (!combatente.personagemId) throw new ConvexError("Só o mestre pode fazer isso.");
+  const personagem = await exigirDono(ctx, combatente.personagemId);
+  const combate = await ctx.db.get("combates", combatente.combateId);
+  if (!combate) throw new ConvexError(ACABOU);
+  return { combatente, personagem, combate };
+}
+
+const NOME_DO_GASTO = { acao: "a ação", bonus: "a ação bônus", reacao: "a reação", livre: "" };
+
+/** Marca o que o jogador fez e gasta junto o espaço, o uso ou a carga. */
+export const usar = mutation({
+  args: {
+    combatenteId: v.id("combatentes"),
+    gasto: vGasto,
+    nome: v.string(),
+    magiaId: v.optional(v.id("magiasDoPersonagem")),
+    circulo: v.optional(v.number()),
+    recurso: v.optional(v.string()),
+    quantos: v.optional(v.number()),
+    itemId: v.optional(v.id("itensDoPersonagem")),
+    magia: v.optional(v.number()),
+  },
+  handler: async (ctx, { combatenteId, gasto, nome, magiaId, circulo, itemId, magia, ...args }) => {
+    const { combatente, personagem, combate } = await exigirMeu(ctx, combatenteId);
+    if (combate.estado !== "rodando") throw new ConvexError("O combate ainda não começou.");
+    if ((gasto === "acao" || gasto === "bonus") && combate.vez !== combatente.grupo) {
+      throw new ConvexError("Espere a sua vez.");
+    }
+    if (nome.length > 80) throw new ConvexError("Nome longo demais.");
+    const usou = { ...combatente.usou };
+    if (gasto !== "livre" && usou[gasto]) {
+      throw new ConvexError(`Você já usou ${NOME_DO_GASTO[gasto]}.`);
+    }
+    const impedida = magiaImpedida({ gasto, circulo: magia }, usou);
+    if (impedida) throw new ConvexError(impedida);
+    let { recurso, quantos } = args;
+    if (magiaId && circulo !== undefined) {
+      if ((await gastarEspaco(ctx, magiaId, circulo)) !== personagem._id) {
+        throw new ConvexError("Esta magia não é desta ficha.");
+      }
+      recurso = `espaco:${circulo}`;
+      quantos = 1;
+    } else if (itemId) {
+      if ((await gastarCargas(ctx, itemId, -1)) !== personagem._id) {
+        throw new ConvexError("Este item não é desta ficha.");
+      }
+      quantos = 1;
+    } else if (recurso) {
+      quantos ??= 1;
+      if (!inteiro(quantos, 1, 100)) throw new ConvexError("Use um número inteiro, de 1 a 100.");
+      await gastar(ctx, personagem, recurso, quantos);
+    }
+    usou[gasto] = { nome, recurso, quantos, itemId, magia };
+    if (recurso === SURTO_DE_ACAO) delete usou.acao;
+    await ctx.db.patch("combatentes", combatenteId, { usou });
+  },
+});
+
+export const desfazer = mutation({
+  args: { combatenteId: v.id("combatentes"), gasto: vGasto },
+  handler: async (ctx, { combatenteId, gasto }) => {
+    const { combatente, personagem } = await exigirMeu(ctx, combatenteId);
+    const feito = combatente.usou?.[gasto];
+    if (!feito) return;
+    // O item ou a habilidade pode ter saído da ficha: aí só desmarca.
+    if (feito.itemId) {
+      const item = await ctx.db.get("itensDoPersonagem", feito.itemId);
+      if (item && !item.removidoEm) await gastarCargas(ctx, feito.itemId, 1);
+    } else if (feito.recurso && (personagem.gastos?.[feito.recurso] ?? 0) > 0) {
+      await gastar(ctx, personagem, feito.recurso, -(feito.quantos ?? 1));
+    }
+    await ctx.db.patch("combatentes", combatenteId, {
+      usou: { ...combatente.usou, [gasto]: undefined },
+    });
+  },
+});
+
+/** A intenção para a próxima vez. Ninguém mais recebe. */
+export const planejar = mutation({
+  args: { combatenteId: v.id("combatentes"), opcao: v.string(), marcada: v.boolean() },
+  handler: async (ctx, { combatenteId, opcao, marcada }) => {
+    const { combatente } = await exigirMeu(ctx, combatenteId);
+    if (opcao.length > 120) throw new ConvexError("Opção desconhecida.");
+    const outras = (combatente.plano ?? []).filter((p) => p !== opcao);
+    if (marcada && outras.length >= 8) {
+      throw new ConvexError("O plano já tem 8 opções. Tire uma antes.");
+    }
+    await ctx.db.patch("combatentes", combatenteId, { plano: marcada ? [...outras, opcao] : outras });
+  },
+});
+
 /** Tudo, só para o mestre. Nulo quando não há combate. */
 export const doMestre = query({
   args: { campanhaId: v.id("campanhas") },
@@ -302,7 +412,8 @@ export const doMestre = query({
     if (papel !== "mestre") throw new ConvexError("Só o mestre vê isto.");
     const combate = await combateDa(ctx, campanhaId);
     if (!combate) return null;
-    const combatentes = await combatentesDe(ctx, combate._id);
+    // O plano do jogador é só dele.
+    const combatentes = (await combatentesDe(ctx, combate._id)).map((c) => ({ ...c, plano: undefined }));
     const noCombate = new Set(combatentes.map((c) => c.personagemId));
     const fora = (await fichasDa(ctx, campanhaId))
       .filter((p) => !noCombate.has(p._id))
@@ -356,6 +467,8 @@ export const doJogador = query({
           // Só quem está na vez recebe o que precisa para terminar o turno.
           vez: rodando && c.grupo === combate.vez ? combate.vez : null,
           proximo: c.grupo === depois && c.grupo !== combate.vez,
+          usou: c.usou ?? {},
+          plano: c.plano ?? [],
         })),
       lista: rodando
         ? ordem.flatMap((t) =>

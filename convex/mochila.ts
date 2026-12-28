@@ -303,25 +303,34 @@ export const mudarBonus = mutation({
 });
 
 /** Gasta (negativo) ou repõe (positivo) cargas de um item, como uma varinha. */
+export async function gastarCargas(
+  ctx: MutationCtx,
+  itemId: Id<"itensDoPersonagem">,
+  diferenca: number,
+) {
+  const { guardado, personagem, dados, nome } = await exigirItem(ctx, itemId);
+  if (!dados?.cargas) throw new ConvexError(`${nome} não tem cargas.`);
+  if (!Number.isInteger(diferenca)) throw new ConvexError("Use um número inteiro.");
+  const { total } = dados.cargas;
+  const gastas = guardado.cargasGastas ?? 0;
+  if (diferenca < 0 && gastas - diferenca > total) {
+    throw new ConvexError(`${nome} só tem ${total - gastas} de ${total} cargas.`);
+  }
+  if (diferenca < 0 && dados.sintonia && !guardado.sintonizado) {
+    throw new ConvexError(`Sintonize ${nome} antes de usar.`);
+  }
+  const novas = Math.max(0, gastas - diferenca);
+  await ctx.db.patch("itensDoPersonagem", itemId, { cargasGastas: novas || undefined });
+  await anotarMudanca(
+    ctx, personagem, `Cargas de ${nome}`, String(total - gastas), String(total - novas),
+  );
+  return personagem._id;
+}
+
 export const mudarCargas = mutation({
   args: { itemId: v.id("itensDoPersonagem"), diferenca: v.number() },
   handler: async (ctx, { itemId, diferenca }) => {
-    const { guardado, personagem, dados, nome } = await exigirItem(ctx, itemId);
-    if (!dados?.cargas) throw new ConvexError(`${nome} não tem cargas.`);
-    if (!Number.isInteger(diferenca)) throw new ConvexError("Use um número inteiro.");
-    const { total } = dados.cargas;
-    const gastas = guardado.cargasGastas ?? 0;
-    if (diferenca < 0 && gastas - diferenca > total) {
-      throw new ConvexError(`${nome} só tem ${total - gastas} de ${total} cargas.`);
-    }
-    if (diferenca < 0 && dados.sintonia && !guardado.sintonizado) {
-      throw new ConvexError(`Sintonize ${nome} antes de usar.`);
-    }
-    const novas = Math.max(0, gastas - diferenca);
-    await ctx.db.patch("itensDoPersonagem", itemId, { cargasGastas: novas || undefined });
-    await anotarMudanca(
-      ctx, personagem, `Cargas de ${nome}`, String(total - gastas), String(total - novas),
-    );
+    await gastarCargas(ctx, itemId, diferenca);
   },
 });
 

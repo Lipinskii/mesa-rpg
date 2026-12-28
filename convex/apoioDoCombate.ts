@@ -15,20 +15,50 @@ export const combatentesDe = (ctx: QueryCtx, combateId: Id<"combates">) =>
     .withIndex("por_combate", (q) => q.eq("combateId", combateId))
     .take(MAXIMO_DE_COMBATENTES);
 
-/** Quem termina o turno passa a ser conhecido, menos os escondidos. */
-export async function avancar(ctx: MutationCtx, combate: Doc<"combates">, sem?: Id<"combatentes">) {
-  const combatentes = await combatentesDe(ctx, combate._id);
-  for (const c of combatentes) {
-    if (c.grupo === combate.vez && !c.escondido && !c.apareceu) {
-      await ctx.db.patch("combatentes", c._id, { apareceu: true });
+const VEZES_PARA_VOLTAR = 30;
+
+/** Quem termina o turno passa a ser conhecido, e o escondido se revela por ter agido. */
+export async function avancar(
+  ctx: MutationCtx,
+  combate: Doc<"combates">,
+  { sem, semRevelar }: { sem?: Id<"combatentes">; semRevelar?: boolean } = {},
+) {
+  const combatentes = (await combatentesDe(ctx, combate._id)).filter((c) => c._id !== sem);
+  const ordem = ordemDoCombate(combatentes);
+  const destino = vezSeguinte(ordem, combate);
+  const posicao = ordem.findIndex((t) => t.grupo === destino.vez);
+  for (const [i, turno] of ordem.entries()) {
+    const terminou = turno.grupo === combate.vez;
+    // Quem foi pulado por estar caído não volta para esta rodada se for curado.
+    const pulado = destino.rodada > combate.rodada || i < posicao;
+    if (!terminou && !pulado) continue;
+    for (const c of turno.membros) {
+      if (!terminou && c.agiuNa === combate.rodada) continue;
+      await ctx.db.patch("combatentes", c._id, {
+        agiuNa: combate.rodada,
+        ...(terminou && !(c.escondido && semRevelar) && { apareceu: true, escondido: false }),
+      });
     }
   }
-  const destino = vezSeguinte(ordemDoCombate(combatentes), combate);
-  // Quem está saindo do combate não pode ficar com a vez.
-  const ficou = combatentes.some((c) => c.grupo === destino.vez && c._id !== sem);
+  for (const c of combatentes) {
+    if (!c.personagemId) continue;
+    if (c.grupo === destino.vez) {
+      await ctx.db.patch("combatentes", c._id, {
+        usou: undefined,
+        ...(c.grupo === combate.vez && { plano: undefined }),
+      });
+    } else if (c.grupo === combate.vez) {
+      // O turno acabou. Só a reação gasta continua valendo, até o próximo começar.
+      const reacao = c.usou?.reacao;
+      await ctx.db.patch("combatentes", c._id, { plano: undefined, usou: reacao && { reacao } });
+    }
+  }
+  const anteriores = combate.anteriores ?? [];
+  if (combate.vez !== undefined) anteriores.push({ vez: combate.vez, rodada: combate.rodada });
   await ctx.db.patch("combates", combate._id, {
-    vez: ficou ? destino.vez : undefined,
+    vez: posicao < 0 ? undefined : destino.vez,
     rodada: destino.rodada,
+    anteriores: anteriores.slice(-VEZES_PARA_VOLTAR),
   });
 }
 
@@ -37,7 +67,7 @@ export async function tirar(ctx: MutationCtx, combatente: Doc<"combatentes">) {
   const combate = await ctx.db.get("combates", combatente.combateId);
   if (combate?.estado === "rodando" && combate.vez === combatente.grupo) {
     const grupo = (await combatentesDe(ctx, combate._id)).filter((c) => c.grupo === combate.vez);
-    if (grupo.length === 1) await avancar(ctx, combate, combatente._id);
+    if (grupo.length === 1) await avancar(ctx, combate, { sem: combatente._id });
   }
   await ctx.db.delete("combatentes", combatente._id);
 }
