@@ -406,3 +406,54 @@ export const camposComuns = {
 export type Efeito = Infer<typeof vEfeito>;
 export type Escolha = Infer<typeof vEscolha>;
 export type Nivel = Infer<typeof vNivel>;
+
+const vAtributosDaCriatura = v.object({
+  forca: v.number(),
+  destreza: v.number(),
+  constituicao: v.number(),
+  inteligencia: v.number(),
+  sabedoria: v.number(),
+  carisma: v.number(),
+});
+
+/** Um animal ou um monstro. */
+export const camposDaCriatura = {
+  tipo: v.string(), // "animal", "morto-vivo"...
+  enxame: v.optional(v.boolean()),
+  tamanho: v.string(),
+  nd: v.number(), // 0.25 é o desafio 1/4
+  ca: v.number(),
+  pv: v.number(),
+  dadosDeVida: v.optional(v.string()),
+  percepcaoPassiva: v.number(),
+  // Em metros.
+  deslocamento: v.object({
+    andar: v.number(),
+    escalar: v.optional(v.number()),
+    nadar: v.optional(v.number()),
+    voar: v.optional(v.number()),
+    cavar: v.optional(v.number()),
+  }),
+  atributos: vAtributosDaCriatura,
+  // O bônus inteiro, já com a proficiência.
+  pericias: v.optional(v.record(v.string(), v.number())),
+  resistencias: v.optional(v.record(v.string(), v.number())),
+  sentidos: v.optional(v.string()),
+  defesas: v.optional(v.string()),
+  tracos: v.optional(v.array(v.object({ nome: v.string(), texto: v.string() }))),
+  acoes: v.array(
+    v.object({
+      nome: v.string(),
+      acerto: v.optional(v.number()),
+      alcance: v.optional(v.string()),
+      dano: v.optional(v.string()),
+      tipoDeDano: v.optional(v.string()),
+      texto: v.optional(v.string()),
+      reacao: v.optional(v.boolean()),
+    }),
+  ),
+};
+
+export const vCriatura = v.object(camposDaCriatura);
+export type DadosDaCriatura = Infer<typeof vCriatura>;
+export type Criatura = DadosDaCriatura & { chave: string; nome: string; resumo: string };

@@ -7,6 +7,7 @@ import { lerInteiro } from '../../../convex/regras/textos'
 import { condicoesDe, estaEstavel, estaMorto, resumoDaMorte } from '../../../convex/regras/estados'
 import type { Morte } from '../../../convex/regras/estados'
 import { Condicoes } from '../ficha/Estado'
+import FichaDaCriatura from '../criaturas/FichaDaCriatura'
 import { lerComSinal } from './lerComSinal'
 import { useTentar } from './useTentar'
 
@@ -29,6 +30,8 @@ function Membro(props: {
   /** Todos os que agem no mesmo turno, com este. */
   grupo: Doc<'combatentes'>[]
   numeros: Numeros | undefined
+  /** Quando veio do catálogo. */
+  criatura?: Doc<'criaturas'>
   aberto: boolean
   aoTocar: () => void
   agindo: boolean
@@ -46,6 +49,8 @@ function Membro(props: {
   const separar = useMutation(api.combate.separar)
   const remover = useMutation(api.combate.remover)
   const [quantidade, setQuantidade] = useState('')
+  // No combate, é o que o mestre mais procura: já vem aberto.
+  const [verFicha, setVerFicha] = useState(true)
   const [iniciativa, setIniciativa] = useState('')
   const { erro, setErro, tentar } = useTentar()
   const daIniciativa = useTentar()
@@ -146,6 +151,14 @@ function Membro(props: {
             >
               Voltou à vida
             </button>
+          )}
+          {props.criatura && (
+            <>
+              <button type="button" className="vazado" aria-expanded={verFicha} onClick={() => setVerFicha(!verFicha)}>
+                {verFicha ? 'Fechar os ataques e poderes' : 'Ver os ataques e poderes'}
+              </button>
+              {verFicha && <FichaDaCriatura criatura={props.criatura} semVida />}
+            </>
           )}
           <Condicoes
             ativas={numeros?.condicoes}

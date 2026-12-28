@@ -4,6 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { avancar, combateDa, combatentesDe, tirar } from "./apoioDoCombate";
 import { catalogoDoPersonagem } from "./catalogo";
+import { lerCriatura } from "./criaturas";
 import { vGasto } from "./dados/combate";
 import { gastarCargas } from "./mochila";
 import { exigirDono, exigirParticipacao } from "./permissoes";
@@ -20,6 +21,7 @@ import {
   primeiraVez,
   vezSeguinte,
 } from "./regras/combate";
+import { modificador } from "./regras/criaturas";
 import { CONDICOES, condicoesDe, estaMorto, mudarNaLista, oQueImpede } from "./regras/estados";
 import { montarFicha } from "./regras/ficha";
 import { SURTO_DE_ACAO, magiaImpedida } from "./regras/opcoes";
@@ -126,10 +128,11 @@ export const adicionarInimigos = mutation({
     pv: v.number(),
     ca: v.optional(v.number()),
     iniciativa: v.optional(v.number()),
+    criatura: v.optional(v.string()),
     juntos: v.boolean(),
     escondido: v.boolean(),
   },
-  handler: async (ctx, { combateId, quantidade, pv, ca, iniciativa, juntos, escondido, ...args }) => {
+  handler: async (ctx, { combateId, quantidade, pv, ca, iniciativa, criatura, juntos, escondido, ...args }) => {
     const combate = await exigirMestre(ctx, combateId);
     const nome = args.nome.trim().replace(/\s+/g, " ");
     if (nome === "" || nome.length > 40) throw new ConvexError("Dê um nome de até 40 letras.");
@@ -143,6 +146,8 @@ export const adicionarInimigos = mutation({
     if (combatentes.length + quantidade > MAXIMO_DE_COMBATENTES) {
       throw new ConvexError("O combate está cheio.");
     }
+    const daLista = criatura && (await lerCriatura(ctx, combate.campanhaId, criatura));
+    if (criatura && !daLista) throw new ConvexError("Esta criatura não está mais no catálogo.");
     const nomes = nomesDoGrupo(nome, quantidade, combatentes.map((c) => c.nome));
     // Quem chega com um número que já passou espera a próxima rodada.
     const atual = combatentes.find((c) => c.grupo === combate.vez)?.iniciativa;
@@ -153,7 +158,8 @@ export const adicionarInimigos = mutation({
         tipo: "inimigo",
         nome: nomeDele,
         iniciativa,
-        bonus: 0,
+        bonus: daLista ? modificador(daLista.atributos.destreza) : 0,
+        criatura,
         grupo: combate.proximoGrupo + (juntos ? 0 : i),
         pv,
         pvMaximo: pv,

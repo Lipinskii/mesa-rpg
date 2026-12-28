@@ -68,6 +68,10 @@ function Campanha() {
         </section>
       )}
 
+      {papel === 'mestre' && (
+        <Link to={`/campanha/${id}/criaturas`} className="botao">Animais e monstros</Link>
+      )}
+
       {papel === 'mestre' && <FichasParaOMestre campanhaId={id as Id<'campanhas'>} />}
 
       <h2>Participantes</h2>

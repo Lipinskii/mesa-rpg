@@ -5,6 +5,7 @@ import { camposDaCriacao, vAjuste, vConcentracao, vEstadoDoDescanso, vMorte } fr
 import {
   camposComuns,
   camposDaClasse,
+  camposDaCriatura,
   camposDaHabilidade,
   camposDaMagia,
   camposDaSubclasse,
@@ -88,6 +89,11 @@ export default defineSchema({
   talentos: defineTable({
     ...camposComuns,
     ...camposDoTalento,
+  }).index("por_chave", ["campanhaId", "chave"]),
+
+  criaturas: defineTable({
+    ...camposComuns,
+    ...camposDaCriatura,
   }).index("por_chave", ["campanhaId", "chave"]),
 
   personagens: defineTable({

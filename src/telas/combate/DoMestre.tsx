@@ -66,6 +66,7 @@ function Aberto({ dados }: { dados: Dados }) {
   const { combate, combatentes, fora } = dados
   const combateId = combate._id
   const fichas = useNumerosDasFichas(combate.campanhaId)
+  const criaturas = useQuery(api.criaturas.listar, { campanhaId: combate.campanhaId })
   const iniciar = useMutation(api.combate.iniciar)
   const passar = useMutation(api.combate.passar)
   const voltar = useMutation(api.combate.voltar)
@@ -112,6 +113,7 @@ function Aberto({ dados }: { dados: Dados }) {
           ? fichas.get(c.personagemId)
           : { nome: c.nome, pv: c.pv ?? 0, maximo: c.pvMaximo ?? 1, temporarios: 0, ca: c.ca, condicoes: c.condicoes }
       }
+      criatura={c.criatura ? criaturas?.findLast((x) => x.chave === c.criatura) : undefined}
       aberto={aberto === c._id}
       aoTocar={() => setAberto(aberto === c._id ? null : c._id)}
       agindo={rodando && c.grupo === combate.vez}
@@ -155,7 +157,7 @@ function Aberto({ dados }: { dados: Dados }) {
       )}
 
       {adicionando ? (
-        <NovoInimigo combateId={combateId} aoFechar={() => setAdicionando(false)} />
+        <NovoInimigo combateId={combateId} criaturas={criaturas} aoFechar={() => setAdicionando(false)} />
       ) : (
         <button type="button" className="discreto" onClick={() => setAdicionando(true)}>
           Adicionar inimigo

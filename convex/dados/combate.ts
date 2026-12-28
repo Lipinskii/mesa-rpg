@@ -30,6 +30,7 @@ export const camposDoCombatente = {
   pv: v.optional(v.number()),
   pvMaximo: v.optional(v.number()),
   ca: v.optional(v.number()),
+  criatura: v.optional(v.string()), // a chave no catálogo, se veio de lá
   // Só dos personagens.
   usou: v.optional(
     v.object({

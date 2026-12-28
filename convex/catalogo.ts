@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { antecedentes } from "./dados/antecedentes";
 import { categorias } from "./dados/categorias";
 import { classes, subclasses } from "./dados/classes";
+import { criaturas } from "./dados/criaturas";
 import { habilidades } from "./dados/habilidades";
 import { itens } from "./dados/itens";
 import { FONTE_DO_LIVRO, livroDoJogador } from "./dados/livroDoJogador";
@@ -26,7 +27,8 @@ type Tabela =
   | "itens"
   | "magias"
   | "antecedentes"
-  | "talentos";
+  | "talentos"
+  | "criaturas";
 
 async function carregar(
   ctx: MutationCtx,
@@ -70,7 +72,8 @@ export const semear = internalMutation({
       (await carregar(ctx, "itens", itens)) +
       (await carregar(ctx, "magias", magias)) +
       (await carregar(ctx, "antecedentes", antecedentes)) +
-      (await carregar(ctx, "talentos", talentos));
+      (await carregar(ctx, "talentos", talentos)) +
+      (await carregar(ctx, "criaturas", criaturas));
     return { novos };
   },
 });
