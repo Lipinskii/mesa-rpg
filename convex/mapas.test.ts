@@ -6,7 +6,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ladina } from "./regras/exemplos";
 import {
-  ajusteDaGrade, casaEm, casaVale, centroDa, gradeDe, gradeDoAjuste, gradeVale, linhasDaGrade, quadradosDe, siglaDe,
+  ajusteDaGrade, casaEm, casaVale, casasDoTamanho, centroDa, comprimento, distancia, gradeDe, gradeDoAjuste, gradeVale, linhasDaGrade, quadradosDe, siglaDe,
 } from "./regras/mapa";
 import schema from "./schema";
 
@@ -206,4 +206,82 @@ test("as contas das casas", () => {
   expect(casaVale(m, grade, { coluna: 24, linha: 0 })).toBe(false);
   expect(gradeDe(m).lado).toBe(100);
   expect(["Goblin 12", "Nim", "Lobo atroz 3", "Élfico"].map(siglaDe)).toEqual(["G12", "Ni", "L3", "Él"]);
+});
+
+test("o que anda no turno soma, desfaz e zera na vez seguinte", async () => {
+  const { ana, bia, rui, campanhaId, combate, mapaId, enviar, ver, por, id } = await lutando();
+  const nim = async () => (await ver(bia)).lista.find((x) => x.meu)!;
+  await por(bia, "Nim", 3, 2);
+  await por(bia, "Nim", 4, 2); // antes de começar não conta
+  await bia.mutation(api.combate.rolar, { combatenteId: id("Nim"), d20: 10 });
+  await ana.mutation(api.combate.iniciar, { combateId: combate._id });
+  await por(bia, "Nim", 5, 2); // vez do goblin
+  expect(await nim()).toMatchObject({ caminho: [], passo: null });
+  expect(await ver(bia)).toMatchObject({ rodando: true, vezDe: [] });
+  const passar = async () => {
+    const { vez, rodada } = (await ana.query(api.combate.doMestre, { campanhaId }))!.combate;
+    await ana.mutation(api.combate.passar, { combateId: combate._id, vez, rodada });
+  };
+  await passar();
+  expect((await ver(rui)).vezDe).toEqual([expect.stringMatching(/^Nim/)]); // mesmo fora do mapa
+  expect((await nim()).passo).toMatchObject({ metros: null, parado: false, correu: 0 });
+  await por(bia, "Nim", 7, 3);
+  await por(bia, "Nim", 7, 3); // soltou no mesmo lugar
+  await por(bia, "Nim", 7, 6);
+  expect(comprimento((await nim()).caminho)).toBe(7.5);
+  await bia.mutation(api.combate.usar, { combatenteId: id("Nim"), gasto: "acao", nome: "Correr" });
+  expect((await nim()).passo!.correu).toBe(1);
+  await bia.mutation(api.mapas.desfazerMovimento, { combatenteId: id("Nim") });
+  expect(await nim()).toMatchObject({ lugar: { coluna: 7, linha: 3 }, caminho: { length: 2 }, andou: 3 });
+  // Ir a outro mapa e voltar, ou voltar a vez e avançar, não devolve o que andou.
+  const outro = (await enviar("Outro"))!;
+  await ana.mutation(api.mapas.porNaMesa, { campanhaId, mapaId: outro });
+  await por(bia, "Nim", 1, 1, outro);
+  await por(bia, "Nim", 2, 1, outro);
+  expect((await nim()).andou).toBe(4.5);
+  await ana.mutation(api.mapas.porNaMesa, { campanhaId, mapaId });
+  expect((await nim()).andou).toBe(4.5);
+  const agora = (await ana.query(api.combate.doMestre, { campanhaId }))!.combate;
+  await ana.mutation(api.combate.voltar, { combateId: combate._id, vez: agora.vez, rodada: agora.rodada });
+  await passar();
+  expect((await nim()).andou).toBe(4.5);
+  await por(bia, "Nim", 7, 5);
+  expect((await nim()).andou).toBe(7.5);
+  await bia.mutation(api.mapas.desfazerMovimento, { combatenteId: id("Nim") });
+  await expect(bia.mutation(api.mapas.desfazerMovimento, { combatenteId: id("Nim") })).rejects.toThrow("Não há");
+  await expect(bia.mutation(api.mapas.desfazerMovimento, { combatenteId: id("Goblin") })).rejects.toThrow("a sua");
+  await por(bia, "Nim", 8, 3);
+  for (let i = 0; i < 3; i++) await passar();
+  expect(await nim()).toMatchObject({ naVez: true, caminho: [], andou: 0, lugar: { coluna: 8, linha: 3 } });
+});
+
+test("a criatura grande ocupa mais quadrados e cabe no mapa", async () => {
+  const { ana, bia, combate, campanhaId, mapaId, ver, por, id } = await lutando();
+  await ana.mutation(api.combate.adicionarInimigos, {
+    combateId: combate._id, nome: "Alce", quantidade: 1, pv: 13, criatura: "elk", iniciativa: 30, juntos: true, escondido: false,
+  });
+  const { combatentes } = (await ana.query(api.combate.doMestre, { campanhaId }))!;
+  const alce = combatentes.find((c) => c.nome === "Alce")!._id;
+  await ana.mutation(api.mapas.moverMiniatura, { combatenteId: alce, mapaId, casa: { coluna: 23, linha: 5 } });
+  await ana.mutation(api.combate.iniciar, { combateId: combate._id });
+  const visto = async (quem: typeof ana) => (await ver(quem)).lista.find((x) => x.lugar)!;
+  expect(await visto(ana)).toMatchObject({ casas: 2, lugar: { coluna: 22, linha: 5 }, passo: { metros: 15 } });
+  expect(await visto(bia)).toMatchObject({ casas: 2, nome: null, passo: null, caminho: [] });
+  await ana.mutation(api.mapas.mudarTamanho, { combatenteId: alce, casas: 3 });
+  expect(await visto(bia)).toMatchObject({ casas: 3, lugar: { coluna: 21, linha: 5 } });
+  await expect(ana.mutation(api.mapas.mudarTamanho, { combatenteId: alce, casas: 5 })).rejects.toThrow("1 a 4");
+  await por(bia, "Nim");
+  await expect(bia.mutation(api.mapas.mudarTamanho, { combatenteId: id("Nim"), casas: 2 })).rejects.toThrow("Só o mestre");
+});
+
+test("as contas da distância e do tamanho", () => {
+  const c = (coluna: number, linha: number) => ({ coluna, linha });
+  expect(distancia(c(0, 0), c(3, 2))).toBe(4.5);
+  expect(comprimento([c(0, 0), c(1, 1), c(1, 4)])).toBe(6);
+  expect(comprimento([])).toBe(0);
+  expect(["Miúdo", "Grande", "Enorme", "Imenso", undefined].map(casasDoTamanho)).toEqual([1, 2, 3, 4, 1]);
+  const m = { largura: 2400, altura: 1200 };
+  const grade = { lado: 100, x: 0, y: 0 };
+  expect(casaEm(m, grade, centroDa(grade, c(5, 5), 2), 2)).toEqual(c(5, 5));
+  expect(casaEm(m, grade, { x: 9999, y: 9999 }, 3)).toEqual(c(21, 9));
 });

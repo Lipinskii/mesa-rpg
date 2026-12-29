@@ -1,16 +1,31 @@
 /** Os mapas de combate de cada campanha. O jogador só vê o que está na mesa. */
 import { ConvexError, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { combateDa, combatentesDe } from "./apoioDoCombate";
 import { vCasa, vGrade } from "./dados/mapa";
+import { lerCriatura } from "./criaturas";
 import { exigirParticipacao } from "./permissoes";
 import { conhecido } from "./regras/combate";
-import { BYTES_MAXIMOS, MAXIMO_DE_MAPAS, casaVale, gradeDe, gradeVale } from "./regras/mapa";
+import { estaParado } from "./regras/estados";
+import { deslocamentoComExaustao } from "./regras/exaustao";
+import {
+  BYTES_MAXIMOS,
+  MAXIMO_DE_CASAS,
+  MAXIMO_DE_MAPAS,
+  casaEm,
+  casaVale,
+  casasDoTamanho,
+  centroDa,
+  comprimento,
+  gradeDe,
+  gradeVale,
+} from "./regras/mapa";
 
 const MINIATURA_MAXIMA = 30_000;
 const MAPAS_LEMBRADOS = 10; // por miniatura
+const PASSOS_LEMBRADOS = 30; // em um turno
 
 async function exigirMestre(ctx: QueryCtx, campanhaId: Id<"campanhas">) {
   const { papel } = await exigirParticipacao(ctx, campanhaId);
@@ -169,51 +184,106 @@ export const miniaturas = query({
     const mapa = campanha?.mapaNaMesa && (await ctx.db.get("mapas", campanha.mapaNaMesa));
     const naTv = campanha?.miniaturasNaTv ?? true;
     const combate = await combateDa(ctx, campanhaId);
-    if (!combate || !mapa || (paraTv && !naTv)) return { combate: !!combate, naTv, lista: [] };
+    if (!combate || !mapa || (paraTv && !naTv)) return { combate: !!combate, rodando: false, vezDe: [], naTv, lista: [] };
+
+    const criaturas = new Map<string, Doc<"criaturas"> | undefined>();
+    const criaturaDe = async (chave: string | undefined) => {
+      if (!chave) return undefined;
+      if (!criaturas.has(chave)) criaturas.set(chave, await lerCriatura(ctx, campanhaId, chave));
+      return criaturas.get(chave);
+    };
 
     const lista = [];
+    const vezDe: string[] = []; // vazio, para o jogador, é a vez do mestre
     for (const c of await combatentesDe(ctx, combate._id)) {
       // Se o grid mudou e o quadrado não existe mais, ela volta para fora do mapa.
       const posto = c.lugares?.find((l) => l.mapaId === mapa._id);
       const casa = posto && { coluna: posto.coluna, linha: posto.linha };
-      const lugar = casa && casaVale(mapa, gradeDe(mapa), casa) ? casa : null;
       const personagem = c.personagemId && (await ctx.db.get("personagens", c.personagemId));
       const meu = !!personagem && personagem.donoId === usuarioId && !paraTv;
-      if (!mestre && (c.escondido || (!lugar && !meu))) continue;
+      const criatura = await criaturaDe(personagem ? personagem.forma?.criatura : c.criatura);
+      const casas = c.casas ?? casasDoTamanho(criatura?.tamanho);
+      const grade = gradeDe(mapa);
+      // Uma criatura que cresceu perto da borda recua para caber.
+      const lugar =
+        casa && casaVale(mapa, grade, casa)
+          ? casaEm(mapa, grade, centroDa(grade, casa, casas), casas)
+          : null;
       // Até agir, o inimigo à vista aparece sem nome, como na lista do combate.
       const semNome = !mestre && c.tipo === "inimigo" && !conhecido(c);
+      const naVez = combate.estado === "rodando" && c.grupo === combate.vez && !semNome;
+      if (naVez) vezDe.push(personagem ? personagem.nome : c.nome);
+      if (!mestre && (c.escondido || (!lugar && !meu))) continue;
+      const movel = mestre || meu;
+      const caminho = naVez && c.caminho?.rodada === combate.rodada ? c.caminho : undefined;
       lista.push({
         id: c._id,
         nome: personagem ? personagem.nome : semNome ? null : c.nome,
         inimigo: c.tipo === "inimigo",
         grupo: mestre ? c.grupo : null,
         meu,
-        movel: mestre || meu,
+        movel,
+        casas,
         escondido: !!c.escondido,
         caido: personagem ? c.morto || personagem.pvAtual === 0 : c.pv === 0,
-        naVez: combate.estado === "rodando" && c.grupo === combate.vez && !semNome,
+        naVez,
         lugar,
+        caminho: lugar && caminho?.mapaId === mapa._id ? caminho.casas : [],
+        andou: movel ? andado(caminho) : 0,
+        // Só quem pode mover recebe o que diz quanto ainda dá para andar.
+        passo:
+          naVez && movel
+            ? {
+                personagemId: c.personagemId ?? null,
+                // O do animal ou monstro, o maior entre andar e voar. O da ficha é lido na tela.
+                metros: criatura
+                  ? deslocamentoComExaustao(
+                      Math.max(criatura.deslocamento.andar, criatura.deslocamento.voar ?? 0),
+                      personagem ? (personagem.exaustao ?? 0) : 0,
+                    )
+                  : null,
+                parado: estaParado(personagem ? personagem.condicoes : c.condicoes),
+                correu: [c.usou?.acao, c.usou?.bonus].filter((u) => u?.nome === "Correr").length,
+              }
+            : null,
       });
     }
-    return { combate: true, naTv, lista };
+    return { combate: true, rodando: combate.estado === "rodando", vezDe, naTv, lista };
   },
 });
 
-/** O mestre move qualquer uma; o jogador, só a dele, a qualquer momento. Sem casa, ela sai do mapa. */
+/** O mestre mexe em qualquer uma; o jogador, só na dele. */
+async function exigirMiniatura(ctx: QueryCtx, combatenteId: Id<"combatentes">) {
+  const combatente = await ctx.db.get("combatentes", combatenteId);
+  const combate = combatente && (await ctx.db.get("combates", combatente.combateId));
+  if (!combate) throw new ConvexError("Esta miniatura não está mais no combate.");
+  const { papel, usuarioId } = await exigirParticipacao(ctx, combate.campanhaId);
+  if (papel !== "mestre") {
+    const ficha =
+      combatente.personagemId && (await ctx.db.get("personagens", combatente.personagemId));
+    if (!ficha || ficha.donoId !== usuarioId) {
+      throw new ConvexError("Você só pode mover a sua miniatura.");
+    }
+  }
+  return { combatente, combate, papel };
+}
+
+const andado = (caminho: Doc<"combatentes">["caminho"]) =>
+  caminho ? caminho.metros + comprimento(caminho.casas) : 0;
+
+type Lugar = NonNullable<Doc<"combatentes">["lugares"]>[number];
+
+/** Troca o lugar no mapa e mantém os dos outros mapas. */
+function lugaresCom(combatente: Doc<"combatentes">, mapaId: Id<"mapas">, novo?: Lugar) {
+  const outros = (combatente.lugares ?? []).filter((l) => l.mapaId !== mapaId);
+  return [...outros.slice(1 - MAPAS_LEMBRADOS), ...(novo ? [novo] : [])];
+}
+
+/** A qualquer momento, sem travar pela distância. Sem casa, ela sai do mapa. */
 export const moverMiniatura = mutation({
   args: { combatenteId: v.id("combatentes"), mapaId: v.id("mapas"), casa: v.optional(vCasa) },
   handler: async (ctx, { combatenteId, mapaId, casa }) => {
-    const combatente = await ctx.db.get("combatentes", combatenteId);
-    const combate = combatente && (await ctx.db.get("combates", combatente.combateId));
-    if (!combate) throw new ConvexError("Esta miniatura não está mais no combate.");
-    const { papel, usuarioId } = await exigirParticipacao(ctx, combate.campanhaId);
-    if (papel !== "mestre") {
-      const ficha =
-        combatente.personagemId && (await ctx.db.get("personagens", combatente.personagemId));
-      if (!ficha || ficha.donoId !== usuarioId) {
-        throw new ConvexError("Você só pode mover a sua miniatura.");
-      }
-    }
+    const { combatente, combate } = await exigirMiniatura(ctx, combatenteId);
     const campanha = await ctx.db.get("campanhas", combate.campanhaId);
     const mapa = await ctx.db.get("mapas", mapaId);
     if (!mapa || campanha?.mapaNaMesa !== mapaId) {
@@ -222,9 +292,57 @@ export const moverMiniatura = mutation({
     if (casa && !casaVale(mapa, gradeDe(mapa), casa)) {
       throw new ConvexError("Este quadrado fica fora do mapa.");
     }
-    const lugares = (combatente.lugares ?? []).filter((l) => l.mapaId !== mapaId).slice(1 - MAPAS_LEMBRADOS);
-    if (casa) lugares.push({ mapaId, ...casa });
-    await ctx.db.patch("combatentes", combatenteId, { lugares });
+    const antes = combatente.lugares?.find((l) => l.mapaId === mapaId);
+    if (casa && antes?.coluna === casa.coluna && antes.linha === casa.linha) return;
+
+    // Só o que anda no próprio turno conta para o deslocamento.
+    const { rodada } = combate;
+    const deAgora = combatente.caminho?.rodada === rodada ? combatente.caminho : undefined;
+    const noTurno = combate.estado === "rodando" && combate.vez === combatente.grupo;
+    let caminho;
+    if (noTurno && casa && antes) {
+      const neste = deAgora?.mapaId === mapaId && deAgora.casas.length > 0 ? deAgora : undefined;
+      const casas = neste?.casas ?? [{ coluna: antes.coluna, linha: antes.linha }];
+      if (casas.length > PASSOS_LEMBRADOS) {
+        throw new ConvexError("Foram movimentos demais neste turno. Desfaça alguns.");
+      }
+      caminho = { mapaId, rodada, casas: [...casas, casa], metros: neste?.metros ?? andado(deAgora) };
+    } else if (deAgora) {
+      // Colocada de novo, ou movida por outra pessoa: o traço recomeça, e o que andou fica.
+      caminho = { mapaId, rodada, casas: [], metros: andado(deAgora) };
+    }
+    await ctx.db.patch("combatentes", combatenteId, {
+      lugares: lugaresCom(combatente, mapaId, casa && { mapaId, ...casa }),
+      caminho,
+    });
+  },
+});
+
+/** Volta um movimento do turno, e o que ele gastou. */
+export const desfazerMovimento = mutation({
+  args: { combatenteId: v.id("combatentes") },
+  handler: async (ctx, { combatenteId }) => {
+    const { combatente, combate } = await exigirMiniatura(ctx, combatenteId);
+    const { caminho } = combatente;
+    const anterior = caminho?.casas.at(-2);
+    if (!caminho || !anterior || caminho.rodada !== combate.rodada) throw new ConvexError("Não há movimento para desfazer.");
+    await ctx.db.patch("combatentes", combatenteId, {
+      lugares: lugaresCom(combatente, caminho.mapaId, { mapaId: caminho.mapaId, ...anterior }),
+      caminho: { ...caminho, casas: caminho.casas.slice(0, -1) },
+    });
+  },
+});
+
+/** Para o inimigo sem criatura do catálogo, ou para quem mudou de tamanho por magia. */
+export const mudarTamanho = mutation({
+  args: { combatenteId: v.id("combatentes"), casas: v.number() },
+  handler: async (ctx, { combatenteId, casas }) => {
+    const { papel } = await exigirMiniatura(ctx, combatenteId);
+    if (papel !== "mestre") throw new ConvexError("Só o mestre muda o tamanho.");
+    if (!Number.isInteger(casas) || casas < 1 || casas > MAXIMO_DE_CASAS) {
+      throw new ConvexError(`O tamanho vai de 1 a ${MAXIMO_DE_CASAS} quadrados.`);
+    }
+    await ctx.db.patch("combatentes", combatenteId, { casas });
   },
 });
 

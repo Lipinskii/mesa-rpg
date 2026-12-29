@@ -9,7 +9,7 @@ type Vista = { zoom: number; x: number; y: number }
 export const TREMIDA = 6
 
 /** O mapa que dá para arrastar e aproximar. Os filhos são desenhados por cima, nas medidas da imagem. */
-function Visor({ url, nome, medidas, aoTocar, embaixo, children }: {
+function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
   url: string | null
   nome: string
   medidas: Medidas
@@ -17,6 +17,7 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, children }: {
   aoTocar?: (ponto: Ponto) => void
   /** Fica junto dos botões, também com o mapa ampliado. */
   embaixo?: ReactNode
+  botao?: ReactNode
   /** Quando é uma função, recebe quanto da imagem cabe em um ponto da tela. */
   children?: ReactNode | ((ponto: number) => ReactNode)
 }) {
@@ -173,6 +174,7 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, children }: {
         <button type="button" className="discreto" aria-pressed={cheio} onClick={() => setCheio(!cheio)}>
           {cheio ? 'Fechar' : 'Ampliar'}
         </button>
+        {botao}
       </div>
       </div>
     </div>

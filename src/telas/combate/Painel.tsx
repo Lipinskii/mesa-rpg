@@ -55,6 +55,7 @@ function Painel({ meu, rodada, varios, soReacoes }: {
   const criterios = criteriosDaForma(ficha)
   const temporarios = personagem.pvTemporario ?? 0
   const naVez = meu.vez !== null
+  const correu = [meu.usou.acao, meu.usou.bonus].some((u) => u?.nome === 'Correr')
   const de = (gasto: Gasto) => opcoes.filter((o) => o.gasto === gasto)
 
   const secao = (gasto: Gasto, titulo: string) => (
@@ -139,7 +140,7 @@ function Painel({ meu, rodada, varios, soReacoes }: {
               {!impede && (falta.length > 0 ? `Falta: ${juntar(falta)}. ` : 'Você já usou tudo. ')}
               {parado ? 'Não dá para andar.' : `Andar até ${
                 noCorpoDe ? textoDoDeslocamento(noCorpoDe.deslocamento) : nomeDaMedida(numeros.deslocamento.valor)
-              }.`}
+              }${correu ? ', em dobro por ter corrido' : ''}.`}
             </span>
           )}
         </section>

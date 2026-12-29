@@ -32,7 +32,9 @@ body:has(.visor.cheio) { overflow: hidden; }
 
 @media (orientation: landscape) and (max-height: 500px) {
   .visor.cheio { flex-direction: row; }
-  .visor.cheio .visor-lado { flex-shrink: 0; width: 190px; overflow-y: auto; }
+  .visor.cheio .visor-lado { flex-shrink: 0; width: 200px; overflow-y: auto; }
+  .visor.cheio .visor-botoes { order: -1; gap: 6px; }
+  .visor.cheio .visor-botoes button { min-height: 44px; padding: 0 10px; font-size: 16px; }
 }
 .visor-botoes button { padding: 0 13px; min-width: 44px; }
 
@@ -51,6 +53,22 @@ body:has(.visor.cheio) { overflow: hidden; }
 .casa-da-vez { fill: var(--destaque); stroke: #14201D; }
 .casa-marcada { fill: none; stroke: var(--destaque); }
 .casa-marcada.sombra { stroke: #000; }
+
+.caminho { fill: none; stroke: #14201D; stroke-linejoin: round; stroke-opacity: 0.75; }
+.regua line { stroke: var(--destaque); }
+.regua circle { fill: var(--destaque); }
+.regua text {
+  fill: var(--destaque); stroke: #0E1715; stroke-width: 0.3em; paint-order: stroke; stroke-linejoin: round;
+  font-family: 'Alegreya Sans', system-ui, sans-serif; font-weight: 700; text-anchor: middle; dominant-baseline: central;
+}
+.regua.passou line { stroke: var(--aviso); }
+.regua.passou text { fill: var(--aviso); }
+
+.andou { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.andou p { flex: 1 1 160px; min-width: 0; }
+.andou button { min-height: 44px; padding: 0 14px; }
+.tamanho-da-miniatura { display: flex; align-items: center; gap: 8px; }
+.tamanho-da-miniatura select { min-height: 44px; padding: 0 10px; border: 1px solid var(--texto-suave); border-radius: 8px; background: var(--profundo); color: var(--texto); font: inherit; }
 
 .painel-das-miniaturas { display: flex; flex-direction: column; gap: 8px; }
 .fora-do-mapa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
