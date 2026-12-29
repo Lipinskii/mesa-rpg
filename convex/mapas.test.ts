@@ -2,9 +2,12 @@
 import type { Auth } from "convex/server";
 import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { ajusteDaGrade, gradeDoAjuste, gradeVale, linhasDaGrade, quadradosDe } from "./regras/mapa";
+import { ladina } from "./regras/exemplos";
+import {
+  ajusteDaGrade, casaEm, casaVale, centroDa, gradeDe, gradeDoAjuste, gradeVale, linhasDaGrade, quadradosDe, siglaDe,
+} from "./regras/mapa";
 import schema from "./schema";
 
 vi.mock("@convex-dev/auth/server", () => ({
@@ -29,7 +32,7 @@ async function mesa() {
       campanhaId, nome, miniatura: mini, largura: 2400, altura: 1200, arquivoId: arquivoId ?? (await guardar()),
     });
   const existe = (id: Id<"_storage">) => t.run(async (ctx) => (await ctx.db.system.get("_storage", id)) !== null);
-  return { ana, bia, rui, campanhaId, guardar, enviar, existe };
+  return { t, ana, bia, rui, codigo: codigo!, campanhaId, guardar, enviar, existe };
 }
 
 test("o jogador só vê o mapa que está na mesa", async () => {
@@ -114,4 +117,93 @@ test("as contas do grid", () => {
   const { verticais, horizontais } = linhasDaGrade(m, grade);
   expect([verticais[0], verticais.length, horizontais[0], horizontais.length]).toEqual([10, 24, 80, 12]);
   expect(gradeVale(m, grade)).toBe(true);
+});
+
+/** Um combate com a Nim, da Bia, um goblin à vista e um vulto escondido, no mapa da mesa. */
+async function lutando() {
+  const m = await mesa();
+  await m.t.mutation(internal.catalogo.semear, {});
+  const personagemId = await m.bia.mutation(api.personagens.comecar, {});
+  await m.bia.mutation(api.personagens.salvar, { personagemId, mudancas: ladina });
+  await m.bia.mutation(api.personagens.concluir, { personagemId });
+  await m.bia.mutation(api.personagens.ligar, { personagemId, campanhaId: m.campanhaId });
+  await m.rui.mutation(api.campanhas.entrar, { codigo: m.codigo });
+  await m.ana.mutation(api.combate.comecar, { campanhaId: m.campanhaId });
+  const { combate } = (await m.ana.query(api.combate.doMestre, { campanhaId: m.campanhaId }))!;
+  for (const [nome, iniciativa, escondido] of [["Goblin", 20, false], ["Vulto", 1, true]] as const)
+    await m.ana.mutation(api.combate.adicionarInimigos, {
+      combateId: combate._id, nome, quantidade: 1, pv: 7, iniciativa, juntos: true, escondido,
+    });
+  const mapaId = (await m.enviar())!;
+  await m.ana.mutation(api.mapas.porNaMesa, { campanhaId: m.campanhaId, mapaId });
+  const ver = (quem: typeof m.ana, paraTv?: boolean) =>
+    quem.query(api.mapas.miniaturas, { campanhaId: m.campanhaId, paraTv });
+  const { combatentes } = (await m.ana.query(api.combate.doMestre, { campanhaId: m.campanhaId }))!;
+  const id = (comeco: string) => combatentes.find((c) => c.nome.startsWith(comeco))!._id;
+  const por = (quem: typeof m.ana, comeco: string, coluna = 3, linha = 2, em = mapaId) =>
+    quem.mutation(api.mapas.moverMiniatura, { combatenteId: id(comeco), mapaId: em, casa: { coluna, linha } });
+  return { ...m, combate, mapaId, ver, por, id };
+}
+
+test("cada um move o que pode, e o escondido só aparece para o mestre", async () => {
+  const { ana, bia, rui, campanhaId, ver, por, combate } = await lutando();
+  expect((await ver(ana)).lista).toHaveLength(3);
+  expect((await ver(bia)).lista).toMatchObject([{ meu: true, movel: true, lugar: null }]);
+  expect((await ver(rui)).lista).toEqual([]);
+  await por(bia, "Nim");
+  await por(ana, "Goblin", 5);
+  await por(ana, "Vulto", 6);
+  await expect(por(bia, "Goblin")).rejects.toThrow("só pode mover a sua");
+  await expect(por(rui, "Nim")).rejects.toThrow("só pode mover a sua");
+  for (const visto of [await ver(bia), await ver(rui), await ver(ana, true)]) {
+    expect(visto.lista).toHaveLength(2);
+    expect(JSON.stringify(visto)).not.toMatch(/Goblin|Vulto/); // ainda não agiram
+    expect(visto.lista.find((x) => x.inimigo)).toMatchObject({ nome: null, movel: false, grupo: null, naVez: false });
+  }
+  await ana.mutation(api.combate.iniciar, { combateId: combate._id });
+  expect((await ver(bia)).lista.some((x) => x.naVez)).toBe(false); // a vez é do goblin, sem nome
+  const { vez, rodada } = (await ana.query(api.combate.doMestre, { campanhaId }))!.combate;
+  await ana.mutation(api.combate.passar, { combateId: combate._id, vez, rodada });
+  expect((await ver(bia)).lista.find((x) => x.inimigo)).toMatchObject({ nome: "Goblin", movel: false });
+});
+
+test("as miniaturas da TV desligam sem sumir dos celulares", async () => {
+  const { ana, bia, campanhaId, ver, por } = await lutando();
+  await por(bia, "Nim");
+  expect((await ver(ana, true)).lista).toHaveLength(1);
+  await expect(bia.mutation(api.mapas.mostrarNaTv, { campanhaId, ligadas: false })).rejects.toThrow("Só o mestre");
+  await ana.mutation(api.mapas.mostrarNaTv, { campanhaId, ligadas: false });
+  expect(await ver(ana, true)).toMatchObject({ naTv: false, lista: [] });
+  expect((await ver(bia)).lista).toHaveLength(1);
+});
+
+test("cada mapa guarda o seu lugar, dentro da imagem", async () => {
+  const { ana, bia, campanhaId, mapaId, enviar, ver, por, id } = await lutando();
+  for (const [c, l] of [[24, 0], [0, 12], [-1, 0], [1.5, 0]]) await expect(por(ana, "Nim", c, l)).rejects.toThrow("fora do mapa");
+  await por(ana, "Nim", 23, 11);
+  const outro = (await enviar("Outro"))!;
+  await ana.mutation(api.mapas.porNaMesa, { campanhaId, mapaId: outro });
+  await expect(por(bia, "Nim", 1, 1)).rejects.toThrow("mudou");
+  expect((await ver(bia)).lista[0].lugar).toBeNull();
+  await por(bia, "Nim", 1, 1, outro);
+  await ana.mutation(api.mapas.porNaMesa, { campanhaId, mapaId });
+  expect((await ver(bia)).lista[0].lugar).toEqual({ coluna: 23, linha: 11 });
+  await ana.mutation(api.mapas.mudar, { mapaId, nome: "Cripta", grade: { lado: 240, x: 0, y: 0 } });
+  expect((await ver(bia)).lista[0].lugar).toBeNull(); // só há 10 por 5 agora
+  await ana.mutation(api.mapas.mudar, { mapaId, nome: "Cripta" });
+  expect((await ver(bia)).lista[0].lugar).not.toBeNull();
+  await bia.mutation(api.mapas.moverMiniatura, { combatenteId: id("Nim"), mapaId });
+  expect((await ver(bia)).lista[0].lugar).toBeNull();
+});
+
+test("as contas das casas", () => {
+  const m = { largura: 2400, altura: 1200 };
+  const grade = { lado: 100, x: 10, y: -20 };
+  expect(casaEm(m, grade, { x: 115, y: 85 })).toEqual({ coluna: 1, linha: 1 });
+  expect(casaEm(m, grade, { x: -500, y: 9999 })).toEqual({ coluna: 0, linha: 11 });
+  expect(centroDa(grade, { coluna: 1, linha: 1 })).toEqual({ x: 160, y: 130 });
+  expect(casaVale(m, grade, { coluna: 23, linha: 11 })).toBe(true);
+  expect(casaVale(m, grade, { coluna: 24, linha: 0 })).toBe(false);
+  expect(gradeDe(m).lado).toBe(100);
+  expect(["Goblin 12", "Nim", "Lobo atroz 3", "Élfico"].map(siglaDe)).toEqual(["G12", "Ni", "L3", "Él"]);
 });

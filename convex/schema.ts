@@ -32,6 +32,7 @@ export default defineSchema({
     mestreId: v.id("users"),
     codigo: v.string(),
     mapaNaMesa: v.optional(v.id("mapas")), // o que aparece na TV e nos celulares
+    miniaturasNaTv: v.optional(v.boolean()), // sem valor, ligadas
   }).index("por_codigo", ["codigo"]),
 
   participacoes: defineTable({

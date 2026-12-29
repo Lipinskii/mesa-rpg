@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { vLugar } from "./mapa";
 import { vForma } from "./personagem";
 
 /** O que foi feito no turno, com o que gastou, para dar para desfazer. */
@@ -50,6 +51,7 @@ export const camposDoCombatente = {
   escondido: v.optional(v.boolean()),
   agiuNa: v.optional(v.number()), // a última rodada em que terminou o turno
   apareceu: v.optional(v.boolean()), // os jogadores já viram agir
+  lugares: v.optional(v.array(vLugar)), // a miniatura, um por mapa
 };
 
 export const vCombatente = v.object(camposDoCombatente);

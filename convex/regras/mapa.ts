@@ -43,3 +43,38 @@ export function linhasDaGrade({ largura, altura }: Medidas, { lado, x, y }: Grad
   };
   return { verticais: ate(x, largura), horizontais: ate(y, altura) };
 }
+
+export type Casa = { coluna: number; linha: number };
+export type Ponto = { x: number; y: number };
+
+/** Sem grid ajustado, as miniaturas usam quadrados de um tamanho estimado. */
+export const gradeDe = (mapa: Medidas & { grade?: Grade }): Grade =>
+  mapa.grade ?? { lado: Math.max(mapa.largura, mapa.altura) / 24, x: 0, y: 0 };
+
+export const centroDa = ({ lado, x, y }: Grade, { coluna, linha }: Casa): Ponto => ({
+  x: x + (coluna + 0.5) * lado,
+  y: y + (linha + 0.5) * lado,
+});
+
+/** O quadrado mais perto do ponto, sempre com o centro dentro da imagem. */
+export function casaEm({ largura, altura }: Medidas, { lado, x, y }: Grade, ponto: Ponto): Casa {
+  const eixo = (inicio: number, total: number, onde: number) => {
+    const primeira = Math.ceil(-inicio / lado - 0.5);
+    const ultima = Math.max(primeira, Math.ceil((total - inicio) / lado - 0.5) - 1);
+    const casa = Math.min(ultima, Math.max(primeira, Math.floor((onde - inicio) / lado)));
+    return casa || 0; // sem -0
+  };
+  return { coluna: eixo(x, largura, ponto.x), linha: eixo(y, altura, ponto.y) };
+}
+
+export function casaVale(medidas: Medidas, grade: Grade, casa: Casa) {
+  if (!Number.isInteger(casa.coluna) || !Number.isInteger(casa.linha)) return false;
+  const perto = casaEm(medidas, grade, centroDa(grade, casa));
+  return perto.coluna === casa.coluna && perto.linha === casa.linha;
+}
+
+/** O que cabe na miniatura: "Goblin 12" vira "G12" e "Nim", "Ni". */
+export function siglaDe(nome: string) {
+  const [, letra, numero] = /^(.).*? (\d{1,3})$/u.exec(nome) ?? [];
+  return numero ? letra.toUpperCase() + numero : [...nome].slice(0, 2).join("");
+}

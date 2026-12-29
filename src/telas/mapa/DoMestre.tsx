@@ -6,12 +6,14 @@ import { quadradosDe } from '../../../convex/regras/mapa'
 import { useTentar } from '../combate/useTentar'
 import AjustarMapa from './AjustarMapa'
 import EnviarMapa from './EnviarMapa'
-import Visor from './Visor'
+import MapaDaMesa from './MapaDaMesa'
 
 /** O mestre escolhe o que vai para a mesa e cuida dos mapas guardados. */
 function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   const mapas = useQuery(api.mapas.listar, { campanhaId })
   const daMesa = useQuery(api.mapas.daMesa, { campanhaId })
+  const miniaturas = useQuery(api.mapas.miniaturas, { campanhaId })
+  const mostrarNaTv = useMutation(api.mapas.mostrarNaTv)
   const porNaMesa = useMutation(api.mapas.porNaMesa)
   const apagar = useMutation(api.mapas.apagar)
   const [ajustando, setAjustando] = useState<Id<'mapas'> | null>(null)
@@ -29,9 +31,20 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
         <section className="cartao">
           <span className="suave">Na mesa agora</span>
           <h2>{daMesa.nome}</h2>
-          <Visor key={daMesa._id} url={daMesa.url} nome={daMesa.nome} medidas={daMesa} />
+          <label className="marcar">
+            <input
+              type="checkbox"
+              checked={miniaturas?.naTv ?? true}
+              onChange={(e) => tentar(() => mostrarNaTv({ campanhaId, ligadas: e.target.checked }))}
+            />
+            Mostrar as miniaturas na TV
+          </label>
+          <MapaDaMesa key={daMesa._id} campanhaId={campanhaId} mapa={daMesa} mestre />
+          {miniaturas && !miniaturas.combate && (
+            <p className="suave dica">As miniaturas aparecem quando há um combate aberto.</p>
+          )}
           <button type="button" className="discreto" onClick={() => tentar(() => porNaMesa({ campanhaId }))}>
-            Tirar da mesa
+            Parar de mostrar o mapa
           </button>
         </section>
       ) : <p>Nenhum mapa na mesa. Os jogadores só veem o mapa depois que você mostrar.</p>}

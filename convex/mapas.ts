@@ -3,11 +3,14 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { vGrade } from "./dados/mapa";
+import { combateDa, combatentesDe } from "./apoioDoCombate";
+import { vCasa, vGrade } from "./dados/mapa";
 import { exigirParticipacao } from "./permissoes";
-import { BYTES_MAXIMOS, MAXIMO_DE_MAPAS, gradeVale } from "./regras/mapa";
+import { conhecido } from "./regras/combate";
+import { BYTES_MAXIMOS, MAXIMO_DE_MAPAS, casaVale, gradeDe, gradeVale } from "./regras/mapa";
 
 const MINIATURA_MAXIMA = 30_000;
+const MAPAS_LEMBRADOS = 10; // por miniatura
 
 async function exigirMestre(ctx: QueryCtx, campanhaId: Id<"campanhas">) {
   const { papel } = await exigirParticipacao(ctx, campanhaId);
@@ -150,5 +153,85 @@ export const apagar = mutation({
     }
     await ctx.storage.delete(mapa.arquivoId);
     await ctx.db.delete("mapas", mapaId);
+  },
+});
+
+/**
+ * As miniaturas de quem está no combate, no mapa da mesa. A TV recebe o mesmo que um
+ * jogador, mesmo com a conta do mestre, para não mostrar os escondidos.
+ */
+export const miniaturas = query({
+  args: { campanhaId: v.id("campanhas"), paraTv: v.optional(v.boolean()) },
+  handler: async (ctx, { campanhaId, paraTv }) => {
+    const { papel, usuarioId } = await exigirParticipacao(ctx, campanhaId);
+    const mestre = papel === "mestre" && !paraTv;
+    const campanha = await ctx.db.get("campanhas", campanhaId);
+    const mapa = campanha?.mapaNaMesa && (await ctx.db.get("mapas", campanha.mapaNaMesa));
+    const naTv = campanha?.miniaturasNaTv ?? true;
+    const combate = await combateDa(ctx, campanhaId);
+    if (!combate || !mapa || (paraTv && !naTv)) return { combate: !!combate, naTv, lista: [] };
+
+    const lista = [];
+    for (const c of await combatentesDe(ctx, combate._id)) {
+      // Se o grid mudou e o quadrado não existe mais, ela volta para fora do mapa.
+      const posto = c.lugares?.find((l) => l.mapaId === mapa._id);
+      const casa = posto && { coluna: posto.coluna, linha: posto.linha };
+      const lugar = casa && casaVale(mapa, gradeDe(mapa), casa) ? casa : null;
+      const personagem = c.personagemId && (await ctx.db.get("personagens", c.personagemId));
+      const meu = !!personagem && personagem.donoId === usuarioId && !paraTv;
+      if (!mestre && (c.escondido || (!lugar && !meu))) continue;
+      // Até agir, o inimigo à vista aparece sem nome, como na lista do combate.
+      const semNome = !mestre && c.tipo === "inimigo" && !conhecido(c);
+      lista.push({
+        id: c._id,
+        nome: personagem ? personagem.nome : semNome ? null : c.nome,
+        inimigo: c.tipo === "inimigo",
+        grupo: mestre ? c.grupo : null,
+        meu,
+        movel: mestre || meu,
+        escondido: !!c.escondido,
+        caido: personagem ? c.morto || personagem.pvAtual === 0 : c.pv === 0,
+        naVez: combate.estado === "rodando" && c.grupo === combate.vez && !semNome,
+        lugar,
+      });
+    }
+    return { combate: true, naTv, lista };
+  },
+});
+
+/** O mestre move qualquer uma; o jogador, só a dele, a qualquer momento. Sem casa, ela sai do mapa. */
+export const moverMiniatura = mutation({
+  args: { combatenteId: v.id("combatentes"), mapaId: v.id("mapas"), casa: v.optional(vCasa) },
+  handler: async (ctx, { combatenteId, mapaId, casa }) => {
+    const combatente = await ctx.db.get("combatentes", combatenteId);
+    const combate = combatente && (await ctx.db.get("combates", combatente.combateId));
+    if (!combate) throw new ConvexError("Esta miniatura não está mais no combate.");
+    const { papel, usuarioId } = await exigirParticipacao(ctx, combate.campanhaId);
+    if (papel !== "mestre") {
+      const ficha =
+        combatente.personagemId && (await ctx.db.get("personagens", combatente.personagemId));
+      if (!ficha || ficha.donoId !== usuarioId) {
+        throw new ConvexError("Você só pode mover a sua miniatura.");
+      }
+    }
+    const campanha = await ctx.db.get("campanhas", combate.campanhaId);
+    const mapa = await ctx.db.get("mapas", mapaId);
+    if (!mapa || campanha?.mapaNaMesa !== mapaId) {
+      throw new ConvexError("O mapa da mesa mudou. Confira antes de mover.");
+    }
+    if (casa && !casaVale(mapa, gradeDe(mapa), casa)) {
+      throw new ConvexError("Este quadrado fica fora do mapa.");
+    }
+    const lugares = (combatente.lugares ?? []).filter((l) => l.mapaId !== mapaId).slice(1 - MAPAS_LEMBRADOS);
+    if (casa) lugares.push({ mapaId, ...casa });
+    await ctx.db.patch("combatentes", combatenteId, { lugares });
+  },
+});
+
+export const mostrarNaTv = mutation({
+  args: { campanhaId: v.id("campanhas"), ligadas: v.boolean() },
+  handler: async (ctx, { campanhaId, ligadas }) => {
+    await exigirMestre(ctx, campanhaId);
+    await ctx.db.patch("campanhas", campanhaId, { miniaturasNaTv: ligadas });
   },
 });

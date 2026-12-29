@@ -4,6 +4,8 @@ import { Link, useParams } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../../erros'
+import { gradeDe } from '../../../convex/regras/mapa'
+import Camada from './Camada'
 import './mapa.css'
 
 /** Pede para a tela não apagar enquanto o mapa está aberto. Nem todo aparelho deixa. */
@@ -33,6 +35,7 @@ function useTelaAcesa() {
 function Tv() {
   const { id = '' } = useParams()
   const mapa = useQuery({ query: api.mapas.daMesa, args: { campanhaId: id as Id<'campanhas'> } })
+  const miniaturas = useQuery({ query: api.mapas.miniaturas, args: { campanhaId: id as Id<'campanhas'>, paraTv: true } })
   const [cheia, setCheia] = useState(false)
   useTelaAcesa()
 
@@ -48,7 +51,12 @@ function Tv() {
         <p className="aviso" role="alert">{mensagemDeErro(mapa.error)} <Link to="/">Voltar para o início</Link></p>
       )}
       {mapa.status === 'success' && (mapa.data?.url
-        ? <img src={mapa.data.url} alt={`Mapa: ${mapa.data.nome}`} />
+        ? (
+          <svg viewBox={`0 0 ${mapa.data.largura} ${mapa.data.altura}`} role="img" aria-label={`Mapa: ${mapa.data.nome}`}>
+            <image href={mapa.data.url} width={mapa.data.largura} height={mapa.data.altura} />
+            {miniaturas.status === 'success' && <Camada lista={miniaturas.data.lista} grade={gradeDe(mapa.data)} />}
+          </svg>
+        )
         : <p>Nenhum mapa na mesa.</p>)}
       {!cheia && mapa.status === 'success' && document.fullscreenEnabled && (
         <button type="button" onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}>Tela cheia</button>

@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
-import type { Medidas } from '../../../convex/regras/mapa'
+import type { Medidas, Ponto } from '../../../convex/regras/mapa'
 
 const ZOOM_MAXIMO = 10
 
 type Vista = { zoom: number; x: number; y: number }
-type Ponto = { x: number; y: number }
+/** Até aqui, em pontos da tela, um dedo que tremeu ainda é um toque. */
+export const TREMIDA = 6
 
 /** O mapa que dá para arrastar e aproximar. Os filhos são desenhados por cima, nas medidas da imagem. */
-function Visor({ url, nome, medidas, children }: {
+function Visor({ url, nome, medidas, aoTocar, embaixo, children }: {
   url: string | null
   nome: string
   medidas: Medidas
-  children?: ReactNode
+  /** Um toque no mapa, nas medidas da imagem. */
+  aoTocar?: (ponto: Ponto) => void
+  /** Fica junto dos botões, também com o mapa ampliado. */
+  embaixo?: ReactNode
+  /** Quando é uma função, recebe quanto da imagem cabe em um ponto da tela. */
+  children?: ReactNode | ((ponto: number) => ReactNode)
 }) {
   const caixa = useRef<HTMLDivElement>(null)
   const dedos = useRef(new Map<number, Ponto>())
+  const toque = useRef<Ponto | null>(null) // some quando vira arrasto
+  const naMiniatura = useRef(false) // um dedo só, em cima de uma: o mapa fica parado
   const [area, setArea] = useState({ largura: 0, altura: 0 })
   const [vista, setVista] = useState<Vista>({ zoom: 1, x: 0, y: 0 })
   const [falhou, setFalhou] = useState(false)
@@ -65,11 +73,14 @@ function Visor({ url, nome, medidas, children }: {
     return () => alvo.removeEventListener('wheel', rodar)
   })
 
-  // Com o mapa inteiro à vista, um dedo rola a página. Dois dedos são sempre do mapa.
+  // Com o mapa inteiro à vista, um dedo rola a página. Dois dedos, ou um na miniatura, são do mapa.
   useEffect(() => {
     const alvo = caixa.current
     if (!alvo) return
-    const doisDedos = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault() }
+    const doisDedos = (e: TouchEvent) => {
+      const pegou = e.target instanceof Element && e.target.closest('.movel')
+      if ((e.touches.length > 1 || pegou) && e.cancelable) e.preventDefault()
+    }
     alvo.addEventListener('touchstart', doisDedos, { passive: false })
     alvo.addEventListener('touchmove', doisDedos, { passive: false })
     return () => {
@@ -93,6 +104,8 @@ function Visor({ url, nome, medidas, children }: {
   function descer(e: PointerEvent) {
     caixa.current!.setPointerCapture(e.pointerId)
     dedos.current.set(e.pointerId, local(e))
+    naMiniatura.current = dedos.current.size === 1 && e.target instanceof Element && !!e.target.closest('.movel')
+    toque.current = dedos.current.size === 1 && !naMiniatura.current ? local(e) : null
   }
 
   function mexer(e: PointerEvent) {
@@ -101,6 +114,8 @@ function Visor({ url, nome, medidas, children }: {
     const agora = local(e)
     const outro = [...dedos.current].find(([id]) => id !== e.pointerId)?.[1]
     dedos.current.set(e.pointerId, agora)
+    if (toque.current && Math.hypot(agora.x - toque.current.x, agora.y - toque.current.y) > TREMIDA) toque.current = null
+    if (naMiniatura.current) return
     if (!outro) {
       aproximar(1, agora, { x: agora.x - antes.x, y: agora.y - antes.y })
       return
@@ -113,8 +128,16 @@ function Visor({ url, nome, medidas, children }: {
     )
   }
 
-  const soltar = (e: PointerEvent) => dedos.current.delete(e.pointerId)
   const { zoom, x, y } = dentro(vista)
+
+  function soltar(e: PointerEvent) {
+    const em = toque.current
+    dedos.current.delete(e.pointerId)
+    toque.current = null
+    if (!em || e.type !== 'pointerup' || !inteiro) return
+    const ponto = { x: (em.x - x) / (inteiro * zoom), y: (em.y - y) / (inteiro * zoom) }
+    if (ponto.x >= 0 && ponto.y >= 0 && ponto.x <= medidas.largura && ponto.y <= medidas.altura) aoTocar?.(ponto)
+  }
 
   return (
     <div className={cheio ? 'visor cheio' : 'visor'}>
@@ -135,10 +158,14 @@ function Visor({ url, nome, medidas, children }: {
           style={{ width: base.largura * zoom, height: base.altura * zoom, transform: `translate(${x}px, ${y}px)` }}
         >
           {url && !falhou && <img src={url} alt={`Mapa: ${nome}`} draggable={false} onError={() => setFalhou(true)} />}
-          <svg viewBox={`0 0 ${medidas.largura} ${medidas.altura}`} aria-hidden="true">{children}</svg>
+          <svg viewBox={`0 0 ${medidas.largura} ${medidas.altura}`} aria-hidden="true">
+            {typeof children === 'function' ? inteiro > 0 && children(1 / (inteiro * zoom)) : children}
+          </svg>
         </div>
         {(falhou || !url) && <p className="aviso visor-erro" role="alert">A imagem do mapa não abriu. Confira a internet e recarregue a página.</p>}
       </div>
+      <div className="visor-lado">
+      {embaixo}
       <div className="visor-botoes">
         <button type="button" className="discreto" aria-label="Afastar" onClick={() => aproximar(1 / 1.5)}>−</button>
         <button type="button" className="discreto" aria-label="Aproximar" onClick={() => aproximar(1.5)}>+</button>
@@ -146,6 +173,7 @@ function Visor({ url, nome, medidas, children }: {
         <button type="button" className="discreto" aria-pressed={cheio} onClick={() => setCheio(!cheio)}>
           {cheio ? 'Fechar' : 'Ampliar'}
         </button>
+      </div>
       </div>
     </div>
   )

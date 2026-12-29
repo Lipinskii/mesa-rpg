@@ -4,7 +4,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../../erros'
 import DoMestre from './DoMestre'
-import Visor from './Visor'
+import MapaDaMesa from './MapaDaMesa'
 import '../combate/combate.css'
 import './mapa.css'
 
@@ -22,7 +22,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   return (
     <>
       <h1>{mapa.data.nome}</h1>
-      <Visor key={mapa.data._id} url={mapa.data.url} nome={mapa.data.nome} medidas={mapa.data} />
+      <MapaDaMesa key={mapa.data._id} campanhaId={campanhaId} mapa={mapa.data} />
       <p className="suave dica">Use dois dedos para aproximar e arraste para andar pelo mapa. “Ampliar” ocupa a tela toda.</p>
     </>
   )
