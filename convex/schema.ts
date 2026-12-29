@@ -1,3 +1,4 @@
+import { vGrade } from "./dados/mapa";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { camposDoCombatente } from "./dados/combate";
@@ -30,6 +31,7 @@ export default defineSchema({
     nome: v.string(),
     mestreId: v.id("users"),
     codigo: v.string(),
+    mapaNaMesa: v.optional(v.id("mapas")), // o que aparece na TV e nos celulares
   }).index("por_codigo", ["codigo"]),
 
   participacoes: defineTable({
@@ -208,4 +210,16 @@ export default defineSchema({
   combatentes: defineTable(camposDoCombatente)
     .index("por_combate", ["combateId"])
     .index("por_personagem", ["personagemId"]),
+
+  mapas: defineTable({
+    campanhaId: v.id("campanhas"),
+    nome: v.string(),
+    arquivoId: v.id("_storage"),
+    miniatura: v.string(), // uma imagem bem pequena, para a lista não baixar os mapas
+    largura: v.number(), // em pontos da imagem, como a altura e o grid
+    altura: v.number(),
+    grade: v.optional(vGrade),
+  })
+    .index("por_campanha", ["campanhaId"])
+    .index("por_arquivo", ["arquivoId"]),
 });

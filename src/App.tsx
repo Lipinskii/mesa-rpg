@@ -6,10 +6,11 @@ import Campanha from './telas/Campanha'
 import Campanhas from './telas/Campanhas'
 import Creditos from './telas/Creditos'
 import Combate from './telas/combate/Combate'
-import Mapa from './telas/combate/Mapa'
 import Personagem from './telas/criacao/Criacao'
 import Criaturas from './telas/criaturas/Criaturas'
 import Entrar from './telas/Entrar'
+import Mapa from './telas/mapa/Mapa'
+import Tv from './telas/mapa/Tv'
 import MeusPersonagens from './telas/MeusPersonagens'
 import TrocarSenha from './telas/TrocarSenha'
 
@@ -32,8 +33,8 @@ function App() {
     )
   }
 
-  return (
-    <BrowserRouter>
+  const comum = (
+    <>
       <header>
         <span>{`Olá, ${eu.nome}!`}</span>
         <button className="discreto" onClick={() => signOut()}>Sair</button>
@@ -61,6 +62,18 @@ function App() {
           {eu.entraComSenha && <Link to="/senha">Trocar senha</Link>}
           <Link to="/creditos">Créditos</Link>
         </footer>
+      )}
+    </>
+  )
+
+  // Na TV aparece só o mapa, sem o topo e o rodapé.
+  return (
+    <BrowserRouter>
+      {eu.senhaProvisoria ? comum : (
+        <Routes>
+          <Route path="/campanha/:id/tv" element={<Tv />} />
+          <Route path="*" element={comum} />
+        </Routes>
       )}
     </BrowserRouter>
   )

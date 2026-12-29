@@ -7,6 +7,7 @@ import { mensagemDeErro } from '../erros'
 import AvisoDeCombate from './combate/AvisoDeCombate'
 import ModoCombate from './combate/ModoCombate'
 import { FichasParaOMestre, Grupo } from './FichasDaCampanha'
+import AvisoDeMapa from './mapa/AvisoDeMapa'
 import PersonagensNaCampanha from './PersonagensNaCampanha'
 
 function Campanha() {
@@ -71,6 +72,9 @@ function Campanha() {
       {papel === 'mestre' && (
         <Link to={`/campanha/${id}/criaturas`} className="botao">Animais e monstros</Link>
       )}
+      {papel === 'mestre'
+        ? <Link to={`/campanha/${id}/mapa`} className="botao">Mapas de combate</Link>
+        : <AvisoDeMapa campanhaId={id as Id<'campanhas'>} />}
 
       {papel === 'mestre' && <FichasParaOMestre campanhaId={id as Id<'campanhas'>} />}
 
