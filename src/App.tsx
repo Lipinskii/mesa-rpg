@@ -7,7 +7,7 @@ import Campanhas from './telas/Campanhas'
 import Creditos from './telas/Creditos'
 import Combate from './telas/combate/Combate'
 import Personagem from './telas/criacao/Criacao'
-import Criaturas from './telas/criaturas/Criaturas'
+import { CatalogoDaCampanha, CatalogoDosLivros } from './telas/catalogo/Catalogo'
 import Documentos from './telas/documentos/Documentos'
 import Entrar from './telas/Entrar'
 import Mapa from './telas/mapa/Mapa'
@@ -47,7 +47,8 @@ function App() {
             <Route path="/personagem/:id" element={<Personagem />} />
             <Route path="/campanha/:id" element={<Campanha />} />
             <Route path="/campanha/:id/combate" element={<Combate />} />
-            <Route path="/campanha/:id/criaturas" element={<Criaturas />} />
+            <Route path="/campanha/:id/catalogo/:tipo?" element={<CatalogoDaCampanha />} />
+            <Route path="/catalogo/:tipo?" element={<CatalogoDosLivros />} />
             <Route path="/campanha/:id/mapa" element={<Mapa />} />
             <Route path="/campanha/:id/documentos/:documentoId?" element={<Documentos />} />
             {eu.entraComSenha && <Route path="/senha" element={<TrocarSenha />} />}
@@ -61,6 +62,7 @@ function App() {
       </main>
       {!eu.senhaProvisoria && (
         <footer>
+          {eu.cuidaDoCatalogo && <Link to="/catalogo">Catálogo dos livros</Link>}
           {eu.entraComSenha && <Link to="/senha">Trocar senha</Link>}
           <Link to="/creditos">Créditos</Link>
         </footer>

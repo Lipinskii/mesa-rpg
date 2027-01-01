@@ -5,6 +5,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
 import { tirarPersonagem } from "./apoioDoCombate";
+import { lerPropria } from "./apoioDoConteudo";
 import { lerCatalogo } from "./catalogo";
 import { vMudancas } from "./dados/personagem";
 import {
@@ -18,11 +19,14 @@ import { abrirPacotes, montarFicha } from "./regras/ficha";
 import { primeirosEmUso } from "./regras/mesa";
 
 export const comecar = mutation({
-  args: {},
-  handler: async (ctx) => {
+  // Já na campanha, o conteúdo próprio dela aparece desde a primeira etapa.
+  args: { campanhaId: v.optional(v.id("campanhas")) },
+  handler: async (ctx, { campanhaId }) => {
     const donoId = await exigirUsuario(ctx);
+    if (campanhaId) await exigirParticipacao(ctx, campanhaId);
     return await ctx.db.insert("personagens", {
       donoId,
+      campanhaId,
       estado: "rascunho",
       nome: "",
       nivel: 1,
@@ -69,6 +73,8 @@ async function nomeNoCatalogo(
   personagem: Doc<"personagens">,
 ): Promise<string | null> {
   if (!chave) return null;
+  const propria = await lerPropria(ctx, tabela, chave);
+  if (propria) return propria.nome;
   for (const campanhaId of [undefined, personagem.campanhaId]) {
     const linha = await ctx.db
       .query(tabela)
@@ -140,7 +146,7 @@ export const concluir = mutation({
     const personagem = await exigirPersonagem(ctx, personagemId);
     if (personagem.estado === "pronto") return; // segundo toque no botão
 
-    const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+    const catalogo = await lerCatalogo(ctx, personagem);
     const ficha = montarFicha(personagem, catalogo);
     if (ficha.pendencias.length > 0) {
       throw new ConvexError(`Ainda não dá para concluir. ${ficha.pendencias[0].motivo}`);
@@ -153,6 +159,7 @@ export const concluir = mutation({
         item,
         quantidade,
         emUso: emUso.has(item),
+        bonus: catalogo.itens.find((i) => i.chave === item)?.magico,
       });
     }
 

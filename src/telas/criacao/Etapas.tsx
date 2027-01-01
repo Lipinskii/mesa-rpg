@@ -191,10 +191,12 @@ function EscolherUm(props: {
 export function EtapaRaca(props: PropsDaEtapa) {
   const { ficha, catalogo, salvar } = props
   const principais = catalogo.racas
-    .filter((r) => !r.racaMae)
+    .filter((r) => !r.racaMae && (!r.arquivado || [ficha.raca?.chave, ficha.raca?.racaMae].includes(r.chave)))
     .sort((a, b) => a.nome.localeCompare(b.nome))
   const principal = ficha.racaMae ?? ficha.raca
-  const subRacas = catalogo.racas.filter((r) => principal && r.racaMae === principal.chave)
+  const subRacas = catalogo.racas.filter(
+    (r) => principal && r.racaMae === principal.chave && (!r.arquivado || r.chave === ficha.raca?.chave),
+  )
 
   return (
     <>
@@ -229,7 +231,8 @@ export function EtapaClasse(props: PropsDaEtapa) {
   const { escolhas, ficha, catalogo, salvar } = props
   const { classe } = ficha
   const dado = classe?.dadoDeVida ?? 8
-  const classes = [...catalogo.classes]
+  const classes = catalogo.classes
+    .filter((c) => !c.arquivado || c.chave === classe?.chave)
     .sort((a, b) => a.nome.localeCompare(b.nome))
     .map(({ chave, nome, resumo, dadoDeVida }) => ({
       chave,
@@ -456,7 +459,7 @@ export function EtapaPericias(props: PropsDaEtapa) {
   const { escolhas, ficha, catalogo, salvar } = props
   const personalizado = ficha.antecedente && ficha.antecedente.ouro === undefined
   // O personalizado fica por último, e os outros em ordem.
-  const antecedentes = [...catalogo.antecedentes].sort(
+  const antecedentes = catalogo.antecedentes.filter((a) => !a.arquivado || a.chave === ficha.antecedente?.chave).sort(
     (a, b) =>
       Number(a.ouro === undefined) - Number(b.ouro === undefined) || a.nome.localeCompare(b.nome),
   )

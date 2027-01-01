@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api } from '../../convex/_generated/api'
 import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
@@ -10,6 +10,8 @@ function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) 
   const personagens = useQuery(api.personagens.meus)
   const ligar = useMutation(api.personagens.ligar)
   const desligar = useMutation(api.personagens.desligar)
+  const comecar = useMutation(api.personagens.comecar)
+  const irPara = useNavigate()
   const [erro, setErro] = useState('')
 
   if (!personagens) return null
@@ -31,7 +33,7 @@ function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) 
       <h2>Meus personagens aqui</h2>
       {aqui.length === 0 && (
         <p className="suave">
-          Nenhum ainda. {livres.length === 0 && <Link to="/">Crie um na tela inicial.</Link>}
+          Nenhum ainda.
         </p>
       )}
       {aqui.map((p) => (
@@ -39,7 +41,11 @@ function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) 
           <Link to={`/personagem/${p.id}`}><strong>{nomeDe(p)}</strong></Link>
           <span className="suave">O mestre também tem acesso a esta ficha.</span>
           {p.estado === 'rascunho' && <span className="aviso">Rascunho, ainda não concluído.</span>}
-          <button className="discreto" onClick={() => tentar(desligar({ personagemId: p.id }))}>
+          <button className="discreto" onClick={() => {
+            if (window.confirm(`Tirar ${nomeDe(p)} desta campanha? A ficha continua com você, e dá para trazer de volta.`)) {
+              void tentar(desligar({ personagemId: p.id }))
+            }
+          }}>
             Tirar da campanha
           </button>
         </section>
@@ -53,6 +59,12 @@ function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) 
           </button>
         </section>
       ))}
+      <button
+        className="discreto"
+        onClick={() => tentar(comecar({ campanhaId }).then((id) => irPara(`/personagem/${id}`)))}
+      >
+        Criar personagem para esta campanha
+      </button>
       {erro && <p className="aviso" role="alert">{erro}</p>}
     </>
   )

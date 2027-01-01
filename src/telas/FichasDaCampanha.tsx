@@ -8,11 +8,12 @@ import { numerosDaMesa } from '../../convex/regras/mesa'
 import Lapis from './ficha/Lapis'
 import Triangulo from './ficha/Triangulo'
 import { ESTADOS } from './estados'
+import { useCatalogo } from './useCatalogo'
 
 /** O que o mestre vê: vida, CA e percepção passiva de todos, ao vivo. */
 export function FichasParaOMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   const fichas = useQuery(api.fichas.daCampanha, { campanhaId })
-  const catalogo = useQuery(api.catalogo.paraCriacao, { campanhaId })
+  const catalogo = useCatalogo({ campanhaId, grupo: true })
   if (!fichas || !catalogo) return <p>Carregando…</p>
 
   return (

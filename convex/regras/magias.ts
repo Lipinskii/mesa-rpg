@@ -2,7 +2,7 @@
 import type { Doc } from "../_generated/dataModel";
 import { explicarAjustes, somarAjustes } from "./ajustes";
 import type { Atributos } from "./atributos";
-import { ATRIBUTO_DA_LISTA, categoriasDentroDe } from "./ficha";
+import { categoriasDentroDe } from "./ficha";
 import type { Catalogo, FichaMontada } from "./ficha";
 import type { Ataque } from "./mesa";
 import { comSinal, juntar, nomeDoAtributo, nomeDoDano, somarNoDado } from "./textos";
@@ -160,11 +160,11 @@ export function atributoDaMagia(
   const escolha = ficha.escolhas.find(
     (e) => (e.tipo === "truque" || e.tipo === "magia") && e.origem === guardada.fonte && e.validas.includes(magia.chave),
   );
-  if (escolha?.classe) return ATRIBUTO_DA_LISTA[escolha.classe];
+  if (escolha?.classe) return ficha.atributoDaLista(escolha.classe);
   if (daClasse && (magia.classes.includes(ficha.conjuracao!.daLista) || guardada.preparada !== "sempre")) {
     return daClasse;
   }
-  return daClasse ?? ATRIBUTO_DA_LISTA[magia.classes[0]] ?? "inteligencia";
+  return daClasse ?? ficha.atributoDaLista(magia.classes[0] ?? "");
 }
 
 /** Truques que atacam, para ficarem junto dos ataques com armas. */

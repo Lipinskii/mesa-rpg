@@ -16,7 +16,7 @@ export const descansar = mutation({
   },
   handler: async (ctx, { personagemId, ...pedido }) => {
     const personagem = await exigirPronta(ctx, personagemId);
-    const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+    const catalogo = await lerCatalogo(ctx, personagem);
     const { problema, depois } = calcularDescanso(
       personagem,
       await habilidadesDe(ctx, personagem._id),

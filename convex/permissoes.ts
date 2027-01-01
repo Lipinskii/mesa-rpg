@@ -28,6 +28,22 @@ export async function exigirParticipacao(
   return participacao;
 }
 
+/** Quem cadastra o conteúdo dos livros. A marca se põe com contas:cuidarDoCatalogo. */
+export async function exigirQuemCuida(ctx: QueryCtx): Promise<Id<"users">> {
+  const id = await exigirUsuario(ctx);
+  if (!(await ctx.db.get("users", id))?.cuidaDoCatalogo) {
+    throw new ConvexError("Só quem cuida do catálogo dos livros pode fazer isso.");
+  }
+  return id;
+}
+
+/** Com campanha, o mestre dela. Sem campanha, quem cuida do catálogo dos livros. */
+export async function exigirQuemCadastra(ctx: QueryCtx, campanhaId: Id<"campanhas"> | undefined) {
+  if (!campanhaId) return void (await exigirQuemCuida(ctx));
+  const { papel } = await exigirParticipacao(ctx, campanhaId);
+  if (papel !== "mestre") throw new ConvexError("Só o mestre cadastra conteúdo na campanha.");
+}
+
 const FICHA_NEGADA = "Esta ficha não existe ou não é sua.";
 
 /** A ficha, para o dono ou para o mestre da campanha à qual ela está ligada. */

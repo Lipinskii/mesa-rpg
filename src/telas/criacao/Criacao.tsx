@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQuery_experimental } from 'convex/react'
+import { useMutation, useQuery_experimental } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api } from '../../../convex/_generated/api'
@@ -18,6 +18,8 @@ import {
   EtapaRevisao,
 } from './Etapas'
 import Ficha from '../ficha/Ficha'
+import { useCatalogo } from '../useCatalogo'
+import CampanhaDaFicha from './CampanhaDaFicha'
 import { AJUDAS, NOMES } from './tipos'
 import type { PropsDaEtapa } from './tipos'
 import './criacao.css'
@@ -66,9 +68,13 @@ function Personagem() {
 }
 
 function Criacao({ personagem }: { personagem: Doc<'personagens'> }) {
-  const catalogo = useQuery(api.catalogo.paraCriacao, { campanhaId: personagem.campanhaId })
-  if (!catalogo) return <p>Carregando…</p>
-  return <Assistente personagem={personagem} catalogo={catalogo} />
+  const catalogo = useCatalogo({ campanhaId: personagem.campanhaId, personagemId: personagem._id })
+  // Ao trocar de campanha, continua com o de antes até o novo chegar, para não perder o lugar.
+  const [ultimo, setUltimo] = useState(catalogo)
+  if (catalogo && catalogo !== ultimo) setUltimo(catalogo)
+  const atual = catalogo ?? ultimo
+  if (!atual) return <p>Carregando…</p>
+  return <Assistente personagem={personagem} catalogo={atual} />
 }
 
 function Assistente({
@@ -279,6 +285,7 @@ function Assistente({
             <p className="caixa-aviso" role="status">{pendencia.motivo}</p>
           )}
           {Tela ? <Tela key={etapa} {...propsDaEtapa} /> : <EtapaRevisao {...propsDaEtapa} irPara={irPara} />}
+          {etapa === 'nome' && <CampanhaDaFicha personagem={personagem} />}
         </>
       )}
 

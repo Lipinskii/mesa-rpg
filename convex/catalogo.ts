@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -14,7 +14,9 @@ import { racas } from "./dados/racas";
 import { talentos } from "./dados/talentos";
 import { talentosEscolhidos } from "./regras/melhorias";
 import type { Catalogo } from "./regras/ficha";
-import { exigirParticipacao, exigirUsuario } from "./permissoes";
+import { chavesCitadas, juntarCatalogo } from "./regras/conteudo";
+import { chavesDaFicha, ehMestreDa, foraDasListas, lerPropria, lerProprias } from "./apoioDoConteudo";
+import { exigirParticipacao, exigirPersonagem, exigirUsuario } from "./permissoes";
 
 const FONTE = "SRD 5.1";
 
@@ -78,21 +80,39 @@ export const semear = internalMutation({
   },
 });
 
-/** O catálogo universal e, se houver campanha, o conteúdo próprio dela. */
-export async function lerCatalogo(
+/** Como a linha veio com o app, para desfazer uma mudança feita pela tela. */
+export function linhaOriginal(tabela: Exclude<Tabela, "categorias">, chave: string) {
+  const gratuitas = { racas, classes, subclasses, habilidades, itens, magias, antecedentes, talentos, criaturas };
+  const doLivro = (livroDoJogador as Partial<Record<Tabela, { chave: string }[]>>)[tabela] ?? [];
+  const achar = (linhas: { chave: string }[]) => linhas.find((l) => l.chave === chave);
+  const gratuita = achar(gratuitas[tabela]);
+  const dados = gratuita ?? achar(doLivro);
+  return dados && { ...dados, fonte: gratuita ? FONTE : FONTE_DO_LIVRO, arquivado: false };
+}
+
+/** As listas: o catálogo universal e, se houver campanha, o conteúdo próprio dela. */
+async function lerListas(
   ctx: QueryCtx,
   campanhaId: Id<"campanhas"> | undefined,
+  mestre: boolean,
 ): Promise<Catalogo> {
+  const citadas = new Set<string>();
   const ler = async <T extends Tabela>(tabela: T): Promise<Doc<T>[]> => {
     const de = (id: Id<"campanhas"> | undefined) =>
       ctx.db
         .query(tabela as Tabela)
         .withIndex("por_chave", (q) => q.eq("campanhaId", id))
         .take(2000);
-    const linhas = [...(await de(undefined)), ...(campanhaId ? await de(campanhaId) : [])];
-    return linhas.filter((linha) => !linha.arquivado) as unknown as Doc<T>[];
+    const daCampanha = campanhaId ? await de(campanhaId) : [];
+    const linhas = [...(await de(undefined)), ...daCampanha].filter(
+      (linha) => !linha.arquivado && (mestre || !linha.soDoMestre),
+    );
+    if (!mestre && tabela !== "magias") {
+      for (const linha of linhas) if (linha.campanhaId) chavesCitadas(linha).forEach((c) => citadas.add(c));
+    }
+    return linhas as unknown as Doc<T>[];
   };
-  return {
+  const listas = {
     racas: await ler("racas"),
     classes: await ler("classes"),
     subclasses: await ler("subclasses"),
@@ -103,6 +123,24 @@ export async function lerCatalogo(
     magias: await ler("magias"),
     talentos: await ler("talentos"),
   };
+  // Uma raça à vista pode dar uma magia que o mestre escondeu: sem ela, faltaria o nome.
+  for (const linhas of Object.values(listas)) for (const l of linhas) citadas.delete(l.chave);
+  return citadas.size > 0
+    ? juntarCatalogo(listas, foraDasListas(await lerProprias(ctx, [...citadas])))
+    : listas;
+}
+
+/** As listas que esta pessoa vê, mais tudo o que a ficha já usa. */
+export async function lerCatalogo(
+  ctx: QueryCtx,
+  personagem: Doc<"personagens">,
+): Promise<Catalogo> {
+  const mestre = await ehMestreDa(ctx, personagem.campanhaId, await exigirUsuario(ctx));
+  const emUso = await lerProprias(ctx, await chavesDaFicha(ctx, personagem));
+  return juntarCatalogo(
+    await lerListas(ctx, personagem.campanhaId, mestre),
+    mestre ? emUso : foraDasListas(emUso),
+  );
 }
 
 /**
@@ -112,6 +150,8 @@ export async function lerCatalogo(
 export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"personagens">) {
   const ler = async <T extends Tabela>(tabela: T, chave: string | undefined) => {
     if (!chave) return undefined;
+    const propria = tabela !== "categorias" && tabela !== "criaturas" && (await lerPropria(ctx, tabela, chave));
+    if (propria) return propria as unknown as Doc<T>;
     for (const campanhaId of [undefined, personagem.campanhaId]) {
       const linha = await ctx.db
         .query(tabela as Tabela)
@@ -145,13 +185,42 @@ export async function catalogoDoPersonagem(ctx: QueryCtx, personagem: Doc<"perso
   };
 }
 
-/** Tudo o que a tela de criação precisa para mostrar as opções. */
+/** As listas do catálogo. Só muda quando o catálogo muda, e por isso não lê fichas. */
 export const paraCriacao = query({
   args: { campanhaId: v.optional(v.id("campanhas")) },
   handler: async (ctx, { campanhaId }) => {
     await exigirUsuario(ctx);
-    if (campanhaId) await exigirParticipacao(ctx, campanhaId);
-    return await lerCatalogo(ctx, campanhaId);
+    const mestre = campanhaId
+      ? (await exigirParticipacao(ctx, campanhaId)).papel === "mestre"
+      : false;
+    return await lerListas(ctx, campanhaId, mestre);
+  },
+});
+
+/** O que a ficha usa e pode não estar nas listas: escondido, tirado delas ou de outra campanha. */
+export const daFicha = query({
+  args: { personagemId: v.id("personagens") },
+  handler: async (ctx, { personagemId }) => {
+    const personagem = await exigirPersonagem(ctx, personagemId);
+    const emUso = await lerProprias(ctx, await chavesDaFicha(ctx, personagem));
+    const mestre = await ehMestreDa(ctx, personagem.campanhaId, await exigirUsuario(ctx));
+    return mestre ? emUso : foraDasListas(emUso);
+  },
+});
+
+/** O mesmo para todas as fichas da campanha. Só o mestre vê. */
+export const doGrupo = query({
+  args: { campanhaId: v.id("campanhas") },
+  handler: async (ctx, { campanhaId }) => {
+    const { papel } = await exigirParticipacao(ctx, campanhaId);
+    if (papel !== "mestre") throw new ConvexError("Só o mestre vê as fichas do grupo.");
+    const chaves = [];
+    const fichas = await ctx.db
+      .query("personagens")
+      .withIndex("por_campanha", (q) => q.eq("campanhaId", campanhaId))
+      .take(100);
+    for (const p of fichas) chaves.push(...(await chavesDaFicha(ctx, p)));
+    return await lerProprias(ctx, chaves);
   },
 });
 
@@ -174,6 +243,6 @@ export const listarRacas = query({
         .collect();
     }
 
-    return [...universais, ...daMesa].filter((raca) => !raca.arquivado);
+    return [...universais, ...daMesa].filter((raca) => !raca.arquivado && !raca.soDoMestre);
   },
 });

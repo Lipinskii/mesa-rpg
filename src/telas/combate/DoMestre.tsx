@@ -12,6 +12,7 @@ import '../ficha/ficha.css'
 import Membro from './Membro'
 import type { Numeros } from './Membro'
 import NovoInimigo from './NovoInimigo'
+import { useCatalogo } from '../useCatalogo'
 import { PAUSA_DA_VEZ, useTentar } from './useTentar'
 
 type Dados = NonNullable<FunctionReturnType<typeof api.combate.doMestre>>
@@ -43,7 +44,7 @@ function useNumerosDasFichas(campanhaId: Id<'campanhas'>) {
   const fichas = useQuery(api.fichas.daCampanha, { campanhaId })
   const formas = (fichas ?? []).flatMap(({ personagem: p }) => (p.forma ? [p.forma.criatura] : []))
   const criaturas = useQuery(api.criaturas.varias, formas.length > 0 ? { campanhaId, chaves: formas } : 'skip')
-  const catalogo = useQuery(api.catalogo.paraCriacao, { campanhaId })
+  const catalogo = useCatalogo({ campanhaId, grupo: true })
   const numeros = new Map<string, Numeros>()
   if (!fichas || !catalogo) return numeros
   for (const { personagem, itens } of fichas) {

@@ -42,7 +42,7 @@ type Personagem = Doc<"personagens">;
 const MAXIMO_DE_LINHAS = 300;
 
 async function montar(ctx: QueryCtx, personagem: Personagem) {
-  const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+  const catalogo = await lerCatalogo(ctx, personagem);
   return { catalogo, ficha: montarFicha(personagem, catalogo) };
 }
 
@@ -135,7 +135,7 @@ export async function gastarEspaco(
   circulo: number,
 ) {
   const { guardada, personagem } = await exigirMagia(ctx, magiaId);
-  const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+  const catalogo = await lerCatalogo(ctx, personagem);
   const magia = catalogo.magias.find((m) => m.chave === guardada.magia);
   if (!magia || magia.circulo === 0) throw new ConvexError("Esta magia não gasta espaço.");
   const ficha = montarFicha(personagem, catalogo);
@@ -334,7 +334,7 @@ export const adicionarMagiaPropria = mutation({
 
 const nomeDaMagia = async (ctx: QueryCtx, personagem: Personagem, m: Doc<"magiasDoPersonagem">) =>
   m.propria?.nome ??
-  (await lerCatalogo(ctx, personagem.campanhaId)).magias.find((x) => x.chave === m.magia)?.nome ??
+  (await lerCatalogo(ctx, personagem)).magias.find((x) => x.chave === m.magia)?.nome ??
   "Magia";
 
 export const removerMagia = mutation({

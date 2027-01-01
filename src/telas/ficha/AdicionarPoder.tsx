@@ -10,6 +10,7 @@ import {
 } from '../../../convex/regras/habilidades'
 import { FONTES, motivoDaMagia, recursoDaMagia } from '../../../convex/regras/magias'
 import { combina, lerInteiro } from '../../../convex/regras/textos'
+import { naLista } from '../useCatalogo'
 import { mensagemDeErro } from '../../erros'
 import type { Dados } from './Ficha'
 import Triangulo from './Triangulo'
@@ -83,6 +84,7 @@ function AdicionarPoder(props: Props) {
 function opcoesDe({ tipo, dados, ficha, catalogo }: Props): Opcao[] {
   if (tipo === 'magia') {
     return catalogo.magias
+      .filter(naLista(dados.ehMestre))
       // A que veio da raça, com usos próprios, ainda pode ser aprendida pela classe.
       .filter(
         (m) => !dados.magias.some((minha) => minha.magia === m.chave && !recursoDaMagia(minha, ficha)),
@@ -95,6 +97,7 @@ function opcoesDe({ tipo, dados, ficha, catalogo }: Props): Opcao[] {
           `${m.tempo}, ${m.alcance.charAt(0).toLowerCase()}${m.alcance.slice(1)}`,
           m.concentracao && 'concentração',
           m.ritual && ficha.conjuracao?.ritual && 'ritual',
+          m.soDoMestre && 'escondida dos jogadores',
         ]
           .filter(Boolean)
           .join(', '),
@@ -125,6 +128,7 @@ function opcoesDe({ tipo, dados, ficha, catalogo }: Props): Opcao[] {
   const doCatalogo = catalogo.habilidades
     .filter(
       (h) =>
+        naLista(dados.ehMestre)(h) &&
         !minhas.includes(h.chave) &&
         // Já está na ficha, dentro de outra que tomou o lugar dela.
         !ficha.partes.some((parte) =>

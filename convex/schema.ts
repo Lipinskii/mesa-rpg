@@ -26,6 +26,8 @@ export default defineSchema({
     email: v.optional(v.string()),
     entraComSenha: v.optional(v.boolean()),
     senhaProvisoria: v.optional(v.boolean()),
+    // Cadastra o conteúdo dos livros, que vale para todas as campanhas.
+    cuidaDoCatalogo: v.optional(v.boolean()),
   }),
 
   campanhas: defineTable({
@@ -65,6 +67,8 @@ export default defineSchema({
   habilidades: defineTable({
     ...camposComuns,
     ...camposDaHabilidade,
+    // O que foi cadastrado junto com ela, como a raça que a dá.
+    dona: v.optional(v.string()),
   }).index("por_chave", ["campanhaId", "chave"]),
 
   categorias: defineTable({

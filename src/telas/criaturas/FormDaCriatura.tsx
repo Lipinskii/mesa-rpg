@@ -24,7 +24,8 @@ const texto = (n: number | undefined) => (n === undefined ? '' : String(n).repla
 const metros = (t: string) => (t.trim() === '' ? NaN : Number(t.trim().replace(',', '.')))
 
 function FormDaCriatura(props: {
-  campanhaId: Id<'campanhas'>
+  /** Sem campanha, vale para todas. */
+  campanhaId?: Id<'campanhas'>
   modelo?: Doc<'criaturas'>
   editar?: boolean
   aoFechar: () => void
@@ -56,6 +57,7 @@ function FormDaCriatura(props: {
       tipoDeDano: a.tipoDeDano ?? '', texto: a.texto ?? '', reacao: a.reacao ?? false,
     })) ?? [ACAO],
   )
+  const [visivel, setVisivel] = useState(!m?.soDoMestre)
   const [tracos, setTracos] = useState(m?.tracos ?? [])
 
   const campo = (chave: keyof typeof campos, nome: string, numero = false) => (
@@ -116,7 +118,7 @@ function FormDaCriatura(props: {
     const problema = problemaDaCriatura(campos.nome.trim(), dados)
     if (problema) return setErro(problema)
     const criaturaId = editar ? m?._id : undefined
-    if (await tentar(() => salvar({ campanhaId: props.campanhaId, criaturaId, nome: campos.nome, dados }))) {
+    if (await tentar(() => salvar({ campanhaId: props.campanhaId, criaturaId, nome: campos.nome, soDoMestre: !visivel, dados }))) {
       props.aoFechar()
     }
   }
@@ -131,6 +133,12 @@ function FormDaCriatura(props: {
     >
       <h2>{editar ? 'Mudar criatura' : 'Criar criatura'}</h2>
       {campo('nome', 'Nome')}
+      {props.campanhaId && (campos.tipo === 'animal' || campos.tipo === 'elemental') && (
+        <label className="marcar">
+          <input type="checkbox" checked={visivel} onChange={(e) => setVisivel(e.target.checked)} />
+          Os jogadores podem ver, para a forma selvagem
+        </label>
+      )}
       <div className="duas">
         <label>
           Tipo

@@ -211,6 +211,8 @@ export const vConjuracao = v.object({
   prepara: v.boolean(),
   // De qual classe é a lista de magias, quando não é a própria.
   lista: v.optional(v.string()),
+  // A lista de uma classe nova. Estas entram nela, além das que já dizem ser da classe.
+  magias: v.optional(v.array(v.string())),
   // Prepara com metade do nível, como o paladino.
   metade: v.optional(v.boolean()),
   // Só prepara o que está no grimório.
@@ -297,6 +299,8 @@ export const camposDoItem = {
   forcaMinima: v.optional(v.number()),
   atrapalhaFurtividade: v.optional(v.boolean()),
   metal: v.optional(v.boolean()),
+  // O +1, +2 ou +3 de uma arma, armadura ou escudo. Entra na mochila já somando.
+  magico: v.optional(v.number()),
   conteudo: v.optional(v.array(v.object({ item: v.string(), quantidade: v.number() }))),
   // Itens que lançam magias, como varinhas. "voltam" explica como as cargas são repostas.
   magias: v.optional(v.array(v.string())),
@@ -401,6 +405,8 @@ export const camposComuns = {
   arquivado: v.boolean(),
   editado: v.optional(v.boolean()),
   campanhaId: v.optional(v.id("campanhas")),
+  // Os jogadores não veem nas listas, até o mestre entregar ou mostrar.
+  soDoMestre: v.optional(v.boolean()),
 };
 
 export type Efeito = Infer<typeof vEfeito>;

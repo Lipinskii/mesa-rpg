@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQuery_experimental } from 'convex/react'
+import { useQuery_experimental } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
@@ -38,6 +38,7 @@ import Mochila from './Mochila'
 import SubirNivel from './SubirNivel'
 import Triangulo from './Triangulo'
 import Vida from './Vida'
+import { useCatalogo } from '../useCatalogo'
 import { USOS_DAS_PERICIAS, USOS_DOS_ATRIBUTOS } from './usos'
 import './ficha.css'
 
@@ -77,9 +78,8 @@ function Ficha({ id }: { id: string }) {
 }
 
 function ComCatalogo({ dados }: { dados: Dados }) {
-  const catalogo = useQuery(api.catalogo.paraCriacao, {
-    campanhaId: dados.personagem.campanhaId,
-  })
+  const { campanhaId, _id: personagemId } = dados.personagem
+  const catalogo = useCatalogo({ campanhaId, personagemId })
   if (!catalogo) return <p>Carregando…</p>
   return <Aberta dados={dados} catalogo={catalogo} />
 }
@@ -312,6 +312,7 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
             numeros={numeros}
             conjura={!!ficha.conjuracao}
             visaoDoMestre={visaoDoMestre}
+            ehMestre={dados.ehMestre}
           />
         )}
         {aba === 'Anotações' && !visaoDoMestre && <Anotacoes personagemId={personagem._id} />}

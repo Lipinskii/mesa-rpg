@@ -40,6 +40,7 @@ export const eu = query({
       nome: v.string(),
       entraComSenha: v.boolean(),
       senhaProvisoria: v.boolean(),
+      cuidaDoCatalogo: v.optional(v.boolean()),
     }),
     v.null(),
   ),
@@ -52,6 +53,7 @@ export const eu = query({
       nome: pessoa.nome,
       entraComSenha: pessoa.entraComSenha ?? false,
       senhaProvisoria: pessoa.senhaProvisoria ?? false,
+      ...(pessoa.cuidaDoCatalogo && { cuidaDoCatalogo: true }),
     };
   },
 });

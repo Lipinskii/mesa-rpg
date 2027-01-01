@@ -33,6 +33,7 @@ function Mochila(props: {
   numeros: ReturnType<typeof numerosDaMesa>
   conjura: boolean
   visaoDoMestre: boolean
+  ehMestre: boolean
 }) {
   const { personagem, itens, catalogo, numeros } = props
   const devolver = useMutation(api.mochila.devolver)
@@ -45,6 +46,7 @@ function Mochila(props: {
       <AdicionarItem
         personagemId={personagem._id}
         catalogo={catalogo}
+        ehMestre={props.ehMestre}
         aoFechar={() => {
           setAdicionando(false)
           // Volta para o começo da mochila, e não para o meio da lista.

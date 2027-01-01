@@ -4,7 +4,9 @@ import { mutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { DESFAZER_ATE, anotarMudanca, exigirPronta, itensDe } from "./apoio";
 import { catalogoDoPersonagem } from "./catalogo";
+import { ehMestreDa } from "./apoioDoConteudo";
 import { vItemProprio } from "./dados/tipos";
+import { exigirUsuario } from "./permissoes";
 import { calcularTroca, minimoParaTrocar } from "./regras/moedas";
 import { emUsoDe, maosDoItem, nomeComBonus, tipoDoItem } from "./regras/mesa";
 import type { DadosDoItem } from "./regras/mesa";
@@ -129,10 +131,11 @@ async function guardarNaMochila(
   item: string,
   quantidade: number,
   separado: boolean,
+  bonus?: number,
 ) {
   const linhas = await itensDe(ctx, personagem._id);
   // Soma ao que já existe, menos nos que têm bônus: um +1 não se mistura com os comuns.
-  const igual = linhas.find((l) => l.item === item && !l.proprio && !l.bonus);
+  const igual = linhas.find((l) => l.item === item && !l.proprio && (l.bonus ?? 0) === (bonus ?? 0));
   if (igual && !separado) {
     conferirQuantidade(igual.quantidade + quantidade, 1);
     await ctx.db.patch("itensDoPersonagem", igual._id, {
@@ -146,6 +149,7 @@ async function guardarNaMochila(
     item,
     quantidade,
     emUso: false,
+    bonus,
   });
 }
 
@@ -157,13 +161,19 @@ export const adicionar = mutation({
     conferirQuantidade(quantidade, 1);
     const { lerItem } = await catalogoDoPersonagem(ctx, personagem);
     const dados = await lerItem(item);
-    if (!dados || dados.arquivado) throw new ConvexError("Este item não está no catálogo.");
+    const escondido = dados?.soDoMestre &&
+      !(await ehMestreDa(ctx, dados.campanhaId, await exigirUsuario(ctx)));
+    const deOutra = dados?.campanhaId && dados.campanhaId !== personagem.campanhaId;
+    if (!dados || dados.arquivado || escondido || deOutra) {
+      throw new ConvexError("Este item não está no catálogo.");
+    }
 
     if (dados.cargas && quantidade > 1) throw new ConvexError("Adicione um de cada vez.");
     for (const parte of dados.conteudo ?? [{ item, quantidade: 1 }]) {
       // Cada varinha tem as suas cargas, então não se somam.
       await guardarNaMochila(
         ctx, personagem, parte.item, parte.quantidade * quantidade, !!dados.cargas,
+        dados.conteudo ? undefined : dados.magico,
       );
     }
     const quantos = quantidade > 1 ? `${quantidade}× ` : "";

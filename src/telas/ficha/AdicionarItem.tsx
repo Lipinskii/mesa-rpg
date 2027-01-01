@@ -12,6 +12,7 @@ import {
   lerInteiro,
 } from '../../../convex/regras/textos'
 import { mensagemDeErro } from '../../erros'
+import { naLista } from '../useCatalogo'
 
 const FILTROS = [
   ['', 'Todas'],
@@ -28,6 +29,7 @@ const FILTROS = [
 function AdicionarItem(props: {
   personagemId: Id<'personagens'>
   catalogo: Catalogo
+  ehMestre: boolean
   aoFechar: () => void
 }) {
   const [modo, setModo] = useState<'lista' | 'personalizado'>('lista')
@@ -76,6 +78,7 @@ function AdicionarItem(props: {
 function DaLista(props: {
   personagemId: Id<'personagens'>
   catalogo: Catalogo
+  ehMestre: boolean
   aoEntrar: (recado: string) => void
 }) {
   const { catalogo } = props
@@ -90,7 +93,7 @@ function DaLista(props: {
   const aceitas = raiz ? categoriasDentroDe(raiz, catalogo) : null
   const achados = catalogo.itens.filter(
     (item) =>
-      combina(item.nome, busca) && item.categoria.endsWith(final) &&
+      naLista(props.ehMestre)(item) && combina(item.nome, busca) && item.categoria.endsWith(final) &&
       (!aceitas || aceitas.includes(item.categoria)),
   )
   const grupos = catalogo.categorias.filter((c) => achados.some((i) => i.categoria === c.chave))
@@ -154,6 +157,7 @@ function DaLista(props: {
                   </button>
                 </div>
                 {item.resumo && <p className="suave">{item.resumo}</p>}
+                {item.soDoMestre && <p className="suave">Os jogadores não veem este na lista.</p>}
                 {item.sintonia && <p className="suave">Precisa de sintonia.</p>}
               </div>
             ))}

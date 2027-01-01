@@ -18,6 +18,7 @@ import { NaForma } from '../ficha/FormaSelvagem'
 import { useAnimais } from '../ficha/useAnimais'
 import { bonusDeConstituicao } from '../ficha/usos'
 import '../ficha/ficha.css'
+import { useCatalogo } from '../useCatalogo'
 import { useTentar } from './useTentar'
 
 export type Meu = NonNullable<FunctionReturnType<typeof api.combate.doJogador>>['meus'][number]
@@ -35,9 +36,8 @@ function Painel({ meu, rodada, varios, soReacoes }: {
   soReacoes?: boolean
 }) {
   const dados = useQuery(api.fichas.ver, { personagemId: meu.personagemId })
-  const catalogo = useQuery(
-    api.catalogo.paraCriacao,
-    dados ? { campanhaId: dados.personagem.campanhaId } : 'skip',
+  const catalogo = useCatalogo(
+    dados ? { campanhaId: dados.personagem.campanhaId, personagemId: dados.personagem._id } : 'skip',
   )
   const encerrarFuria = useMutation(api.combate.encerrarFuria)
   const { tentar } = useTentar()

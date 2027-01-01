@@ -119,7 +119,7 @@ export function calcularSubida(personagem: Personagem, catalogo: Catalogo, pedid
   else if (!metodoPv) problema = "Escolha como calcular os pontos de vida.";
   else if (dadoErrado) problema = `Digite o resultado do d${dadoDeVida}, de 1 a ${dadoDeVida}.`;
   else if (errada) problema = errada.problema!;
-  else if (incompleta) problema = `Falta escolher: ${incompleta.titulo}.`;
+  else if (incompleta) problema = `Falta escolher: ${incompleta.titulo.replace(/[.?!]$/, "")}.`;
 
   return {
     nivel,
@@ -147,7 +147,9 @@ function ganhosDoNivel(antes: FichaMontada, depois: FichaMontada, catalogo: Cata
   for (const parte of depois.partes) {
     if (parte.nivel !== depois.nivel || parte.escolhida) continue;
     for (const efeito of parte.efeitos) {
-      if (efeito.tipo !== "habilidade" && efeito.tipo !== "texto") continue;
+      // Um número cadastrado sozinho, como mais deslocamento, não tem habilidade que o explique.
+      const solto = "habilidade" in efeito && efeito.habilidade === "";
+      if (efeito.tipo !== "habilidade" && efeito.tipo !== "texto" && !solto) continue;
       const { nome, texto } = descreverEfeito(efeito, catalogo);
       const agora =
         efeito.tipo === "habilidade" &&

@@ -1,10 +1,12 @@
 /** O que várias funções da ficha usam. Aqui não há nada que a tela possa chamar. */
 import { ConvexError } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { catalogoDoPersonagem } from "./catalogo";
 import { exigirPersonagem, exigirUsuario } from "./permissoes";
 import { montarFicha } from "./regras/ficha";
+
+export { habilidadesDe, itensDe, magiasDe } from "./linhasDaFicha";
 
 const UM_MINUTO = 60 * 1000;
 
@@ -15,33 +17,6 @@ export async function exigirPronta(ctx: QueryCtx, id: string): Promise<Doc<"pers
     throw new ConvexError("Conclua a criação da ficha primeiro.");
   }
   return personagem;
-}
-
-/** Os itens da ficha, sem os que acabaram de ser removidos. */
-export async function itensDe(ctx: QueryCtx, personagemId: Id<"personagens">) {
-  const todos = await ctx.db
-    .query("itensDoPersonagem")
-    .withIndex("por_personagem", (q) => q.eq("personagemId", personagemId))
-    .take(1000);
-  return todos.filter((item) => !item.removidoEm);
-}
-
-/** As magias da ficha, sem as que acabaram de ser removidas. */
-export async function magiasDe(ctx: QueryCtx, personagemId: Id<"personagens">) {
-  const todas = await ctx.db
-    .query("magiasDoPersonagem")
-    .withIndex("por_personagem", (q) => q.eq("personagemId", personagemId))
-    .take(500);
-  return todas.filter((magia) => !magia.removidoEm);
-}
-
-/** As habilidades adicionadas depois da criação. */
-export async function habilidadesDe(ctx: QueryCtx, personagemId: Id<"personagens">) {
-  const todas = await ctx.db
-    .query("habilidadesDoPersonagem")
-    .withIndex("por_personagem", (q) => q.eq("personagemId", personagemId))
-    .take(500);
-  return todas.filter((habilidade) => !habilidade.removidoEm);
 }
 
 /** Quantas remoções seguidas dá para desfazer. */

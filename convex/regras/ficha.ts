@@ -55,6 +55,8 @@ export type OpcaoPronta = {
   aviso?: string;
   /** Só nas magias, para separar a lista. */
   circulo?: number;
+  /** Saiu das listas: só aparece para quem já tinha escolhido. */
+  fora?: boolean;
 };
 export type EscolhaPronta = {
   chave: string;
@@ -286,7 +288,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       melhorias.set(escolha.chave, {
         ...lida,
         antes,
-        talentos: catalogo.talentos.map(({ chave, nome, resumo, repete }) => ({
+        talentos: catalogo.talentos.filter((t) => !t.arquivado || t === lida.talento).map(({ chave, nome, resumo, repete }) => ({
           chave,
           nome,
           resumo,
@@ -417,7 +419,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
           escolha,
           trocas.get(escolha.chave),
           comOrigem,
-          (de) => opcoesDe(de, contexto, jaTem, catalogo).filter((o) => atende(de, o.chave)),
+          (de) => opcoesDe(de, contexto, jaTem, catalogo).filter((o) => !o.fora && atende(de, o.chave)),
           (chave) => jaTem.has(chave) || !!doGrupo.get(escolha.grupo ?? "")?.has(chave),
         ),
       );
@@ -429,6 +431,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
       !escolha.dobro;
     const doMesmoGrupo = escolha.tipo === "opcao" && escolha.grupo;
     const opcoes = opcoesDe(escolha, contexto, jaTem, catalogo)
+      .filter((opcao) => !opcao.fora || (respostas[escolha.chave] ?? []).includes(opcao.chave))
       .filter((opcao) => atende(escolha, opcao.chave))
       .map((opcao) => {
       const origem = doMesmoGrupo && doGrupo.get(doMesmoGrupo)?.has(opcao.chave)
@@ -440,14 +443,20 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
           : undefined;
       return origem ? { ...opcao, jaTem: origem } : opcao;
     });
+    // Uma classe nova pode ainda não ter subclasses.
+    if (escolha.tipo === "subclasse" && opcoes.length === 0) continue;
     const livres = new Set(opcoes.filter((o) => !o.jaTem).map((o) => o.chave));
+    // Uma lista nova pode ter menos magias do que a classe pede: não dá para travar a ficha nisso.
+    const possiveis = ["truque", "magia"].includes(escolha.tipo)
+      ? Math.min(escolha.quantas, livres.size)
+      : escolha.quantas;
     const resposta = [...new Set(respostas[escolha.chave] ?? [])];
     const validas = resposta.filter((r) => livres.has(r));
     escolhas.push({
       ...comum,
       opcoes,
       validas,
-      faltam: escolha.quantas - validas.length,
+      faltam: Math.max(0, possiveis - validas.length),
       invalidas: resposta.filter((r) => !livres.has(r)),
     });
     if (cumulativa) for (const valida of validas) jaTem.set(valida, parte.origem);
@@ -823,9 +832,14 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   // Cada lista de magias tem o seu atributo: o truque de mago do alto elfo usa Inteligência.
   const atributosDeMagia = new Set<keyof Atributos>();
   if (conjuracao) atributosDeMagia.add(conjuracao.atributo);
+  /** O das classes cadastradas pela tela sai delas mesmas. */
+  const atributoDaLista = (lista: string): keyof Atributos =>
+    ATRIBUTO_DA_LISTA[lista] ??
+    catalogo.classes.find((c) => c.chave === lista)?.conjuracao?.atributo ??
+    "inteligencia";
   for (const { tipo, classe: lista, validas, etapaDeOrigem } of escolhas) {
     if ((tipo === "truque" || tipo === "magia") && lista && validas.length > 0 && etapaDeOrigem !== "classe") {
-      atributosDeMagia.add(ATRIBUTO_DA_LISTA[lista]);
+      atributosDeMagia.add(atributoDaLista(lista));
     }
   }
   for (const { atributo } of magias) if (atributo) atributosDeMagia.add(atributo);
@@ -983,6 +997,7 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
     escolhas,
     escondidas,
     atributos,
+    atributoDaLista,
     bonusDaRaca,
     aumentoDosNiveis,
     /** Talentos que o personagem pegou sem cumprir o que pedem. */
@@ -1196,7 +1211,7 @@ function opcoesDe(
     case "subclasse":
       return catalogo.subclasses
         .filter((s) => s.classe === classe)
-        .map(({ chave, nome, resumo }) => ({ chave, nome, resumo }));
+        .map(({ chave, nome, resumo, arquivado }) => ({ chave, nome, resumo, ...(arquivado && { fora: true }) }));
     case "melhoria":
     case "troca":
       return [];
@@ -1208,7 +1223,7 @@ function opcoesDe(
             (!escolha.classe || m.classes.includes(escolha.classe)) &&
             (!escolha.comAtaque || (!!m.ataque && !m.ataque.resiste)),
         )
-        .map(({ chave, nome, resumo }) => ({ chave, nome, resumo }));
+        .map(({ chave, nome, resumo, arquivado }) => ({ chave, nome, resumo, ...(arquivado && { fora: true }) }));
     case "magia": {
       const { classe: lista, circulo, soRituais, escolas } = escolha;
       return catalogo.magias
@@ -1221,7 +1236,7 @@ function opcoesDe(
           return m.circulo <= maiorCirculo && m.circulo >= (lista ? 1 : 0);
         })
         .sort((a, b) => a.circulo - b.circulo || a.nome.localeCompare(b.nome))
-        .map(({ chave, nome, resumo, circulo: c }) => ({ chave, nome, resumo, circulo: c }));
+        .map(({ chave, nome, resumo, circulo: c, arquivado }) => ({ chave, nome, resumo, circulo: c, ...(arquivado && { fora: true }) }));
     }
   }
 }

@@ -83,7 +83,7 @@ export const subir = mutation({
     if (personagem.nivel !== de) {
       throw new ConvexError(`Esta ficha já está no nível ${personagem.nivel}.`);
     }
-    const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+    const catalogo = await lerCatalogo(ctx, personagem);
     const { problema, novo, antes, depois, magias, magiasQueSaem } = calcularSubida(
       personagem,
       catalogo,
@@ -104,7 +104,7 @@ export const voltar = mutation({
       throw new ConvexError(`Esta ficha já está no nível ${personagem.nivel}.`);
     }
     if (personagem.nivel <= 1) throw new ConvexError("Esta ficha já está no nível 1.");
-    const catalogo = await lerCatalogo(ctx, personagem.campanhaId);
+    const catalogo = await lerCatalogo(ctx, personagem);
     const { novo, antes, depois, magias, magiasQueVoltam } = calcularVolta(personagem, catalogo);
     await tirarMagias(ctx, personagem, magias);
     await porMagias(ctx, personagem, magiasQueVoltam, antes);
@@ -135,7 +135,7 @@ export const mudarMetodoPv = mutation({
       throw new ConvexError("O jogador escolhe na primeira vez que subir de nível.");
     }
     if (personagem.metodoPv === metodoPv) return;
-    const { classes } = await lerCatalogo(ctx, personagem.campanhaId);
+    const { classes } = await lerCatalogo(ctx, personagem);
     const dado = classes.find((c) => c.chave === personagem.classe)?.dadoDeVida ?? 0;
     await ctx.db.patch("personagens", personagem._id, {
       metodoPv,

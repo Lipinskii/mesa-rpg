@@ -72,7 +72,7 @@ function Campanha() {
       )}
 
       {papel === 'mestre' && (
-        <Link to={`/campanha/${id}/criaturas`} className="botao">Animais e monstros</Link>
+        <Link to={`/campanha/${id}/catalogo`} className="botao">Catálogo</Link>
       )}
       {papel === 'mestre'
         ? <Link to={`/campanha/${id}/mapa`} className="botao">Mapas de combate</Link>

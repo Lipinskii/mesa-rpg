@@ -291,7 +291,8 @@ export function descreverEfeitos(efeitos: Efeito[], catalogo: Catalogo) {
   const linhas = efeitos
     .filter(
       (e) =>
-        !naHabilidade.includes(e.tipo) &&
+        // Os cadastrados pela tela podem vir soltos, sem uma habilidade que os explique.
+        !(naHabilidade.includes(e.tipo) && !("habilidade" in e && e.habilidade === "")) &&
         !(e.tipo === "magia" && e.recurso) &&
         !(e.tipo === "ca" && e.habilidade),
     )
@@ -306,7 +307,7 @@ export function descreverEfeitos(efeitos: Efeito[], catalogo: Catalogo) {
   const proficiencias = efeitos.flatMap((e) =>
     e.tipo === "proficiencia" ? [nomeDe(e.em, catalogo)] : [],
   );
-  if (idiomas.length) linhas.push({ nome: "Idiomas", texto: `${juntar(idiomas)}.` });
+  if (idiomas.length) linhas.push({ nome: "Idiomas", texto: `${juntar([...new Set(idiomas)])}.` });
   if (proficiencias.length) {
     linhas.push({ nome: "Proficiências", texto: `${juntar([...new Set(proficiencias)])}.` });
   }
