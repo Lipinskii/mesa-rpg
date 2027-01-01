@@ -5,6 +5,7 @@ import type { Medidas, Ponto } from '../../../convex/regras/mapa'
 const ZOOM_MAXIMO = 10
 
 type Vista = { zoom: number; x: number; y: number }
+const INTEIRO: Vista = { zoom: 1, x: 0, y: 0 }
 /** Até aqui, em pontos da tela, um dedo que tremeu ainda é um toque. */
 export const TREMIDA = 6
 
@@ -17,7 +18,7 @@ export type Riscar = {
 }
 
 /** O mapa que dá para arrastar e aproximar. Os filhos são desenhados por cima, nas medidas da imagem. */
-function Visor({ url, nome, medidas, aoTocar, riscar, embaixo, botao, children }: {
+function Visor({ url, nome, medidas, aoTocar, riscar, embaixo, botao, esperando, children }: {
   url: string | null
   nome: string
   medidas: Medidas
@@ -28,6 +29,8 @@ function Visor({ url, nome, medidas, aoTocar, riscar, embaixo, botao, children }
   /** Fica junto dos botões, também com o mapa ampliado. */
   embaixo?: ReactNode
   botao?: ReactNode
+  /** A imagem ainda está sendo preparada. */
+  esperando?: boolean
   /** Quando é uma função, recebe quanto da imagem cabe em um ponto da tela. */
   children?: ReactNode | ((ponto: number) => ReactNode)
 }) {
@@ -37,8 +40,13 @@ function Visor({ url, nome, medidas, aoTocar, riscar, embaixo, botao, children }
   const naMiniatura = useRef(false) // um dedo só, em cima de uma: o mapa fica parado
   const riscando = useRef(false)
   const [area, setArea] = useState({ largura: 0, altura: 0 })
-  const [vista, setVista] = useState<Vista>({ zoom: 1, x: 0, y: 0 })
-  const [falhou, setFalhou] = useState(false)
+  // Cada imagem tem a sua vista e a sua falha: ao trocar de página, a nova começa inteira.
+  const [vistaDe, setVistaDe] = useState({ url, vista: INTEIRO })
+  const [queFalhou, setQueFalhou] = useState<string | null>(null)
+  const vista = vistaDe.url === url ? vistaDe.vista : INTEIRO
+  const falhou = url !== null && queFalhou === url
+  const setVista = (nova: (v: Vista) => Vista) =>
+    setVistaDe((v) => ({ url, vista: nova(v.url === url ? v.vista : INTEIRO) }))
   const [cheio, setCheio] = useState(false)
 
   const risca = riscar !== undefined
@@ -194,19 +202,20 @@ function Visor({ url, nome, medidas, aoTocar, riscar, embaixo, botao, children }
           className="visor-mapa"
           style={{ width: base.largura * zoom, height: base.altura * zoom, transform: `translate(${x}px, ${y}px)` }}
         >
-          {url && !falhou && <img src={url} alt={`Mapa: ${nome}`} draggable={false} onError={() => setFalhou(true)} />}
+          {url && !falhou && <img src={url} alt={nome} draggable={false} onError={() => setQueFalhou(url)} />}
           <svg viewBox={`0 0 ${medidas.largura} ${medidas.altura}`} aria-hidden="true">
             {typeof children === 'function' ? inteiro > 0 && children(1 / (inteiro * zoom)) : children}
           </svg>
         </div>
-        {(falhou || !url) && <p className="aviso visor-erro" role="alert">A imagem do mapa não abriu. Confira a internet e recarregue a página.</p>}
+        {esperando && <p className="visor-erro" role="status">Abrindo…</p>}
+        {!esperando && (falhou || !url) && <p className="aviso visor-erro" role="alert">A imagem não abriu. Confira a internet e recarregue a página.</p>}
       </div>
       <div className="visor-lado">
       {embaixo}
       <div className="visor-botoes">
         <button type="button" className="discreto" aria-label="Afastar" onClick={() => aproximar(1 / 1.5)}>−</button>
         <button type="button" className="discreto" aria-label="Aproximar" onClick={() => aproximar(1.5)}>+</button>
-        <button type="button" className="discreto" onClick={() => setVista({ zoom: 1, x: 0, y: 0 })}>Ver inteiro</button>
+        <button type="button" className="discreto" onClick={() => setVista(() => INTEIRO)}>Ver inteiro</button>
         <button type="button" className="discreto" onClick={() => setCheio(!cheio)}>
           {cheio ? 'Fechar' : 'Ampliar'}
         </button>

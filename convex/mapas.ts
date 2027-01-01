@@ -158,7 +158,8 @@ export const porNaMesa = mutation({
     if (mapaId && (await exigirMapa(ctx, mapaId)).campanhaId !== campanhaId) {
       throw new ConvexError("Este mapa é de outra campanha.");
     }
-    await ctx.db.patch("campanhas", campanhaId, { mapaNaMesa: mapaId });
+    // Quem escolhe um mapa quer ver o mapa: a imagem que estava na TV sai.
+    await ctx.db.patch("campanhas", campanhaId, { mapaNaMesa: mapaId, ...(mapaId && { imagemNaTv: undefined }) });
   },
 });
 

@@ -38,11 +38,13 @@ function DoMapa({ mapaId, grade }: { mapaId: Id<'mapas'>; grade: Grade }) {
   return <Desenhos lista={desenhos ?? []} grade={grade} />
 }
 
-/** Só o mapa que está na mesa, na tela toda. Nunca mostra o que é segredo do mestre. */
+/** O mapa que está na mesa, ou a imagem que o mestre pôs no lugar, na tela toda. Nunca mostra o que é segredo do mestre. */
 function Tv() {
   const { id = '' } = useParams()
   const mapa = useQuery({ query: api.mapas.daMesa, args: { campanhaId: id as Id<'campanhas'> } })
   const miniaturas = useQuery({ query: api.mapas.miniaturas, args: { campanhaId: id as Id<'campanhas'>, paraTv: true } })
+  const imagem = useQuery({ query: api.documentos.naTv, args: { campanhaId: id as Id<'campanhas'> } })
+  const daTv = imagem.status === 'success' ? imagem.data : null
   const [cheia, setCheia] = useState(false)
   useTelaAcesa()
 
@@ -57,7 +59,12 @@ function Tv() {
       {mapa.status === 'error' && (
         <p className="aviso" role="alert">{mensagemDeErro(mapa.error)} <Link to="/">Voltar para o início</Link></p>
       )}
-      {mapa.status === 'success' && (mapa.data?.url
+      {daTv?.url && (
+        <svg key={daTv._id} viewBox={`0 0 ${daTv.largura} ${daTv.altura}`} role="img" aria-label="Imagem mostrada pelo mestre">
+          <image href={daTv.url} width={daTv.largura} height={daTv.altura} />
+        </svg>
+      )}
+      {!daTv?.url && mapa.status === 'success' && (mapa.data?.url
         ? (
           <svg viewBox={`0 0 ${mapa.data.largura} ${mapa.data.altura}`} role="img" aria-label={`Mapa: ${mapa.data.nome}`}>
             <image href={mapa.data.url} width={mapa.data.largura} height={mapa.data.altura} />

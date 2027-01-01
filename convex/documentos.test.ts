@@ -81,10 +81,10 @@ test("as imagens entram, saem e liberam o espaço", async () => {
     expect(await anexar(ruim)).toBe(false);
     expect(await existe(ruim)).toBe(false);
   }
-  const { imagens } = await ana.query(api.documentos.ver, { documentoId });
-  expect(imagens).toMatchObject([{ largura: 800, altura: 600 }]);
-  await expect(bia.mutation(api.documentos.desanexar, { anexoId: imagens[0]._id })).rejects.toThrow("não está com você");
-  await ana.mutation(api.documentos.desanexar, { anexoId: imagens[0]._id });
+  const { anexos } = await ana.query(api.documentos.ver, { documentoId });
+  expect(anexos).toMatchObject([{ largura: 800, altura: 600 }]);
+  await expect(bia.mutation(api.documentos.desanexar, { anexoId: anexos[0]._id })).rejects.toThrow("não está com você");
+  await ana.mutation(api.documentos.desanexar, { anexoId: anexos[0]._id });
   expect(await existe(primeiro)).toBe(false);
   for (let i = 0; i < 10; i++) await anexar();
   await expect(ana.mutation(api.documentos.pedirEnvio, { documentoId })).rejects.toThrow("até 10");
@@ -116,4 +116,44 @@ test("os nomes de quem recebeu", () => {
   expect(p.map(nomeCompleto)).toEqual(["Nim (Bia)", "Lia e Kor (Caio)", "Davi"]);
   const com = (...ids: string[]) => comQuem(p, ids.map((usuarioId) => ({ usuarioId })));
   expect([com(), com("b"), com("b", "d"), com("b", "c", "d")]).toEqual(["Guardado, só você vê", "Com Nim", "Com Nim e Davi", "Com todo o grupo"]);
+});
+
+test("o PDF entra com as páginas, até 5 MB", async () => {
+  const { ana, documentoId, campanhaId, guardar, existe } = await mesa();
+  const anexar = (arquivoId: Id<"_storage">, paginas?: number) =>
+    ana.mutation(api.documentos.anexar, { documentoId, arquivoId, largura: 600, altura: 800, paginas, nome: "diario.pdf" });
+  expect(await anexar(await guardar("application/pdf", 4_000_000), 4)).toBe(true);
+  for (const [tipo, bytes, paginas] of [["application/pdf", 5_000_001, 2], ["image/webp", 10, 2], ["application/pdf", 10, 0], ["application/pdf", 10, undefined]] as const) {
+    const ruim = await guardar(tipo, bytes);
+    expect(await anexar(ruim, paginas)).toBe(false);
+    expect(await existe(ruim)).toBe(false);
+  }
+  const { anexos } = await ana.query(api.documentos.ver, { documentoId });
+  expect(anexos).toMatchObject([{ paginas: 4, nome: "diario.pdf" }]);
+  expect((await ana.query(api.documentos.doMestre, { campanhaId }))[0]).toMatchObject({ imagens: 0, pdfs: 1 });
+  await expect(ana.mutation(api.documentos.mostrarNaTv, { campanhaId, anexoId: anexos[0]._id })).rejects.toThrow("só imagens");
+});
+
+test("a imagem vai para a TV sem entregar o documento, e o mapa a tira", async () => {
+  const { t, ana, bia, rui, campanhaId, documentoId, anexar } = await mesa();
+  await anexar();
+  const naTv = (quem: typeof ana) => quem.query(api.documentos.naTv, { campanhaId });
+  const [{ _id: anexoId }] = (await ana.query(api.documentos.ver, { documentoId })).anexos;
+  await expect(bia.mutation(api.documentos.mostrarNaTv, { campanhaId, anexoId })).rejects.toThrow("Só o mestre");
+  await ana.mutation(api.documentos.mostrarNaTv, { campanhaId, anexoId });
+  expect(await naTv(ana)).toMatchObject({ titulo: "Carta", largura: 800 });
+  expect(await naTv(bia)).toMatchObject({ titulo: null, largura: 800 });
+  await expect(naTv(rui)).rejects.toThrow("não participa");
+  await expect(bia.query(api.documentos.ver, { documentoId })).rejects.toThrow("não está com você");
+  const outra = await ana.mutation(api.campanhas.criar, { nome: "Outra" });
+  await expect(ana.mutation(api.documentos.mostrarNaTv, { campanhaId: outra, anexoId })).rejects.toThrow("outra campanha");
+  const mapaId = (await ana.mutation(api.mapas.salvar, {
+    campanhaId, nome: "Cripta", miniatura: "data:image/webp;base64,AAAA", largura: 100, altura: 100,
+    arquivoId: await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "image/webp" }))),
+  }))!;
+  await ana.mutation(api.mapas.porNaMesa, { campanhaId, mapaId });
+  expect(await naTv(ana)).toBeNull();
+  await ana.mutation(api.documentos.mostrarNaTv, { campanhaId, anexoId });
+  await ana.mutation(api.documentos.desanexar, { anexoId });
+  expect(await naTv(ana)).toBeNull();
 });

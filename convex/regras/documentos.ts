@@ -1,7 +1,8 @@
 import { juntar } from "./textos";
 
 export const MAXIMO_DE_DOCUMENTOS = 100; // em cada campanha
-export const IMAGENS_POR_DOCUMENTO = 10;
+export const ANEXOS_POR_DOCUMENTO = 10; // imagens e PDFs
+export const BYTES_DO_PDF = 5_000_000;
 export const TITULO_MAXIMO = 80;
 export const TEXTO_MAXIMO = 10_000;
 

@@ -16,6 +16,8 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   const daMesa = useQuery(api.mapas.daMesa, { campanhaId })
   const miniaturas = useQuery(api.mapas.miniaturas, { campanhaId })
   const mostrarNaTv = useMutation(api.mapas.mostrarNaTv)
+  const naTv = useQuery(api.documentos.naTv, { campanhaId })
+  const tirarDaTv = useMutation(api.documentos.mostrarNaTv)
   const porNaMesa = useMutation(api.mapas.porNaMesa)
   const apagar = useMutation(api.mapas.apagar)
   const [ajustando, setAjustando] = useState<Id<'mapas'> | null>(null)
@@ -31,6 +33,12 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
     <>
       <h1>Mapas</h1>
       <a href={`/campanha/${campanhaId}/tv`} target="_blank" rel="noreferrer" className="botao">Abrir na TV</a>
+      {naTv && (
+        <section className="cartao">
+          <p>A TV está mostrando uma imagem de <strong>{naTv.titulo}</strong> no lugar do mapa.</p>
+          <button type="button" onClick={() => tentar(() => tirarDaTv({ campanhaId }))}>Voltar a TV para o mapa</button>
+        </section>
+      )}
 
       {daMesa ? (
         <section className="cartao">

@@ -30,13 +30,13 @@ function reduzir(imagem: ImageBitmap | HTMLCanvasElement, lado: number) {
   return tela
 }
 
-async function abrirPdf(arquivo: File): Promise<Aberto> {
+export async function abrirPdf(dados: ArrayBuffer, lado = LADO_MAXIMO): Promise<Aberto> {
   // Só baixa o leitor de PDF quando alguém envia um.
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const { default: leitor } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = leitor
   const pedido = pdfjs.getDocument({
-    data: await arquivo.arrayBuffer(),
+    data: dados,
     // Alguns PDFs guardam a imagem em formatos que precisam destas peças.
     wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/wasm/`,
   })
@@ -46,7 +46,7 @@ async function abrirPdf(arquivo: File): Promise<Aberto> {
     desenhar: async (pagina) => {
       const folha = await pdf.getPage(pagina)
       const { width, height } = folha.getViewport({ scale: 1 })
-      const viewport = folha.getViewport({ scale: LADO_MAXIMO / Math.max(width, height) })
+      const viewport = folha.getViewport({ scale: lado / Math.max(width, height) })
       const { tela } = novaTela(viewport.width, viewport.height)
       await folha.render({ canvas: tela, viewport }).promise
       return tela
@@ -55,16 +55,18 @@ async function abrirPdf(arquivo: File): Promise<Aberto> {
   }
 }
 
+export const ehPdf = (arquivo: File) => arquivo.type === 'application/pdf' || /\.pdf$/i.test(arquivo.name)
+
 export async function abrirArquivo(arquivo: File): Promise<Aberto> {
   try {
-    if (arquivo.type === 'application/pdf' || /\.pdf$/i.test(arquivo.name)) return await abrirPdf(arquivo)
+    if (ehPdf(arquivo)) return await abrirPdf(await arquivo.arrayBuffer())
     const imagem = await createImageBitmap(arquivo)
     return { paginas: 1, desenhar: async () => reduzir(imagem, LADO_MAXIMO), fechar: () => imagem.close() }
   } catch (erro) {
     if (erro instanceof Error && erro.name === 'PasswordException') {
       throw new Error('Este PDF tem senha. Salve uma cópia sem senha e envie de novo.', { cause: erro })
     }
-    throw new Error(NAO_ABRIU, { cause: erro })
+    throw new Error(ehPdf(arquivo) ? 'Este PDF parece estar com problema. Abra no computador, salve de novo e tente outra vez.' : NAO_ABRIU, { cause: erro })
   }
 }
 

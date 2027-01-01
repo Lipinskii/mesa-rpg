@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { comQuem } from '../../../convex/regras/documentos'
+import { juntar } from '../../../convex/regras/textos'
 import Entregar from './Entregar'
 
 function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
@@ -22,12 +23,13 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
         const tem = [
           d.temTexto && 'Texto',
           d.imagens > 0 && (d.imagens === 1 ? '1 imagem' : `${d.imagens} imagens`),
-        ].filter(Boolean).join(' e ')
+          d.pdfs > 0 && (d.pdfs === 1 ? '1 PDF' : `${d.pdfs} PDFs`),
+        ].filter((t) => t !== false)
         return (
           <section key={d._id} className="cartao documento">
             <div>
               <Link to={`/campanha/${campanhaId}/documentos/${d._id}`}><strong>{d.titulo}</strong></Link>
-              <span className="suave">{[tem || 'Vazio', comQuem(pessoas, d.com)].join('. ')}</span>
+              <span className="suave">{[juntar(tem) || 'Vazio', comQuem(pessoas, d.com)].join('. ')}</span>
             </div>
             <button
               type="button"

@@ -5,7 +5,8 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { exigirParticipacao } from "./permissoes";
 import {
-  IMAGENS_POR_DOCUMENTO,
+  ANEXOS_POR_DOCUMENTO,
+  BYTES_DO_PDF,
   MAXIMO_DE_DOCUMENTOS,
   TEXTO_MAXIMO,
   TITULO_MAXIMO,
@@ -36,7 +37,7 @@ const anexosDo = (ctx: QueryCtx, documentoId: Id<"documentos">) =>
   ctx.db
     .query("anexos")
     .withIndex("por_documento", (q) => q.eq("documentoId", documentoId))
-    .take(IMAGENS_POR_DOCUMENTO);
+    .take(ANEXOS_POR_DOCUMENTO);
 
 const documentosDa = (ctx: QueryCtx, campanhaId: Id<"campanhas">) =>
   ctx.db
@@ -99,11 +100,14 @@ export const doMestre = query({
     await exigirMestre(ctx, campanhaId);
     const lista = [];
     for (const { _id, titulo, texto } of await documentosDa(ctx, campanhaId)) {
+      const anexos = await anexosDo(ctx, _id);
+      const pdfs = anexos.filter((a) => a.paginas !== undefined).length;
       lista.push({
         _id,
         titulo,
         temTexto: texto !== "",
-        imagens: (await anexosDo(ctx, _id)).length,
+        imagens: anexos.length - pdfs,
+        pdfs,
         com: (await entregasDo(ctx, _id)).map((e) => ({ usuarioId: e.usuarioId, visto: e.visto })),
       });
     }
@@ -156,10 +160,17 @@ export const ver = query({
   args: { documentoId: v.string() },
   handler: async (ctx, { documentoId }) => {
     const { documento, mestre, entrega } = await exigirDocumento(ctx, documentoId);
-    const imagens = [];
+    const campanha = await ctx.db.get("campanhas", documento.campanhaId);
+    const anexos = [];
     for (const a of await anexosDo(ctx, documento._id)) {
-      imagens.push({
-        _id: a._id, largura: a.largura, altura: a.altura, url: await ctx.storage.getUrl(a.arquivoId),
+      anexos.push({
+        _id: a._id,
+        largura: a.largura,
+        altura: a.altura,
+        paginas: a.paginas ?? null,
+        nome: a.nome ?? null,
+        url: await ctx.storage.getUrl(a.arquivoId),
+        naTv: mestre && campanha?.imagemNaTv === a._id,
       });
     }
     const quemMostrou = entrega?.por && (await ctx.db.get("users", entrega.por));
@@ -168,7 +179,7 @@ export const ver = query({
       campanhaId: documento.campanhaId,
       titulo: documento.titulo,
       texto: documento.texto,
-      imagens,
+      anexos,
       mestre,
       visto: entrega?.visto ?? true,
       de: quemMostrou ? quemMostrou.nome : null,
@@ -224,8 +235,8 @@ export const pedirEnvio = mutation({
   args: { documentoId: v.id("documentos") },
   handler: async (ctx, { documentoId }) => {
     await exigirDoMestre(ctx, documentoId);
-    if ((await anexosDo(ctx, documentoId)).length >= IMAGENS_POR_DOCUMENTO) {
-      throw new ConvexError(`Cada documento leva até ${IMAGENS_POR_DOCUMENTO} imagens.`);
+    if ((await anexosDo(ctx, documentoId)).length >= ANEXOS_POR_DOCUMENTO) {
+      throw new ConvexError(`Cada documento leva até ${ANEXOS_POR_DOCUMENTO} arquivos.`);
     }
     return await ctx.storage.generateUploadUrl();
   },
@@ -238,25 +249,31 @@ export const anexar = mutation({
     arquivoId: v.id("_storage"),
     largura: v.number(),
     altura: v.number(),
+    paginas: v.optional(v.number()),
+    nome: v.optional(v.string()),
   },
-  handler: async (ctx, { documentoId, arquivoId, largura, altura }) => {
+  handler: async (ctx, { documentoId, arquivoId, largura, altura, paginas, nome }) => {
     await exigirDoMestre(ctx, documentoId);
     const arquivo = await ctx.db.system.get("_storage", arquivoId);
     if (!arquivo || (await arquivoEmUso(ctx, arquivoId))) {
       throw new ConvexError("O envio não terminou. Tente de novo.");
     }
     const medida = (n: number) => Number.isInteger(n) && n > 0 && n <= 10_000;
+    const tipo = arquivo.contentType ?? "";
     const serve =
-      /^image\/(webp|jpeg|png)$/.test(arquivo.contentType ?? "") &&
-      arquivo.size <= BYTES_MAXIMOS &&
+      (paginas === undefined
+        ? /^image\/(webp|jpeg|png)$/.test(tipo) && arquivo.size <= BYTES_MAXIMOS
+        : tipo === "application/pdf" && arquivo.size <= BYTES_DO_PDF && medida(paginas)) &&
       medida(largura) &&
       medida(altura) &&
-      (await anexosDo(ctx, documentoId)).length < IMAGENS_POR_DOCUMENTO;
+      (await anexosDo(ctx, documentoId)).length < ANEXOS_POR_DOCUMENTO;
     if (!serve) {
       await ctx.storage.delete(arquivoId);
       return false;
     }
-    await ctx.db.insert("anexos", { documentoId, arquivoId, largura, altura });
+    await ctx.db.insert("anexos", {
+      documentoId, arquivoId, largura, altura, paginas, nome: nome?.slice(0, 100),
+    });
     return true;
   },
 });
@@ -348,3 +365,39 @@ export async function tirarEntregas(ctx: MutationCtx, campanhaId: Id<"campanhas"
     .take(MAXIMO_DE_DOCUMENTOS);
   for (const e of entregas) await ctx.db.delete("entregas", e._id);
 }
+
+/** O que a TV mostra no lugar do mapa. O nome do documento vai só para o mestre. */
+export const naTv = query({
+  args: { campanhaId: v.id("campanhas") },
+  handler: async (ctx, { campanhaId }) => {
+    const { papel } = await exigirParticipacao(ctx, campanhaId);
+    const campanha = await ctx.db.get("campanhas", campanhaId);
+    const anexo = campanha?.imagemNaTv && (await ctx.db.get("anexos", campanha.imagemNaTv));
+    if (!anexo) return null;
+    const documento = papel === "mestre" ? await ctx.db.get("documentos", anexo.documentoId) : null;
+    return {
+      _id: anexo._id,
+      largura: anexo.largura,
+      altura: anexo.altura,
+      url: await ctx.storage.getUrl(anexo.arquivoId),
+      titulo: documento?.titulo ?? null,
+    };
+  },
+});
+
+/** Sem anexo, a TV volta para o mapa. Não entrega o documento a ninguém. */
+export const mostrarNaTv = mutation({
+  args: { campanhaId: v.id("campanhas"), anexoId: v.optional(v.id("anexos")) },
+  handler: async (ctx, { campanhaId, anexoId }) => {
+    await exigirMestre(ctx, campanhaId);
+    if (anexoId) {
+      const anexo = await ctx.db.get("anexos", anexoId);
+      if (!anexo) throw new ConvexError("Esta imagem não existe mais.");
+      const documento = await exigirDoMestre(ctx, anexo.documentoId);
+      if (documento.campanhaId !== campanhaId) throw new ConvexError("Esta imagem é de outra campanha.");
+      // O endereço do PDF daria todas as páginas a quem só devia ver uma.
+      if (anexo.paginas !== undefined) throw new ConvexError("A TV mostra só imagens.");
+    }
+    await ctx.db.patch("campanhas", campanhaId, { imagemNaTv: anexoId });
+  },
+});

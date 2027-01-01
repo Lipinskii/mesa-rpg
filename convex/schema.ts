@@ -34,6 +34,7 @@ export default defineSchema({
     codigo: v.string(),
     mapaNaMesa: v.optional(v.id("mapas")), // o que aparece na TV e nos celulares
     miniaturasNaTv: v.optional(v.boolean()), // sem valor, ligadas
+    imagemNaTv: v.optional(v.id("anexos")), // no lugar do mapa
   }).index("por_codigo", ["codigo"]),
 
   participacoes: defineTable({
@@ -244,8 +245,10 @@ export default defineSchema({
   anexos: defineTable({
     documentoId: v.id("documentos"),
     arquivoId: v.id("_storage"),
-    largura: v.number(),
+    largura: v.number(), // no PDF, as da primeira página
     altura: v.number(),
+    paginas: v.optional(v.number()), // só nos PDFs
+    nome: v.optional(v.string()),
   })
     .index("por_documento", ["documentoId"])
     .index("por_arquivo", ["arquivoId"]),

@@ -9,6 +9,7 @@ import Visor from '../mapa/Visor'
 import '../mapa/mapa.css'
 import Editor from './Editor'
 import Entregar from './Entregar'
+import LeitorDePdf from './LeitorDePdf'
 
 type Dados = FunctionReturnType<typeof api.documentos.ver>
 
@@ -24,10 +25,11 @@ function Leitura({ documentoId }: { documentoId: string }) {
 }
 
 function Aberto({ documento, aoEditar }: { documento: Dados; aoEditar: () => void }) {
-  const { _id, titulo, texto, imagens, mestre, visto, de, com, campanhaId } = documento
+  const { _id, titulo, texto, anexos, mestre, visto, de, com, campanhaId } = documento
   const pessoas = useQuery(api.documentos.pessoas, { campanhaId })
   const abriu = useMutation(api.documentos.abriu)
   const apagar = useMutation(api.documentos.apagar)
+  const mostrarNaTv = useMutation(api.documentos.mostrarNaTv)
   const irPara = useNavigate()
   const { erro, tentar } = useTentar()
   const [mostrando, setMostrando] = useState(false)
@@ -48,15 +50,30 @@ function Aberto({ documento, aoEditar }: { documento: Dados; aoEditar: () => voi
       <h1>{titulo}</h1>
       {de && <p className="suave">{`${de} mostrou a você.`}</p>}
       {texto && <div className="papel">{texto}</div>}
-      {imagens.map((i, n) => (
-        <Visor
-          key={i._id}
-          url={i.url}
-          nome={imagens.length > 1 ? `${titulo}, imagem ${n + 1}` : titulo}
-          medidas={i}
-        />
-      ))}
-      {!texto && imagens.length === 0 && <p>Este documento está vazio.</p>}
+      {anexos.map((a, n) => (a.paginas !== null
+        ? <LeitorDePdf key={a._id} url={a.url} nome={a.nome ?? titulo} paginas={a.paginas} medidas={a} />
+        : (
+          <Visor
+            key={a._id}
+            url={a.url}
+            nome={anexos.length > 1 ? `${titulo}, arquivo ${n + 1}` : titulo}
+            medidas={a}
+            botao={mestre && (
+              <button
+                type="button"
+                className="discreto"
+                aria-pressed={a.naTv}
+                onClick={() => tentar(() => mostrarNaTv({ campanhaId, anexoId: a.naTv ? undefined : a._id }))}
+              >
+                {a.naTv ? 'Tirar da TV' : 'Mostrar na TV'}
+              </button>
+            )}
+          />
+        )))}
+      {mestre && anexos.some((a) => a.paginas !== null) && (
+        <p className="suave dica">A TV mostra só imagens. Para mostrar uma página do PDF, envie a página como imagem.</p>
+      )}
+      {!texto && anexos.length === 0 && <p>Este documento está vazio.</p>}
 
       {pessoas && mestre && (
         <section className="cartao">
