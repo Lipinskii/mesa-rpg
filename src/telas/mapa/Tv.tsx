@@ -5,9 +5,9 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../../erros'
 import { gradeDe } from '../../../convex/regras/mapa'
+import type { Grade } from '../../../convex/regras/mapa'
 import Camada from './Camada'
 import Desenhos from './Desenhos'
-import { grossuraDo } from './useDesenho'
 import './mapa.css'
 
 /** Pede para a tela não apagar enquanto o mapa está aberto. Nem todo aparelho deixa. */
@@ -33,9 +33,9 @@ function useTelaAcesa() {
   }, [])
 }
 
-function DoMapa({ mapaId, grossura }: { mapaId: Id<'mapas'>; grossura: number }) {
+function DoMapa({ mapaId, grade }: { mapaId: Id<'mapas'>; grade: Grade }) {
   const desenhos = useQueryComum(api.desenhos.doMapa, { mapaId })
-  return <Desenhos lista={desenhos ?? []} grossura={grossura} />
+  return <Desenhos lista={desenhos ?? []} grade={grade} />
 }
 
 /** Só o mapa que está na mesa, na tela toda. Nunca mostra o que é segredo do mestre. */
@@ -61,7 +61,7 @@ function Tv() {
         ? (
           <svg viewBox={`0 0 ${mapa.data.largura} ${mapa.data.altura}`} role="img" aria-label={`Mapa: ${mapa.data.nome}`}>
             <image href={mapa.data.url} width={mapa.data.largura} height={mapa.data.altura} />
-            <DoMapa mapaId={mapa.data._id} grossura={grossuraDo(mapa.data)} />
+            <DoMapa mapaId={mapa.data._id} grade={gradeDe(mapa.data)} />
             {miniaturas.status === 'success' && <Camada lista={miniaturas.data.lista} grade={gradeDe(mapa.data)} />}
           </svg>
         )

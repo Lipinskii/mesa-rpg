@@ -33,7 +33,8 @@ body:has(.visor.cheio) { overflow: hidden; }
 @media (orientation: landscape) and (max-height: 500px) {
   .visor.cheio { flex-direction: row; }
   .visor.cheio .visor-lado { flex-shrink: 0; width: 200px; overflow-y: auto; }
-  .visor.cheio .visor-botoes { order: -1; gap: 6px; }
+  .visor.cheio .visor-botoes { gap: 6px; }
+  .visor.cheio .visor-lado > .visor-botoes { order: -1; }
   .visor.cheio .visor-botoes button { min-height: 44px; padding: 0 10px; font-size: 16px; }
 }
 .visor-botoes button { padding: 0 13px; min-width: 44px; }
@@ -68,9 +69,21 @@ body:has(.visor.cheio) { overflow: hidden; }
 .andou p { flex: 1 1 160px; min-width: 0; }
 .andou button { min-height: 44px; padding: 0 14px; }
 .tamanho-da-miniatura { display: flex; align-items: center; gap: 8px; }
-.tamanho-da-miniatura select { min-height: 44px; padding: 0 10px; border: 1px solid var(--texto-suave); border-radius: 8px; background: var(--profundo); color: var(--texto); font: inherit; }
+.tamanho-da-miniatura select, .tamanho-da-area select { min-height: 44px; padding: 0 10px; border: 1px solid var(--texto-suave); border-radius: 8px; background: var(--profundo); color: var(--texto); font: inherit; }
 
 .desenhos { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.na-area { fill: var(--destaque); stroke: #14201D; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.area-tocada { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.area-tocada p { flex: 1 1 180px; min-width: 0; }
+.area-tocada button { min-height: 44px; padding: 0 14px; }
+.tamanho-da-area { display: flex; flex-wrap: wrap; gap: 12px; }
+.tamanho-da-area label { display: flex; align-items: center; gap: 8px; }
+.tamanho-da-area input { width: 80px; min-height: 44px; }
+.topo-das-ferramentas { display: flex; align-items: center; gap: 8px; }
+.topo-das-ferramentas p { flex: 1; min-width: 0; }
+.topo-das-ferramentas button { flex-shrink: 0; min-height: 44px; padding: 0 12px; }
+.ferramentas .visor-botoes { gap: 6px; }
+.ferramentas .visor-botoes button { padding: 0 11px; }
 .ferramentas { display: flex; flex-direction: column; gap: 8px; }
 .cores { display: flex; flex-wrap: wrap; gap: 6px; }
 .cores .cor { width: 42px; min-height: 42px; padding: 0; border: 2px solid var(--texto-suave); border-radius: 50%; }

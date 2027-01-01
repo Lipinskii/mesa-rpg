@@ -3,7 +3,10 @@ import type { Auth } from "convex/server";
 import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
-import { MAXIMO_DO_TRACO, ateOTraco, escreverTraco, lerTraco, simplificar, tracoVale } from "./regras/desenho";
+import {
+  MAXIMO_DO_TRACO, anguloEntre, ateOTraco, encaixarNoGrid, escreverTraco, estaDentro, lerTraco, nomeDaArea, simplificar, tracoVale,
+} from "./regras/desenho";
+import type { Area } from "./regras/desenho";
 import schema from "./schema";
 
 vi.mock("@convex-dev/auth/server", () => ({
@@ -29,7 +32,7 @@ async function mesa() {
   const mapaId = await novoMapa();
   await ana.mutation(api.mapas.porNaMesa, { campanhaId, mapaId });
   const riscar = (quem: typeof ana, traco = "1 1 50 50", cor = "azul", em = mapaId) =>
-    quem.mutation(api.desenhos.riscar, { mapaId: em, cor, traco });
+    quem.mutation(api.desenhos.guardar, { mapaId: em, cor, traco });
   const ver = (quem: typeof ana, em = mapaId) => quem.query(api.desenhos.doMapa, { mapaId: em });
   return { t, ana, bia, caio, rui, campanhaId, mapaId, novoMapa, riscar, ver };
 }
@@ -92,4 +95,47 @@ test("as contas do risco", () => {
   expect(tracoVale(texto, medidas)).toBe(true);
   expect(lerTraco("1 2 3 4")).toEqual([{ x: 1, y: 2 }, { x: 3, y: 4 }]);
   expect(ateOTraco({ x: 5, y: 8 }, "0 0 10 0")).toBe(8);
+});
+
+const area = (mudancas: Partial<Area> = {}): Area =>
+  ({ forma: "circulo", metros: 6, x: 1000, y: 600, angulo: 0, ...mudancas });
+
+test("a área fica salva, e a estragada é recusada", async () => {
+  const { ana, bia, mapaId, ver } = await mesa();
+  const guardar = (a: Area, traco?: string) => bia.mutation(api.desenhos.guardar, { mapaId, cor: "roxo", area: a, traco });
+  const desenhoId = await guardar(area());
+  expect(await ver(ana)).toMatchObject([{ _id: desenhoId, cor: "roxo", area: area(), meu: false }]);
+  for (const ruim of [{ metros: 0 }, { metros: 151 }, { metros: NaN }, { x: -1 }, { y: 1201 }, { angulo: 360 }, { angulo: 1.5 }])
+    await expect(guardar(area(ruim))).rejects.toThrow("não pôde");
+  await expect(guardar(area(), "1 1 2 2")).rejects.toThrow("não pôde");
+  await bia.mutation(api.desenhos.desfazer, { mapaId });
+  expect(await ver(ana)).toEqual([]);
+});
+
+test("quem está dentro da área", () => {
+  const grade = { lado: 100, x: 0, y: 0 };
+  const dentro = (a: Partial<Area>, coluna: number, linha: number, casas = 1) =>
+    estaDentro(area(a), grade, { coluna, linha }, casas);
+  // Círculo de 6 m: 4 quadrados para cada lado do encontro das linhas.
+  expect([dentro({}, 6, 5), dentro({}, 13, 6), dentro({}, 5, 5), dentro({}, 14, 6)]).toEqual([true, true, false, false]);
+  expect([dentro({}, 7, 3), dentro({}, 6, 2)]).toEqual([true, false]); // os cantos ficam fora
+  expect([dentro({}, 14, 5, 2), dentro({}, 4, 5, 3)]).toEqual([false, true]); // basta uma parte da grande
+  const cone = { forma: "cone", metros: 4.5, y: 650 } as const;
+  expect([dentro(cone, 12, 6), dentro(cone, 12, 5), dentro(cone, 10, 5), dentro(cone, 13, 6), dentro(cone, 9, 6)])
+    .toEqual([true, true, false, false, false]);
+  expect(dentro({ ...cone, angulo: 180 }, 7, 6)).toBe(true);
+  const linha = { forma: "linha", metros: 9, y: 650 } as const;
+  expect([dentro(linha, 10, 6), dentro(linha, 15, 6), dentro(linha, 16, 6), dentro(linha, 12, 7)]).toEqual([true, true, false, false]);
+  expect(dentro({ ...linha, x: 1050, angulo: 45 }, 12, 8)).toBe(true);
+  const quadrado = { forma: "quadrado", metros: 3 } as const;
+  expect([dentro(quadrado, 9, 5), dentro(quadrado, 10, 6), dentro(quadrado, 11, 6)]).toEqual([true, true, false]);
+});
+
+test("as contas de onde a área sai e para onde aponta", () => {
+  const grade = { lado: 100, x: 10, y: 0 };
+  expect(encaixarNoGrid({ x: 118, y: 42 }, grade, medidas)).toEqual({ x: 110, y: 50 });
+  expect(encaixarNoGrid({ x: -50, y: 9999 }, grade, medidas)).toEqual({ x: 0, y: 1200 });
+  expect([[10, 0], [0, 10], [-10, 0], [0, -10], [10, -0.1]].map(([x, y]) => anguloEntre({ x: 0, y: 0 }, { x, y })))
+    .toEqual([0, 90, 180, 270, 0]);
+  expect([nomeDaArea(area()), nomeDaArea(area({ forma: "cone", metros: 4.5 }))]).toEqual(["Círculo de 6 m de raio", "Cone de 4,5 m"]);
 });

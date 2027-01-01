@@ -3,8 +3,9 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { vArea } from "./dados/desenho";
 import { exigirParticipacao } from "./permissoes";
-import { CORES, MAXIMO_DE_DESENHOS, tracoVale } from "./regras/desenho";
+import { CORES, MAXIMO_DE_DESENHOS, areaVale, tracoVale } from "./regras/desenho";
 
 /** O jogador só alcança o mapa que está na mesa. */
 async function exigirMapa(ctx: QueryCtx, mapaId: Id<"mapas">) {
@@ -43,23 +44,30 @@ export const doMapa = query({
     const { papel, usuarioId } = await exigirParticipacao(ctx, mapa.campanhaId);
     const campanha = await ctx.db.get("campanhas", mapa.campanhaId);
     if (papel !== "mestre" && campanha?.mapaNaMesa !== mapaId) return [];
-    return (await desenhosDo(ctx, mapaId)).map(({ _id, cor, traco, autorId }) => ({
-      _id, cor, traco, meu: autorId === usuarioId,
+    return (await desenhosDo(ctx, mapaId)).map(({ _id, cor, traco, area, autorId }) => ({
+      _id, cor, traco, area, meu: autorId === usuarioId,
     }));
   },
 });
 
-export const riscar = mutation({
-  args: { mapaId: v.id("mapas"), cor: v.string(), traco: v.string() },
-  handler: async (ctx, { mapaId, cor, traco }) => {
+/** Um risco ou uma área, nunca os dois. */
+export const guardar = mutation({
+  args: {
+    mapaId: v.id("mapas"),
+    cor: v.string(),
+    traco: v.optional(v.string()),
+    area: v.optional(vArea),
+  },
+  handler: async (ctx, { mapaId, cor, traco, area }) => {
     const { mapa, usuarioId } = await exigirMapa(ctx, mapaId);
-    if (!CORES.some((c) => c.chave === cor) || !tracoVale(traco, mapa)) {
-      throw new ConvexError("Este desenho não pôde ser guardado. Tente de novo.");
-    }
+    const vale =
+      CORES.some((c) => c.chave === cor) &&
+      (area ? traco === undefined && areaVale(area, mapa) : tracoVale(traco ?? "", mapa));
+    if (!vale) throw new ConvexError("Este desenho não pôde ser guardado. Tente de novo.");
     if ((await desenhosDo(ctx, mapaId)).length >= MAXIMO_DE_DESENHOS) {
       throw new ConvexError("Este mapa já tem desenhos demais. Apague alguns.");
     }
-    await ctx.db.insert("desenhos", { mapaId, autorId: usuarioId, cor, traco });
+    return await ctx.db.insert("desenhos", { mapaId, autorId: usuarioId, cor, traco, area });
   },
 });
 

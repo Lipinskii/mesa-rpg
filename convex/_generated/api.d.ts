@@ -28,6 +28,7 @@ import type * as dados_combate from "../dados/combate.js";
 import type * as dados_criaturas_animais from "../dados/criaturas/animais.js";
 import type * as dados_criaturas_index from "../dados/criaturas/index.js";
 import type * as dados_criaturas_monstros from "../dados/criaturas/monstros.js";
+import type * as dados_desenho from "../dados/desenho.js";
 import type * as dados_ferramentas from "../dados/ferramentas.js";
 import type * as dados_habilidades from "../dados/habilidades.js";
 import type * as dados_habilidadesMagicas from "../dados/habilidadesMagicas.js";
@@ -113,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   "dados/criaturas/animais": typeof dados_criaturas_animais;
   "dados/criaturas/index": typeof dados_criaturas_index;
   "dados/criaturas/monstros": typeof dados_criaturas_monstros;
+  "dados/desenho": typeof dados_desenho;
   "dados/ferramentas": typeof dados_ferramentas;
   "dados/habilidades": typeof dados_habilidades;
   "dados/habilidadesMagicas": typeof dados_habilidadesMagicas;

@@ -35,7 +35,6 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
   // As pontas da medida. Indefinido quando não está medindo.
   const [medida, setMedida] = useState<Casa[] | undefined>()
   const [desenhando, setDesenhando] = useState(false)
-  const desenho = useDesenho({ mapa, mestre: !!mestre, ativo: desenhando, aoSair: () => setDesenhando(false) })
   const [tocada, setTocada] = useState<string | null>(null)
   const [levando, setLevando] = useState<Arrasto | null>(null)
   // Onde soltei, até o servidor confirmar. Sem isso ela pularia de volta por um instante.
@@ -43,6 +42,9 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
 
   const grade = gradeDe(mapa)
   const lista = (dados?.lista ?? []).map((m) => ({ ...m, ...indo[m.id] }))
+  const desenho = useDesenho({
+    mapa, mestre: !!mestre, ativo: desenhando, miniaturas: lista, aoSair: () => setDesenhando(false),
+  })
   const fora = lista.filter((m) => !m.lugar)
   const minhas = lista.filter((m) => m.meu)
   // O jogador com uma miniatura só, ainda fora do mapa, já pode tocar onde quer ficar.
@@ -104,6 +106,9 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
     // A menor primeiro: ela pode estar em cima de uma grande.
     const nela = lista.filter((m) => ocupa(m, casa)).sort((a, b) => a.casas - b.casas)
     setTocada(nela[0]?.id ?? null)
+    // A miniatura de outra pessoa não tem o que fazer com o toque: vale a área em volta dela.
+    if (nela[0]?.movel) desenho.esquecerArea()
+    else desenho.tocarArea(ponto)
   }
 
   const ocupa = (m: Miniatura, { coluna, linha }: Casa) =>
@@ -143,7 +148,10 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
       // O dedo também pega a miniatura pelo quadrado vizinho, que pode ser o destino de outra.
       const vizinho = !ocupa(m, casaEm(mapa, grade, ponto))
       if (escolhida?.movel && vizinho) void levar(escolhida, casaEm(mapa, grade, ponto, escolhida.casas))
-      else setTocada(escolhida?.id === m.id ? null : m.id)
+      else {
+        desenho.esquecerArea()
+        setTocada(escolhida?.id === m.id ? null : m.id)
+      }
     }
     const outroDedo = (ev: globalThis.PointerEvent) => { if (ev.pointerId !== dedo) largar() }
     const largar = () => {
@@ -181,6 +189,10 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
             </button>
           )}
         </div>
+      )}
+      {desenho.painelDaArea}
+      {desenho.temAreas && dados?.combate && !desenho.painelDaArea && !medida && !escolhida && (
+        <p className="suave dica">Toque em uma área para ver quem está dentro.</p>
       )}
       {medida ? (
         <p>{medida.length < 2 ? 'Toque em dois quadrados para medir.' : <>Distância: <strong>{nomeDaMedida(distancia(medida[0], medida[1]))}</strong></>}</p>
@@ -251,14 +263,14 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
           type="button"
           className="discreto"
           aria-pressed={!!medida}
-          onClick={() => { setMedida(medida ? undefined : []); setTocada(null) }}
+          onClick={() => { setMedida(medida ? undefined : []); setTocada(null); desenho.esquecerArea() }}
         >
           {medida ? 'Parar de medir' : 'Medir'}
         </button>}
         {!desenhando && <button
           type="button"
           className="discreto"
-          onClick={() => { setDesenhando(true); setMedida(undefined); setTocada(null) }}
+          onClick={() => { setDesenhando(true); setMedida(undefined); setTocada(null); desenho.esquecerArea() }}
         >
           Desenhar
         </button>}

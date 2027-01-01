@@ -1,3 +1,4 @@
+import { vArea } from "./dados/desenho";
 import { vGrade } from "./dados/mapa";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -228,7 +229,8 @@ export default defineSchema({
     mapaId: v.id("mapas"),
     autorId: v.id("users"),
     cor: v.string(),
-    traco: v.string(), // os pontos do risco, como "10 20 30 40"
+    traco: v.optional(v.string()), // os pontos do risco, como "10 20 30 40"
+    area: v.optional(vArea), // no lugar do risco
   })
     .index("por_mapa", ["mapaId"])
     .index("por_mapa_e_autor", ["mapaId", "autorId"]),

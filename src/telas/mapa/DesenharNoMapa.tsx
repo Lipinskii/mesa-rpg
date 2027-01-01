@@ -24,7 +24,7 @@ function Aberto({ mapa }: { mapa: Dados }) {
   const { camada, ferramentas, riscar } = useDesenho({ mapa, mestre: true, ativo: true })
   return (
     <>
-      <p>O que você riscar fica salvo. Os jogadores só veem quando este mapa estiver na mesa.</p>
+      <p>O que você desenhar fica salvo. Os jogadores só veem quando este mapa estiver na mesa.</p>
       <Visor url={mapa.url} nome={mapa.nome} medidas={mapa} riscar={riscar} embaixo={ferramentas}>{camada}</Visor>
     </>
   )
