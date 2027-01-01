@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { nomeCompleto } from '../../../convex/regras/documentos'
 import { juntar } from '../../../convex/regras/textos'
-import { useTentar } from '../combate/useTentar'
+import { mensagemDeErro } from '../../erros'
 
 type Pessoas = FunctionReturnType<typeof api.documentos.pessoas>
 
@@ -17,14 +18,20 @@ function Entregar({ documentoId, pessoas, com, mestre }: {
 }) {
   const entregar = useMutation(api.documentos.entregar)
   const recolher = useMutation(api.documentos.recolher)
-  const { erro, tentar } = useTentar()
+  const [erro, setErro] = useState('')
   const tem = (id: string) => com.some((c) => c.usuarioId === id)
   const todos = pessoas.every((p) => tem(p.id))
   const abriram = pessoas.filter((p) => com.some((c) => c.usuarioId === p.id && c.visto))
 
-  function tocar(ids: Id<'users'>[], jaTem: boolean) {
-    if (!jaTem) return void tentar(() => entregar({ documentoId, para: ids }))
-    if (mestre) void tentar(() => recolher({ documentoId, de: ids }))
+  /** Sem trava entre um toque e outro: o mestre pode tocar em várias pessoas seguidas. */
+  async function tocar(ids: Id<'users'>[], jaTem: boolean, quem: string) {
+    if (jaTem && !window.confirm(`Pegar o documento de volta de ${quem}?`)) return
+    setErro('')
+    try {
+      await (jaTem ? recolher({ documentoId, de: ids }) : entregar({ documentoId, para: ids }))
+    } catch (motivo) {
+      setErro(mensagemDeErro(motivo))
+    }
   }
 
   if (pessoas.length === 0) return <p>Ainda não há jogadores na campanha.</p>
@@ -37,7 +44,7 @@ function Entregar({ documentoId, pessoas, com, mestre }: {
             className="discreto"
             aria-pressed={todos}
             disabled={todos && !mestre}
-            onClick={() => tocar(pessoas.map((p) => p.id), todos)}
+            onClick={() => tocar(pessoas.map((p) => p.id), todos, 'todo o grupo')}
           >
             Todos
           </button>
@@ -49,7 +56,7 @@ function Entregar({ documentoId, pessoas, com, mestre }: {
             className="discreto"
             aria-pressed={tem(p.id)}
             disabled={tem(p.id) && !mestre}
-            onClick={() => tocar([p.id], tem(p.id))}
+            onClick={() => tocar([p.id], tem(p.id), p.nome)}
           >
             {nomeCompleto(p)}
           </button>
@@ -60,7 +67,7 @@ function Entregar({ documentoId, pessoas, com, mestre }: {
           {abriram.length > 0
             ? `Já ${abriram.length === 1 ? 'abriu' : 'abriram'}: ${juntar(abriram.map((p) => p.nome))}.`
             : 'Ninguém abriu ainda.'}
-          {' '}Toque de novo para pegar de volta.
+          {' '}Toque em quem já tem para pegar de volta.
         </p>
       )}
       {erro && <p className="aviso" role="alert">{erro}</p>}

@@ -10,9 +10,24 @@
   overflow-wrap: anywhere;
 }
 
+/* Com o mapa ampliado, o aviso fica por cima dele. */
+body:has(.visor.cheio) .aviso-de-documento {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 11;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  transform: translateX(-50%);
+}
+
+/* No editor, quem sai é o "Cancelar", que pergunta antes. */
+.tela-dos-documentos:has(.editor-de-documento) > a:first-child { display: none; }
+
 .lista-de-documentos li { gap: 12px; }
 .lista-de-documentos a { flex: 1; min-width: 0; padding: 10px 0; overflow-wrap: anywhere; }
-.novo { flex-shrink: 0; padding: 2px 10px; border-radius: 6px; background: var(--combate); color: #FFFFFF; }
+.novo { flex-shrink: 0; align-self: center; padding: 2px 10px; border-radius: 6px; background: var(--combate); color: #FFFFFF; }
 
 .documento { display: flex; flex-flow: row wrap; align-items: center; gap: 12px; }
 .documento > div:first-child { display: flex; flex: 1 1 180px; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }

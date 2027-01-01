@@ -17,6 +17,19 @@ async function preparar(arquivo: File): Promise<Nova> {
   return { chave: crypto.randomUUID(), nome: arquivo.name, previa: URL.createObjectURL(pronta.imagem), pronta }
 }
 
+/** O texto de um documento novo sobrevive a uma saída sem querer, até fechar a aba. */
+const rascunho = {
+  ler: (chave: string): { titulo: string; texto: string } | null => {
+    try { return JSON.parse(sessionStorage.getItem(chave) ?? 'null') } catch { return null }
+  },
+  guardar: (chave: string, valor: { titulo: string; texto: string } | null) => {
+    try {
+      if (valor && (valor.titulo || valor.texto)) sessionStorage.setItem(chave, JSON.stringify(valor))
+      else sessionStorage.removeItem(chave)
+    } catch { /* sem espaço para guardar, só perde o rascunho */ }
+  },
+}
+
 /** Cria um documento ou muda um que já existe. Nada é enviado antes de "Salvar". */
 function Editor({ campanhaId, documento, aoFechar }: {
   campanhaId: Id<'campanhas'>
@@ -32,13 +45,20 @@ function Editor({ campanhaId, documento, aoFechar }: {
   const { fazendo, erro, fazer } = useFazer()
   // Se o envio de uma imagem falhar, "Salvar" de novo continua no mesmo documento.
   const [documentoId, setDocumentoId] = useState(documento?._id)
-  const [titulo, setTitulo] = useState(documento?.titulo ?? '')
-  const [texto, setTexto] = useState(documento?.texto ?? '')
+  const chave = `documento-novo-${campanhaId}`
+  const [inicial] = useState(() => documento ?? rascunho.ler(chave))
+  const [titulo, setTitulo] = useState(inicial?.titulo ?? '')
+  const [texto, setTexto] = useState(inicial?.texto ?? '')
   const [tiradas, setTiradas] = useState<Id<'anexos'>[]>([])
   const [novas, setNovas] = useState<Nova[]>([])
   const antigas = (documento?.imagens ?? []).filter((i) => !tiradas.includes(i._id))
   const cabem = IMAGENS_POR_DOCUMENTO - antigas.length - novas.length
   const mudou = titulo !== (documento?.titulo ?? '') || texto !== (documento?.texto ?? '') || tiradas.length > 0 || novas.length > 0
+
+  const novo = !documentoId
+  useEffect(() => {
+    if (novo) rascunho.guardar(chave, { titulo, texto })
+  }, [novo, chave, titulo, texto])
 
   useEffect(() => {
     if (!mudou) return
@@ -48,11 +68,13 @@ function Editor({ campanhaId, documento, aoFechar }: {
   }, [mudou])
 
   const escolher = (arquivos: File[]) => fazer('Preparando as imagens…', async () => {
-    if (arquivos.length > cabem) throw new Error(`Cada documento leva até ${IMAGENS_POR_DOCUMENTO} imagens.`)
     if (arquivos.some((a) => a.type === 'application/pdf')) throw new Error('Por enquanto, só imagens. Os PDFs vêm na próxima parte.')
-    for (const arquivo of arquivos) {
+    for (const arquivo of arquivos.slice(0, cabem)) {
       const nova = await preparar(arquivo)
       setNovas((v) => [...v, nova])
+    }
+    if (arquivos.length > cabem) {
+      throw new Error(`Cada documento leva até ${IMAGENS_POR_DOCUMENTO} imagens. As que passaram disso ficaram de fora.`)
     }
   })
 
@@ -63,6 +85,7 @@ function Editor({ campanhaId, documento, aoFechar }: {
     else {
       id = await criar({ campanhaId, titulo, texto })
       setDocumentoId(id)
+      rascunho.guardar(chave, null)
     }
     for (const anexoId of tiradas) await desanexar({ anexoId })
     for (const nova of novas) {
@@ -80,6 +103,7 @@ function Editor({ campanhaId, documento, aoFechar }: {
 
   function cancelar() {
     if (mudou && !window.confirm('Sair sem salvar as mudanças?')) return
+    if (novo) rascunho.guardar(chave, null)
     if (aoFechar) aoFechar()
     else irPara(`/campanha/${campanhaId}/documentos`)
   }

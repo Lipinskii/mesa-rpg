@@ -37,13 +37,13 @@ test("o documento nasce guardado e só aparece para quem recebeu", async () => {
   const { ana, bia, caio, rui, campanhaId, documentoId, entregar } = await mesa();
   const ver = (quem: typeof ana) => quem.query(api.documentos.ver, { documentoId });
   const novos = (quem: typeof ana) => quem.query(api.documentos.novos, { campanhaId });
-  await expect(ver(bia)).rejects.toThrow("não foi entregue");
+  await expect(ver(bia)).rejects.toThrow("não está com você");
   await expect(bia.query(api.documentos.doMestre, { campanhaId })).rejects.toThrow("Só o mestre");
   await entregar(ana, bia.id);
   await entregar(ana, bia.id); // de novo não repete
   expect(await novos(bia)).toEqual([{ _id: documentoId, titulo: "Carta" }]);
   expect(await novos(caio)).toEqual([]);
-  await expect(ver(caio)).rejects.toThrow("não foi entregue");
+  await expect(ver(caio)).rejects.toThrow("não está com você");
   await expect(ver(rui)).rejects.toThrow("não participa");
   expect(await ver(bia)).toMatchObject({ titulo: "Carta", texto: "Vá sozinha.", mestre: false, visto: false, de: null });
   await bia.mutation(api.documentos.abriu, { documentoId });
@@ -51,12 +51,12 @@ test("o documento nasce guardado e só aparece para quem recebeu", async () => {
   expect(await bia.query(api.documentos.meus, { campanhaId })).toMatchObject([{ titulo: "Carta", visto: true }]);
   expect((await ana.query(api.documentos.doMestre, { campanhaId }))[0]).toMatchObject({ com: [{ usuarioId: bia.id, visto: true }] });
   await ana.mutation(api.documentos.recolher, { documentoId, de: [bia.id] });
-  await expect(ver(bia)).rejects.toThrow("não foi entregue");
+  await expect(ver(bia)).rejects.toThrow("não está com você");
 });
 
 test("quem recebeu mostra a outros; quem não recebeu, não", async () => {
   const { ana, bia, caio, rui, documentoId, entregar } = await mesa();
-  await expect(entregar(bia, caio.id)).rejects.toThrow("não foi entregue");
+  await expect(entregar(bia, caio.id)).rejects.toThrow("não está com você");
   await entregar(ana, bia.id);
   await entregar(bia, caio.id, bia.id);
   const doCaio = await caio.query(api.documentos.ver, { documentoId });
@@ -83,7 +83,7 @@ test("as imagens entram, saem e liberam o espaço", async () => {
   }
   const { imagens } = await ana.query(api.documentos.ver, { documentoId });
   expect(imagens).toMatchObject([{ largura: 800, altura: 600 }]);
-  await expect(bia.mutation(api.documentos.desanexar, { anexoId: imagens[0]._id })).rejects.toThrow("não foi entregue");
+  await expect(bia.mutation(api.documentos.desanexar, { anexoId: imagens[0]._id })).rejects.toThrow("não está com você");
   await ana.mutation(api.documentos.desanexar, { anexoId: imagens[0]._id });
   expect(await existe(primeiro)).toBe(false);
   for (let i = 0; i < 10; i++) await anexar();

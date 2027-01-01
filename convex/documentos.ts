@@ -13,7 +13,7 @@ import {
 import { BYTES_MAXIMOS } from "./regras/mapa";
 
 const MAXIMO_DE_PESSOAS = 50;
-const NEGADO = "Este documento não existe ou não foi entregue a você.";
+const NEGADO = "Este documento não está com você. O mestre pode ter pegado de volta.";
 
 async function exigirMestre(ctx: QueryCtx, campanhaId: Id<"campanhas">) {
   const { papel } = await exigirParticipacao(ctx, campanhaId);
