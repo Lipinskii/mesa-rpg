@@ -2,7 +2,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { combateDa, combatentesDe } from "./apoioDoCombate";
 import { vCasa, vGrade } from "./dados/mapa";
 import { lerCriatura } from "./criaturas";
@@ -158,6 +158,9 @@ export const porNaMesa = mutation({
     if (mapaId && (await exigirMapa(ctx, mapaId)).campanhaId !== campanhaId) {
       throw new ConvexError("Este mapa é de outra campanha.");
     }
+    if (mapaId && (await ctx.db.get("campanhas", campanhaId))?.encerrada) {
+      throw new ConvexError("Esta campanha está encerrada. Reabra para mostrar um mapa.");
+    }
     // Quem escolhe um mapa quer ver o mapa: a imagem que estava na TV sai.
     await ctx.db.patch("campanhas", campanhaId, { mapaNaMesa: mapaId, ...(mapaId && { imagemNaTv: undefined }) });
   },
@@ -171,11 +174,16 @@ export const apagar = mutation({
     if (campanha?.mapaNaMesa === mapaId) {
       await ctx.db.patch("campanhas", mapa.campanhaId, { mapaNaMesa: undefined });
     }
-    await apagarDesenhosDo(ctx, mapaId);
-    await ctx.storage.delete(mapa.arquivoId);
-    await ctx.db.delete("mapas", mapaId);
+    await apagarMapa(ctx, mapa);
   },
 });
+
+/** O mapa, os desenhos e a imagem dele. */
+export async function apagarMapa(ctx: MutationCtx, mapa: Doc<"mapas">) {
+  await apagarDesenhosDo(ctx, mapa._id);
+  await ctx.storage.delete(mapa.arquivoId);
+  await ctx.db.delete("mapas", mapa._id);
+}
 
 /**
  * As miniaturas de quem está no combate, no mapa da mesa. A TV recebe o mesmo que um

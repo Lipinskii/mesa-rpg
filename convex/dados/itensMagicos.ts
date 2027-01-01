@@ -1,0 +1,315 @@
+/** Os itens mágicos das regras gratuitas (SRD 5.1), em resumos próprios. Preço 0: as regras não dão um. */
+import type { Item } from "./itens";
+
+type Resto = Partial<Omit<Item, "chave" | "nome" | "resumo">>;
+type Raridade = "comum" | "incomum" | "raro" | "muito raro" | "lendário" | "artefato";
+const R = { c: "comum", i: "incomum", r: "raro", m: "muito raro", l: "lendário" } as const satisfies Record<string, Raridade>;
+
+const item = (chave: string, nome: string, raridade: keyof typeof R, resumo: string, resto: Resto = {}): Item => ({
+  chave, nome, resumo, categoria: "itens-magicos", preco: 0, peso: 0, raridade: R[raridade], ...resto,
+});
+
+/** De vestir; com sintonia; os dois. */
+const V = { vestivel: true };
+const S = { sintonia: true };
+const VS = { vestivel: true, sintonia: true };
+const POCAO = { peso: 0.25 };
+const AMANHECER = (quantas: string) => `Recupera ${quantas} cargas por dia, ao amanhecer.`;
+const comCargas = (total: number, quantas: string, magias?: string[]): Resto => ({
+  cargas: { total, voltam: AMANHECER(quantas) }, ...(magias && { magias }),
+});
+const VIRA_PO = " Ao gastar a última, role 1d20: com 1, o item se desfaz.";
+const varinha = (total: number, quantas: string, magias?: string[]): Resto => ({
+  ...S, peso: 0.5, ...(magias && { magias }), cargas: { total, voltam: AMANHECER(quantas) + VIRA_PO },
+});
+const cajado = (total: number, quantas: string, magias?: string[]): Resto => ({
+  ...S, peso: 2, soConjurador: true, ...(magias && { magias }), cargas: { total, voltam: AMANHECER(quantas) + VIRA_PO },
+});
+
+// As armas e armaduras saem prontas em uma das formas possíveis. Outra forma se cria pelo Catálogo.
+const arma = (categoria: string, dados: string, tipo: string, peso: number, propriedades: Item["propriedades"], resto: Resto = {}): Resto => ({
+  categoria, peso, propriedades, dano: { dados, tipo }, ...resto,
+});
+/** Quantas cargas cada magia gasta. */
+const custos = (quais: Record<string, number>, sobeAte: Record<string, number> = {}): Resto => ({
+  magias: Object.keys(quais),
+  custos: Object.fromEntries(Object.entries(quais).map(([m, cargas]) => [m, { cargas, ...(sobeAte[m] && { sobeAte: sobeAte[m] }) }])),
+});
+const espadaLonga = (resto: Resto = {}): Resto => ({
+  ...arma("armas-marciais-corpo", "1d8", "corte", 1.5, ["versatil"], { base: "espada-longa", ...resto }), dano: { dados: "1d8", tipo: "corte", versatil: "1d10" },
+});
+const espadaGrande = (resto: Resto = {}) => arma("armas-marciais-corpo", "2d6", "corte", 3, ["pesada", "duas-maos"], { base: "espada-grande", ...resto });
+const cimitarra = (resto: Resto = {}) => arma("armas-marciais-corpo", "1d6", "corte", 1.5, ["acuidade", "leve"], { base: "cimitarra", ...resto });
+const maca = (resto: Resto = {}) => arma("armas-simples-corpo", "1d6", "concussao", 2, [], { base: "maca", ...resto });
+const adaga = (resto: Resto = {}) => arma("armas-simples-corpo", "1d4", "perfuracao", 0.5, ["acuidade", "leve", "arremesso"], { base: "adaga", alcance: { normal: 6, longo: 18 }, ...resto });
+const placas = (resto: Resto = {}): Resto => ({
+  categoria: "armaduras-pesadas", peso: 32.5, ca: { base: 18, maximoDestreza: 0 }, forcaMinima: 15, atrapalhaFurtividade: true, metal: true, ...resto,
+});
+const escudo = (resto: Resto = {}): Resto => ({ categoria: "escudos", peso: 3, ca: { bonus: 2 }, ...resto });
+const FORMA = " Esta é uma das formas possíveis.";
+
+const TIPOS_DE_RESISTENCIA = "ácido, elétrico, energia, fogo, frio, necrótico, psíquico, radiante, trovão ou veneno";
+
+export const itensMagicos: Item[] = [
+  // Poções e óleos
+  item("pocao-de-cura-superior", "Poção de cura superior", "r", "Beber gasta uma ação e recupera 8d4 + 8 pontos de vida.", POCAO),
+  item("pocao-de-cura-suprema", "Poção de cura suprema", "m", "Beber gasta uma ação e recupera 10d4 + 20 pontos de vida.", POCAO),
+  item("pocao-de-escalada", "Poção de escalada", "c", "Por 1 hora, você escala com o seu deslocamento normal e tem vantagem em Atletismo para escalar.", POCAO),
+  item("pocao-de-amizade-animal", "Poção de amizade com animais", "i", "Por 1 hora, você conjura Amizade animal quando quiser, com CD 13.", POCAO),
+  item("pocao-de-respirar-na-agua", "Poção de respirar na água", "i", "Por 1 hora, você respira debaixo d'água.", POCAO),
+  item("pocao-de-crescimento", "Poção de crescimento", "i", "Por 1d4 horas, você fica maior, como em Aumentar/Reduzir, sem precisar de concentração.", POCAO),
+  item("pocao-de-diminuicao", "Poção de diminuição", "r", "Por 1d4 horas, você fica menor, como em Aumentar/Reduzir, sem precisar de concentração.", POCAO),
+  item("pocao-de-resistencia", "Poção de resistência", "i", `Por 1 hora, você sofre metade de um tipo de dano, que o mestre define: ${TIPOS_DE_RESISTENCIA}.`, POCAO),
+  item("pocao-de-veneno", "Poção de veneno", "i", "Parece e cheira como uma poção de cura. Quem bebe sofre 3d6 de veneno e resiste com Constituição CD 13 para não ficar envenenado. No começo de cada turno envenenado, sofre 3d6 de novo; cada sucesso no fim do turno tira 1d6, até acabar.", POCAO),
+  item("filtro-do-amor", "Filtro do amor", "i", "Por 1 hora, quem bebe fica enfeitiçado pela primeira criatura que vir nos próximos 10 minutos.", POCAO),
+  item("pocao-de-forca-do-gigante-da-colina", "Poção de força do gigante da colina", "i", "Por 1 hora, a sua Força vale 21. Não muda nada se ela já for igual ou maior.", POCAO),
+  item("pocao-de-forca-do-gigante-do-gelo", "Poção de força do gigante do gelo ou da pedra", "r", "Por 1 hora, a sua Força vale 23. Não muda nada se ela já for igual ou maior.", POCAO),
+  item("pocao-de-forca-do-gigante-do-fogo", "Poção de força do gigante do fogo", "r", "Por 1 hora, a sua Força vale 25. Não muda nada se ela já for igual ou maior.", POCAO),
+  item("pocao-de-forca-do-gigante-das-nuvens", "Poção de força do gigante das nuvens", "m", "Por 1 hora, a sua Força vale 27. Não muda nada se ela já for igual ou maior.", POCAO),
+  item("pocao-de-forca-do-gigante-da-tempestade", "Poção de força do gigante da tempestade", "l", "Por 1 hora, a sua Força vale 29. Não muda nada se ela já for igual ou maior.", POCAO),
+  item("pocao-de-clarividencia", "Poção de clarividência", "r", "Ao beber, você ganha o efeito de Clarividência.", POCAO),
+  item("pocao-de-forma-gasosa", "Poção de forma gasosa", "r", "Por 1 hora, você fica em forma gasosa, sem concentração. Pode encerrar com a ação bônus.", POCAO),
+  item("pocao-de-heroismo", "Poção de heroísmo", "r", "Por 1 hora, você tem 10 PV temporários e o efeito de Bênção, sem concentração.", POCAO),
+  item("pocao-de-ler-mentes", "Poção de ler mentes", "r", "Você ganha o efeito de Detectar pensamentos, com CD 13.", POCAO),
+  item("pocao-de-velocidade", "Poção de velocidade", "m", "Por 1 minuto, você tem o efeito de Velocidade, sem concentração.", POCAO),
+  item("pocao-de-voo", "Poção de voo", "m", "Por 1 hora, você voa com o seu deslocamento de caminhada e pode pairar. Se acabar no ar, você cai.", POCAO),
+  item("oleo-da-eterealidade", "Óleo da eterealidade", "r", "Passar leva 10 minutos. Por 1 hora, a criatura fica com o efeito de Forma etérea.", POCAO),
+  item("oleo-do-fio-afiado", "Óleo do fio afiado", "m", "Passar leva 1 minuto. Por 1 hora, uma arma de corte ou perfuração, ou até 5 munições, soma 3 para acertar e no dano.", POCAO),
+  item("oleo-escorregadio", "Óleo escorregadio", "i", "Passar leva 10 minutos e dá Movimentação livre por 8 horas. Ou, derramado com a ação em um quadrado de 3 m, vale como Área escorregadia por 8 horas.", POCAO),
+  item("elixir-da-saude", "Elixir da saúde", "r", "Cura qualquer doença e acaba com cegueira, surdez, paralisia e envenenamento.", POCAO),
+  item("unguento-restaurador", "Unguento restaurador", "i", "Vem com 1d4 + 1 doses. Cada uma gasta a ação, recupera 2d8 + 2 PV, acaba com o envenenamento e cura doenças.", { peso: 0.25 }),
+  item("solvente-universal", "Solvente universal", "l", "Cada 30 ml, com a ação, dissolve até 900 cm² de qualquer cola, até a cola soberana.", POCAO),
+  item("cola-soberana", "Cola soberana", "l", "Cada 30 ml cobrem 900 cm² e secam em 1 minuto. Depois, só o solvente universal, o óleo da eterealidade ou um Desejo separam.", POCAO),
+
+  // Anéis
+  item("anel-de-acao-livre", "Anel de ação livre", "r", "Terreno difícil não custa mais, e magia não reduz o seu deslocamento nem deixa você paralisado ou impedido.", VS),
+  item("anel-de-andar-na-agua", "Anel de andar sobre a água", "i", "Você anda sobre líquidos como se fossem chão.", V),
+  item("anel-de-armazenar-magias", "Anel de armazenar magias", "r", "Guarda até 5 círculos de magias, lançadas nele por qualquer conjurador. Quem usa o anel pode conjurá-las, com a CD e o bônus de quem guardou.", VS),
+  item("anel-de-calor", "Anel do calor", "i", "Você sofre metade do dano de frio e aguenta temperaturas de até 45 graus negativos.", VS),
+  item("anel-de-convocar-djinni", "Anel de convocar djinni", "l", "Com a ação, chama um djinni que obedece por até 1 hora, com concentração. Depois, só de novo após 24 horas. Se ele morrer, o anel perde a magia.", VS),
+  item("anel-de-escudo-mental", "Anel de escudo mental", "i", "Ninguém lê seus pensamentos, sabe se você mente nem descobre o seu alinhamento. Se você morrer com ele, sua alma pode ficar no anel.", VS),
+  item("anel-de-estrelas-cadentes", "Anel de estrelas cadentes", "m", "À noite ou no escuro, conjura Globos de luz e Luz à vontade. Com cargas, solta fogo das fadas (1), esferas elétricas (2) ou estrelas cadentes (1 a 3): 5d4 de fogo em cubos de 4,5 m, CD 15.", { ...VS, ...comCargas(6, "1d6") }),
+  item("anel-de-evasao", "Anel de evasão", "r", "Ao falhar em uma resistência de Destreza, gaste a reação e 1 carga para ter sucesso.", { ...VS, ...comCargas(3, "1d3") }),
+  item("anel-de-influencia-animal", "Anel de influência animal", "r", "Gaste 1 carga para conjurar Amizade animal (CD 13), Medo só em animais (CD 13) ou Falar com animais.", { ...V, ...comCargas(3, "1d3") }),
+  item("anel-de-invisibilidade", "Anel de invisibilidade", "l", "Com a ação, você e o que carrega ficam invisíveis até tirar o anel, atacar, conjurar ou gastar a ação bônus para aparecer.", VS),
+  item("anel-de-nadar", "Anel de nadar", "i", "Você nada 12 m por turno.", V),
+  item("anel-de-refletir-magia", "Anel de refletir magia", "l", "Vantagem para resistir a magias só em você. Se tirar 20 no dado, e a magia for até o 7º círculo, ela volta para quem lançou.", VS),
+  item("anel-de-regeneracao", "Anel de regeneração", "m", "A cada 10 minutos, com pelo menos 1 PV, você recupera 1d6. Um membro perdido volta a crescer em 1d6 + 1 dias.", VS),
+  item("anel-de-resistencia", "Anel de resistência", "r", `Você sofre metade de um tipo de dano, que a pedra do anel define: ${TIPOS_DE_RESISTENCIA}.`, VS),
+  item("anel-de-saltar", "Anel de saltar", "i", "Com a ação bônus, conjura Salto só em você, à vontade.", VS),
+  item("anel-de-telecinesia", "Anel de telecinesia", "m", "Conjura Telecinesia à vontade, só em objetos que ninguém esteja usando ou carregando.", { ...VS, magias: ["telecinesia"] }),
+  item("anel-de-tres-desejos", "Anel dos três desejos", "l", "Gaste 1 carga para conjurar Desejo. Com a última, o anel perde a magia.", { ...V, magias: ["desejo"], cargas: { total: 3, voltam: "As cargas não voltam." } }),
+  item("anel-de-visao-de-raio-x", "Anel de visão de raio X", "r", "Com a ação, por 1 minuto, você vê através de objetos sólidos até 9 m: 30 cm de pedra, 2,5 cm de metal ou 90 cm de madeira. Usar de novo antes de um descanso longo pede Constituição CD 15, ou você ganha 1 nível de exaustão.", VS),
+  item("anel-do-ariete", "Anel do aríete", "r", "Gaste de 1 a 3 cargas: um ataque a até 18 m, com +7 para acertar, causa 2d10 de dano de energia por carga e empurra 1,5 m por carga. Também serve para arrombar, com +5 por carga no teste de Força.", { ...VS, ...comCargas(3, "1d3") }),
+  item("anel-elemental-do-ar", "Anel de comando do ar", "l", "Vantagem contra elementais do ar, que têm desvantagem contra você. Ao cair, você desce 18 m por rodada sem dano, e entende Auran. Os outros poderes aparecem depois de ajudar a matar um elemental do ar.", { ...VS, ...comCargas(5, "1d4 + 1"), ...custos({ "muralha-de-vento": 1, "lufada-de-vento": 2, "corrente-de-relampagos": 3 }) }),
+  item("anel-elemental-da-agua", "Anel de comando da água", "l", "Vantagem contra elementais da água, que têm desvantagem contra você. Você anda sobre a água e entende Aquan. Os outros poderes aparecem depois de ajudar a matar um elemental da água.", { ...VS, ...comCargas(5, "1d4 + 1"), ...custos({ "controlar-a-agua": 3, "tempestade-de-gelo": 2, "muralha-de-gelo": 3 }) }),
+  item("anel-elemental-do-fogo", "Anel de comando do fogo", "l", "Vantagem contra elementais do fogo, que têm desvantagem contra você. Você sofre metade do dano de fogo e entende Ignan. Os outros poderes aparecem depois de ajudar a matar um elemental do fogo.", { ...VS, ...comCargas(5, "1d4 + 1"), ...custos({ "maos-flamejantes": 1, "bola-de-fogo": 2, "muralha-de-fogo": 3 }) }),
+  item("anel-elemental-da-terra", "Anel de comando da terra", "l", "Vantagem contra elementais da terra, que têm desvantagem contra você. Terreno difícil de terra e pedra não custa mais, e você entende Terran. Os outros poderes aparecem depois de ajudar a matar um elemental da terra.", { ...VS, ...comCargas(5, "1d4 + 1"), ...custos({ "moldar-rochas": 2, "pele-de-pedra": 3, "muralha-de-pedra": 3 }) }),
+
+  // De vestir
+  item("amuleto-antideteccao", "Amuleto antidetecção", "i", "Magias de adivinhação não acham nem observam você.", VS),
+  item("amuleto-da-saude", "Amuleto da saúde", "r", "A sua Constituição vale 19. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { constituicao: 19 } }),
+  item("amuleto-dos-planos", "Amuleto dos planos", "m", "Com a ação, diga um lugar de outro plano e teste Inteligência CD 15. Com sucesso, conjura Viagem planar; se falhar, vão todos para um lugar sorteado.", { ...VS, peso: 0.5 }),
+  item("faixa-do-intelecto", "Faixa do intelecto", "i", "A sua Inteligência vale 19. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { inteligencia: 19 } }),
+  item("botas-aladas", "Botas aladas", "i", "Você voa com o seu deslocamento de caminhada por até 4 horas, somadas em partes de 1 minuto. Elas recuperam 2 horas de voo a cada 12 horas sem uso.", VS),
+  item("botas-da-velocidade", "Botas da velocidade", "r", "Com a ação bônus, dobram o deslocamento e dão desvantagem aos ataques de oportunidade contra você. Duram 10 minutos por descanso longo, em partes.", VS),
+  item("botas-de-caminhar-e-saltar", "Botas de caminhar e saltar", "i", "O seu deslocamento é de pelo menos 9 m e não cai por peso nem armadura pesada. Você salta o triplo da distância.", VS),
+  item("botas-de-levitacao", "Botas de levitação", "r", "Conjura Levitação em você, à vontade.", { ...VS, magias: ["levitacao"] }),
+  item("botas-do-inverno", "Botas do inverno", "i", "Você sofre metade do dano de frio, ignora terreno difícil de gelo e neve e aguenta até 45 graus negativos.", VS),
+  item("braceletes-de-arqueiro", "Braceletes de arquearia", "i", "Proficiência com arcos curtos e longos, e mais 2 no dano com eles.", VS),
+  item("broche-de-escudo", "Broche de escudo", "i", "Você sofre metade do dano de energia e nenhum de Mísseis mágicos.", VS),
+  item("capa-da-aranha", "Capa da aranha", "m", "Metade do dano de veneno, escala paredes e teto com as mãos livres, não fica preso em teias e conjura Teia uma vez por dia, com CD 13 e o dobro da área.", { ...VS, magias: ["teia"] }),
+  item("capa-da-arraia", "Capa da arraia-manta", "i", "Com o capuz, você respira debaixo d'água e nada 18 m.", V),
+  item("capa-do-deslocamento", "Capa do deslocamento", "r", "Quem ataca você tem desvantagem. Para de valer até o seu próximo turno quando você sofre dano, e enquanto você não pode se mover.", VS),
+  item("capa-do-morcego", "Capa do morcego", "r", "Vantagem em Furtividade. Na penumbra ou no escuro, você voa 12 m segurando a capa, ou vira um morcego uma vez por dia.", VS),
+  item("capa-do-saltimbanco", "Capa do saltimbanco", "r", "Conjura Porta dimensional uma vez por dia, deixando fumaça na saída e na chegada.", { ...V, magias: ["porta-dimensional"] }),
+  item("manto-de-resistencia-a-magia", "Manto de resistência à magia", "r", "Você tem vantagem para resistir a magias.", VS),
+  item("manto-das-estrelas", "Manto das estrelas", "m", "Soma 1 nas resistências. Seis estrelas soltam Mísseis mágicos do 5º círculo, e voltam 1d6 por dia. Com a ação, você vai e volta do plano Astral.", { ...VS, bonus: { resistencias: 1 }, magias: ["misseis-magicos"], cargas: { total: 6, voltam: "Voltam 1d6 estrelas por dia, ao anoitecer." } }),
+  item("manto-do-arquimago", "Manto do arquimago", "l", "Só para bruxo, feiticeiro ou mago. Sem armadura, a CA base é 15 mais a Destreza. Vantagem para resistir a magias, e 2 a mais na CD e no ataque das suas magias.", { ...VS, soConjurador: true }),
+  item("manto-de-cores-cintilantes", "Manto de cores cintilantes", "m", "Gaste 1 carga com a ação: até o fim do seu próximo turno, quem ataca você tem desvantagem, e quem vê a luz resiste com Sabedoria CD 15 ou fica atordoado.", { ...VS, ...comCargas(3, "1d3") }),
+  item("manto-de-itens-uteis", "Manto de itens úteis", "i", "Coberto de remendos que viram objetos de verdade quando destacados, com a ação: adagas, lanternas, espelhos, varas, cordas, sacos e surpresas que o mestre sorteia.", V),
+  item("manto-dos-olhos", "Manto dos olhos", "r", "Você vê em todas as direções, com visão no escuro e de invisíveis e do plano Etéreo até 36 m, e tem vantagem em Percepção com a visão. Luz forte do dia pode cegar os olhos do manto.", VS),
+  item("chapeu-do-disfarce", "Chapéu do disfarce", "i", "Conjura Disfarçar-se à vontade. Tirar o chapéu encerra o disfarce.", { ...VS, magias: ["disfarcar-se"] }),
+  item("cinto-dos-anoes", "Cinto dos anões", "r", "Mais 2 em Constituição, até 20, que o mestre soma pelo lápis na ficha, e vantagem em Persuasão com anões. Quem não é anão também ganha visão no escuro, resistência a veneno e fala Anão.", VS),
+  item("cinto-de-forca-do-gigante-da-colina", "Cinto de força do gigante da colina", "r", "A sua Força vale 21. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { forca: 21 } }),
+  item("cinto-de-forca-do-gigante-do-gelo", "Cinto de força do gigante do gelo ou da pedra", "m", "A sua Força vale 23. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { forca: 23 } }),
+  item("cinto-de-forca-do-gigante-do-fogo", "Cinto de força do gigante do fogo", "m", "A sua Força vale 25. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { forca: 25 } }),
+  item("cinto-de-forca-do-gigante-das-nuvens", "Cinto de força do gigante das nuvens", "l", "A sua Força vale 27. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { forca: 27 } }),
+  item("cinto-de-forca-do-gigante-da-tempestade", "Cinto de força do gigante da tempestade", "l", "A sua Força vale 29. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { forca: 29 } }),
+  item("colar-da-adaptacao", "Colar da adaptação", "i", "Você respira em qualquer ambiente e tem vantagem contra gases e vapores nocivos.", VS),
+  item("colar-de-bolas-de-fogo", "Colar de bolas de fogo", "r", "Tem de 4 a 9 contas. Com a ação, arremesse uma a até 18 m: ela explode como Bola de fogo do 3º círculo, CD 15. Cada conta a mais aumenta um círculo.", { ...V, magias: ["bola-de-fogo"], cargas: { total: 9, voltam: "As contas não voltam. Se o seu colar tem menos de 9, gaste as que faltam ao recebê-lo." } }),
+  item("colar-de-contas-de-oracao", "Colar de contas de oração", "r", "Para clérigo, druida ou paladino. Tem de 2 a 4 contas mágicas, cada uma com uma magia que volta ao amanhecer, como Bênção, Curar ferimentos ou Restauração maior. O mestre define quais.", { ...VS, soConjurador: true }),
+  item("escaravelho-da-protecao", "Escaravelho da proteção", "l", "Vantagem para resistir a magias. Quando falhar contra necromancia ou o poder de um morto-vivo, gaste a reação e 1 carga para ter sucesso. Sem cargas, ele vira pó.", { ...VS, cargas: { total: 12, voltam: "As cargas não voltam." } }),
+  item("gema-da-visao", "Gema da visão", "r", "Gaste 1 carga com a ação: por 10 minutos, você tem visão verdadeira até 36 m ao olhar por ela.", { ...S, ...comCargas(3, "1d3") }),
+  item("luvas-de-apanhar-projeteis", "Luvas de apanhar projéteis", "i", "Ao ser atingido por um ataque à distância com arma, use a reação para reduzir o dano em 1d10 mais a Destreza. Se zerar, você pega o projétil.", VS),
+  item("luvas-de-nadar-e-escalar", "Luvas de nadar e escalar", "i", "Nadar e escalar não custam movimento extra, e você soma 5 em Atletismo para isso.", VS),
+  item("manoplas-de-forca-do-ogro", "Manoplas de força do ogro", "i", "A sua Força vale 19. Não muda nada se ela já for igual ou maior.", { ...VS, atributos: { forca: 19 } }),
+  item("medalhao-dos-pensamentos", "Medalhão dos pensamentos", "i", "Gaste 1 carga para conjurar Detectar pensamentos, com CD 13.", { ...VS, ...comCargas(3, "1d3", ["detectar-pensamentos"]) }),
+  item("oculos-de-encantar", "Óculos de encantar", "i", "Gaste 1 carga para conjurar Enfeitiçar pessoa a até 9 m, com CD 13. Vocês precisam se ver.", { ...VS, ...comCargas(3, "todas as") }),
+  item("oculos-de-enxergar-detalhes", "Olhos dos detalhes", "i", "Até 30 cm, você enxerga no escuro e tem vantagem em Investigação para examinar.", V),
+  item("oculos-da-aguia", "Olhos da águia", "i", "Vantagem em Percepção com a visão, e você distingue detalhes de longe.", VS),
+  item("elmo-da-telepatia", "Elmo da telepatia", "i", "Conjura Detectar pensamentos à vontade, com CD 13, e fala por telepatia com quem está lendo. Uma vez por dia, também conjura Sugestão nessa pessoa.", { ...VS, magias: ["detectar-pensamentos", "sugestao"] }),
+  item("elmo-de-compreender-idiomas", "Elmo de compreender idiomas", "i", "Conjura Compreender idiomas à vontade.", { ...V, magias: ["compreender-idiomas"] }),
+  item("elmo-do-brilho", "Elmo do brilho", "m", "Cravejado de gemas que se gastam para conjurar Luz do dia, Bola de fogo, Rajada prismática ou Muralha de fogo, com CD 18. Com diamantes, fere mortos-vivos por perto; com rubis, protege do fogo.", { ...VS, magias: ["luz-do-dia", "bola-de-fogo", "rajada-prismatica", "muralha-de-fogo"] }),
+  item("elmo-do-teletransporte", "Elmo do teletransporte", "r", "Gaste 1 carga para conjurar Teletransporte.", { ...VS, ...comCargas(3, "1d3", ["teletransporte"]) }),
+  item("periapto-da-cicatrizacao", "Periapto de fechar feridas", "i", "Você se estabiliza sozinho no começo do turno quando está morrendo, e os dados de vida recuperam o dobro.", VS),
+  item("periapto-da-saude", "Periapto da saúde", "i", "Você não pega doenças, e as que já tem ficam sem efeito enquanto usa.", V),
+  item("periapto-contra-veneno", "Periapto contra veneno", "r", "Você não sofre dano de veneno nem fica envenenado.", V),
+  item("sapatilhas-da-aranha", "Sapatilhas da aranha", "i", "Você anda por paredes e tetos com as mãos livres, com o seu deslocamento. Não funcionam em superfícies escorregadias.", VS),
+  item("talisma-do-bem-puro", "Talismã do bem puro", "l", "Para quem é bom e devoto. Com uma carga e a ação, abre uma fenda sob alguém maligno, que resiste com Destreza CD 20 ou some. Soma 2 nas suas magias quando serve de símbolo sagrado.", { ...S, cargas: { total: 7, voltam: "As cargas não voltam." } }),
+  item("talisma-do-mal-supremo", "Talismã do mal supremo", "l", "Para quem é mau e devoto. Com uma carga e a ação, abre uma fenda sob alguém bondoso, que resiste com Destreza CD 20 ou some. Soma 2 nas suas magias quando serve de símbolo sagrado.", { ...S, cargas: { total: 6, voltam: "As cargas não voltam." } }),
+  item("talisma-da-esfera", "Talismã da esfera", "l", "Dobra a proficiência em Arcanismo para controlar uma esfera da aniquilação, e move a esfera mais longe.", S),
+  item("asas-do-voo", "Asas do voo", "r", "Com a ação, a capa vira asas por 1 hora e você voa 18 m. Depois, só de novo após 1d12 horas.", VS),
+
+  // Varinhas
+  item("varinha-da-paralisia", "Varinha da paralisia", "r", "Gaste 1 carga: um raio a até 18 m, e o alvo resiste com Constituição CD 15 ou fica paralisado por 1 minuto. Repete no fim de cada turno.", { ...varinha(7, "1d6 + 1"), soConjurador: true }),
+  item("varinha-da-metamorfose", "Varinha da metamorfose", "m", "Gaste 1 carga para conjurar Metamorfose, com CD 15.", { ...varinha(7, "1d6 + 1", ["metamorfose"]), soConjurador: true }),
+  item("varinha-das-bolas-de-fogo", "Varinha de bolas de fogo", "r", "Gaste 1 ou mais cargas para conjurar Bola de fogo, com CD 15: 1 carga vale o 3º círculo, e cada carga a mais, um círculo acima.", { ...varinha(7, "1d6 + 1"), soConjurador: true, ...custos({ "bola-de-fogo": 1 }, { "bola-de-fogo": 9 }) }),
+  item("varinha-dos-relampagos", "Varinha de relâmpagos", "r", "Gaste 1 ou mais cargas para conjurar Relâmpago, com CD 15: 1 carga vale o 3º círculo, e cada carga a mais, um círculo acima.", { ...varinha(7, "1d6 + 1"), soConjurador: true, ...custos({ "relampago": 1 }, { "relampago": 9 }) }),
+  item("varinha-de-detectar-inimigos", "Varinha de detectar inimigos", "r", "Gaste 1 carga com a ação: por 1 minuto, você sabe a direção da criatura hostil mais próxima a até 18 m, mas não a distância.", varinha(7, "1d6 + 1")),
+  item("varinha-de-detectar-magia", "Varinha de detectar magia", "i", "Gaste 1 carga para conjurar Detectar magia.", { peso: 0.5, ...comCargas(3, "1d3") }),
+  item("varinha-de-imobilizar", "Varinha de prender", "r", "Conjura Imobilizar monstro (5 cargas) ou Imobilizar pessoa (2), com CD 17. Com a reação e 1 carga, dá vantagem para não ficar paralisado ou impedido, ou para escapar de um agarrão.", { ...varinha(7, "1d6 + 1"), soConjurador: true, ...custos({ "imobilizar-monstro": 5, "imobilizar-pessoa": 2 }) }),
+  item("varinha-de-segredos", "Varinha de segredos", "i", "Gaste 1 carga com a ação: se houver porta secreta ou armadilha a até 9 m, ela vibra e aponta a mais próxima.", { peso: 0.5, ...comCargas(3, "1d3") }),
+  item("varinha-do-mago-de-guerra", "Varinha do mago de guerra +1", "i", "Soma 1 nos ataques com magia e ignora meia cobertura. Há versões melhores: +2, rara, e +3, muito rara.", { ...S, soConjurador: true, peso: 0.5 }),
+  item("varinha-do-medo", "Varinha do medo", "r", "Gaste 1 carga para Comando, só para fugir ou rastejar, ou 1 ou mais para um cone de 9 m, mais 9 m por carga extra, que amedronta. CD 15.", { ...varinha(7, "1d6 + 1", ["comando"]) }),
+  item("varinha-maravilhosa", "Varinha das maravilhas", "r", "Gaste 1 carga, aponte para alguém a até 36 m e role 1d100: o mestre vê o que acontece, de uma bola de fogo a borboletas.", { ...varinha(7, "1d6 + 1"), soConjurador: true }),
+
+  // Cajados
+  item("cajado-da-cura", "Cajado da cura", "r", "Para bardo, clérigo ou druida. Conjura Curar ferimentos (1 carga por círculo, até o 4º), Restauração menor (2) ou Curar ferimentos em massa (5).", { ...cajado(10, "1d6 + 4"), ...custos({ "curar-ferimentos": 1, "restauracao-menor": 2, "curar-ferimentos-em-massa": 5 }, { "curar-ferimentos": 4 }) }),
+  item("cajado-da-floresta", "Cajado da floresta", "r", "Para druida. Soma 2 como arma e nos ataques com magia. Conjura várias magias da natureza, e vira uma árvore.", { ...cajado(10, "1d6 + 4"), ...custos({ "despertar": 5, "falar-com-plantas": 3, "muralha-de-espinhos": 6 }) }),
+  item("cajado-da-piton", "Cajado da píton", "i", "Para clérigo, druida ou bruxo. Com a ação, vira uma cobra constritora gigante que obedece você. Se ela morrer, o cajado se quebra.", { ...S, soConjurador: true, peso: 2 }),
+  item("cajado-da-vibora", "Cajado da víbora", "i", "Para clérigo, druida ou bruxo. Por 1 minuto, a ponta vira uma cobra que ataca com a ação bônus: +5 para acertar, 1d6 perfurante e 3d6 de veneno, CD 15.", { ...S, soConjurador: true, peso: 2 }),
+  item("cajado-dos-insetos", "Cajado dos insetos", "r", "Conjura Inseto gigante (4 cargas) ou Praga de insetos (5), ou gaste 1 carga para uma nuvem de insetos que esconde tudo ao redor por 10 minutos.", { ...cajado(10, "1d6 + 4"), ...custos({ "inseto-gigante": 4, "praga-de-insetos": 5 }) }),
+  item("cajado-de-encantar", "Cajado de encantar", "r", "Conjura Enfeitiçar pessoa, Comando ou Compreender idiomas, com 1 carga. Uma vez por dia, transforma em sucesso uma falha contra encantamento, e pode devolver a magia.", cajado(10, "1d8 + 2", ["comando", "compreender-idiomas"])),
+  item("cajado-definhante", "Cajado definhante", "r", "Vale como bordão. Ao acertar, gaste 1 carga para causar mais 2d10 necrótico e dar desvantagem em Força e Constituição por 1 hora, com CD 15.", { ...S, ...arma("armas-simples-corpo", "1d6", "concussao", 2, ["versatil"], { base: "bordao" }), dano: { dados: "1d6", tipo: "concussao", versatil: "1d8" }, ...comCargas(3, "1d3") }),
+  item("cajado-do-fogo", "Cajado do fogo", "m", "Para druida, bruxo, feiticeiro ou mago. Metade do dano de fogo. Conjura Mãos flamejantes (1 carga), Bola de fogo (3) ou Muralha de fogo (4).", { ...cajado(10, "1d6 + 4"), ...custos({ "maos-flamejantes": 1, "bola-de-fogo": 3, "muralha-de-fogo": 4 }) }),
+  item("cajado-do-gelo", "Cajado do gelo", "m", "Para druida, bruxo, feiticeiro ou mago. Metade do dano de frio. Conjura Cone de frio (5 cargas), Muralha de gelo (4), Tempestade de gelo (4) ou Névoa (1).", { ...cajado(10, "1d6 + 4"), ...custos({ "cone-de-frio": 5, "muralha-de-gelo": 4, "tempestade-de-gelo": 4 }) }),
+  item("cajado-do-poder", "Cajado do poder", "m", "Para bruxo, feiticeiro ou mago. Soma 2 na CA, nas resistências e nos ataques com magia, e vale como bordão +2. Guarda nove magias, de Mísseis mágicos a Globo de invulnerabilidade.", { ...cajado(20, "2d8 + 4"), vestivel: true, bonus: { ca: 2, resistencias: 2 }, ...custos({ "misseis-magicos": 1, "raio-do-enfraquecimento": 1, "levitacao": 2, "bola-de-fogo": 5, "relampago": 5, "cone-de-frio": 5, "imobilizar-monstro": 5, "muralha-de-energia": 5, "globo-de-invulnerabilidade": 6 }) }),
+  item("cajado-do-trovao-e-relampago", "Cajado do trovão e do relâmpago", "m", "Um bordão +2 com cinco poderes, cada um uma vez por dia: dano elétrico ou de trovão ao acertar, um relâmpago de 9d6, um estrondo ou os dois juntos, CD 17.", { ...S, magico: 2, ...arma("armas-simples-corpo", "1d6", "concussao", 2, ["versatil"], { base: "bordao" }), dano: { dados: "1d6", tipo: "concussao", versatil: "1d8" } }),
+  item("cajado-dos-magos", "Cajado dos magos", "l", "Para bruxo, feiticeiro ou mago. Vantagem contra magias, soma 2 nos ataques com magia e pode absorver uma magia lançada só em você. Guarda muitas magias, até o 7º círculo.", { ...cajado(50, "4d6 + 2"), ...custos({ "teia": 2, "arrombar": 2, "dissipar-magia": 3, "tempestade-de-gelo": 4, "muralha-de-fogo": 4, "criar-passagem": 5, "telecinesia": 5, "bola-de-fogo": 7, "relampago": 7, "viagem-planar": 7, "conjurar-elemental": 7 }) }),
+  item("cajado-que-ataca", "Cajado que golpeia", "m", "Um bordão +3. Ao acertar, gaste até 3 cargas: cada uma causa mais 1d6 de dano de energia.", { ...S, magico: 3, ...arma("armas-simples-corpo", "1d6", "concussao", 2, ["versatil"], { base: "bordao" }), dano: { dados: "1d6", tipo: "concussao", versatil: "1d8" }, ...comCargas(10, "1d6 + 4") }),
+
+  // Bastões
+  item("bastao-da-absorcao", "Bastão da absorção", "m", "Com a reação, absorve uma magia lançada só em você e guarda os círculos dela para pagar as suas, até 50 no total.", { ...S, peso: 1 }),
+  item("bastao-da-vigilancia", "Bastão da vigilância", "m", "Vantagem em Percepção e iniciativa. Uma vez por dia, fincado no chão, por 10 minutos dá 1 a mais na CA e nas resistências aos aliados perto e revela inimigos invisíveis.", { ...S, peso: 1 }),
+  item("bastao-do-governo", "Bastão do governo", "r", "Uma vez por dia, com a ação: até quantas criaturas você quiser a 36 m resistem com Sabedoria CD 15 ou ficam enfeitiçadas e obedecem por 8 horas.", { ...S, peso: 1 }),
+  item("bastao-dos-senhores", "Bastão do poder senhorial", "l", "Uma maça +3 com botões que a transformam em espada flamejante, machado, lança, vara de escalar ou aríete, e que drenam, paralisam ou amedrontam.", { ...S, ...maca({ magico: 3 }) }),
+  item("bastao-imovel", "Bastão imóvel", "i", "Aperte o botão com a ação e ele fica parado onde está, até no ar. Aguenta até 4.000 kg, ou um teste de Força CD 30 para mexer 3 m.", { peso: 1 }),
+  item("bastao-da-seguranca", "Bastão da segurança", "m", "Leva você e até 199 pessoas dispostas a um paraíso, por 200 dias divididos pelo número de pessoas. Ali o tempo não envelhece ninguém. Volta a funcionar em 10 dias.", { peso: 1 }),
+
+  // Armas
+  item("espada-vorpal", "Espada vorpal", "l", "Uma espada +3 que ignora resistência a corte. Com 20 no dado, corta a cabeça do alvo, se ele tiver uma e precisar dela." + FORMA, { ...S, ...espadaGrande({ magico: 3 }) }),
+  item("espada-afiada", "Espada afiada", "m", "Contra objetos, o dano é o máximo. Com 20 no dado, causa mais 14 de corte; role de novo, e outro 20 corta um membro." + FORMA, { ...S, ...espadaLonga() }),
+  item("espada-bailarina", "Espada dançarina", "m", "Com a ação bônus, ela flutua e ataca sozinha a até 9 m de você. Depois do quarto ataque, volta para a sua mão." + FORMA, { ...S, ...espadaLonga() }),
+  item("espada-da-sorte", "Lâmina da sorte", "l", "Uma espada +1, que também soma 1 nas resistências. Uma vez por dia, role de novo um d20. Pode guardar de 1 a 3 Desejos." + FORMA, { ...S, ...espadaLonga({ magico: 1 }), bonus: { resistencias: 1 }, magias: ["desejo"], cargas: { total: 3, voltam: "Os desejos não voltam. Se a sua tem menos de 3, gaste os que faltam ao recebê-la." } }),
+  item("espada-defensora", "Defensora", "l", "Uma espada +3. No começo do turno, você pode passar parte do bônus dela para a CA." + FORMA, { ...S, ...espadaLonga({ magico: 3 }) }),
+  item("espada-de-ferir", "Espada que fere", "r", "O dano dela só se recupera com descanso. Uma vez por turno, ao acertar, abre uma ferida: 1d4 necrótico no começo de cada turno do alvo, até ele passar em Constituição CD 15." + FORMA, { ...S, ...espadaLonga() }),
+  item("espada-ladra-de-vida", "Espada que rouba vida", "r", "Com 20 no dado, causa mais 10 necrótico e você ganha 10 PV temporários. Não funciona em constructos e mortos-vivos." + FORMA, { ...S, ...espadaLonga() }),
+  item("espada-ladra-de-nove-vidas", "Ladra de nove vidas", "m", "Uma espada +2. Com 20 no dado, se o alvo tiver menos de 100 PV, ele resiste com Constituição CD 15 ou morre. Cada morte gasta 1 carga." + FORMA, { ...S, ...espadaLonga({ magico: 2 }), cargas: { total: 9, voltam: "As cargas não voltam. Ela vem com 1d8 + 1: gaste as que faltam ao recebê-la." } }),
+  item("espada-sagrada", "Vingadora sagrada", "l", "Só para paladinos. Uma espada +3 que causa mais 2d10 radiante em corruptores e mortos-vivos. Você e os aliados a até 3 m têm vantagem contra magias." + FORMA, { ...S, ...espadaLonga({ magico: 3 }) }),
+  item("espada-do-sol", "Lâmina do sol", "r", "Um cabo que cria uma lâmina de luz, usada como espada longa +2 com acuidade. Causa dano radiante, mais 1d8 em mortos-vivos, e ilumina como o sol.", { ...S, ...espadaLonga({ magico: 2 }), propriedades: ["versatil", "acuidade"], dano: { dados: "1d8", tipo: "radiante", versatil: "1d10" } }),
+  item("lamina-flamejante", "Língua de fogo", "r", "Com a ação bônus, a lâmina pega fogo: mais 2d6 de fogo ao acertar, e ilumina 12 m." + FORMA, { ...S, ...espadaLonga() }),
+  item("lamina-gelida", "Marca gélida", "m", "Mais 1d6 de frio ao acertar. Você sofre metade do dano de fogo e, uma vez por hora, apaga as chamas a até 9 m." + FORMA, { ...S, ...espadaLonga() }),
+  item("matadora-de-dragoes", "Matadora de dragões", "r", "Uma espada +1 que causa mais 3d6 em dragões." + FORMA, espadaLonga({ magico: 1 })),
+  item("matadora-de-gigantes", "Matadora de gigantes", "r", "Uma espada +1 que causa mais 2d6 em gigantes, que também resistem com Força CD 15 ou caem." + FORMA, espadaLonga({ magico: 1 })),
+  item("cimitarra-da-velocidade", "Cimitarra da velocidade", "m", "Uma cimitarra +2. Com a ação bônus, você faz mais um ataque com ela.", { ...S, ...cimitarra({ magico: 2 }) }),
+  item("adaga-venenosa", "Adaga do veneno", "r", "Uma adaga +1. Uma vez por dia, com a ação, cobre-se de veneno: quem for atingido resiste com Constituição CD 15 ou sofre 2d10 e fica envenenado por 1 minuto.", adaga({ magico: 1 })),
+  item("arco-do-juramento", "Arco do juramento", "m", "Você declara um inimigo jurado: vantagem contra ele, sem cobertura nem distância atrapalhando, e mais 3d6. Enquanto ele vive, você tem desvantagem com outras armas.", { ...S, ...arma("armas-marciais-distancia", "1d8", "perfuracao", 1, ["municao", "pesada", "duas-maos"], { base: "arco-longo", alcance: { normal: 45, longo: 180 }, municao: "flecha" }) }),
+  item("azagaia-do-relampago", "Azagaia do relâmpago", "i", "Arremessada, uma vez por dia, vira um raio de até 36 m: quem está na linha sofre 4d6 elétrico, CD 13, e o alvo sofre o dano da arma e mais 4d6.", arma("armas-simples-corpo", "1d6", "perfuracao", 1, ["arremesso"], { base: "azagaia", alcance: { normal: 9, longo: 36 } })),
+  item("maca-do-rompimento", "Maça do rompimento", "r", "Mais 2d6 radiante em corruptores e mortos-vivos, que, com até 25 PV, resistem com Sabedoria CD 15 ou são destruídos. Ilumina 6 m.", { ...S, ...maca() }),
+  item("maca-que-esmaga", "Maça que esmaga", "r", "Uma maça +1, ou +3 contra constructos. Com 20 no dado, mais 7 de dano, ou 14 em constructos.", maca({ magico: 1 })),
+  item("maca-do-terror", "Maça do terror", "r", "Gaste 1 carga com a ação: quem você escolher a até 9 m resiste com Sabedoria CD 15 ou fica amedrontado por 1 minuto.", { ...S, ...maca(), ...comCargas(3, "1d3") }),
+  item("machado-do-furioso", "Machado do furioso", "r", "Um machado +1, com 1 PV a mais por nível. Amaldiçoado: ao sofrer dano, resista com Sabedoria CD 15 ou ataque quem estiver mais perto.", { ...S, ...arma("armas-marciais-corpo", "1d12", "corte", 3.5, ["pesada", "duas-maos"], { base: "machado-grande", magico: 1 }) }),
+  item("martelo-de-arremesso-dos-anoes", "Martelo de arremesso dos anões", "m", "Só para anões. Um martelo de guerra +3 que pode ser arremessado a 6/18 m e volta para a mão. Arremessado, causa mais 1d8, ou 2d8 em gigantes.", { ...S, ...arma("armas-marciais-corpo", "1d8", "concussao", 1, ["versatil", "arremesso"], { base: "martelo-de-guerra", magico: 3, alcance: { normal: 6, longo: 18 } }), dano: { dados: "1d8", tipo: "concussao", versatil: "1d10" } }),
+  item("martelo-dos-trovoes", "Martelo dos trovões", "l", "Um malho +1. Com manoplas de força do ogro e um cinto de gigante, fica muito mais forte, mata gigantes com um 20 e pode ser arremessado com um trovão.", { ...S, ...arma("armas-marciais-corpo", "2d6", "concussao", 5, ["pesada", "duas-maos"], { base: "malho", magico: 1 }) }),
+  item("tridente-dos-peixes", "Tridente de comandar peixes", "i", "Gaste 1 carga para dominar um animal que nada, com CD 15.", { ...S, ...arma("armas-marciais-corpo", "1d6", "perfuracao", 2, ["arremesso", "versatil"], { base: "tridente", alcance: { normal: 6, longo: 18 } }), dano: { dados: "1d6", tipo: "perfuracao", versatil: "1d8" }, ...comCargas(3, "1d3", ["dominar-animal"]) }),
+  item("arma-viciosa", "Espada viciosa", "r", "Com 20 no dado, causa mais 7 de dano." + FORMA, espadaLonga()),
+  item("flecha-da-morte", "Flecha matadora", "m", "Feita contra um tipo de criatura, que resiste com Constituição CD 17: sofre mais 6d10 perfurante, ou metade. Depois disso, vira uma flecha comum.", { categoria: "municao", peso: 0.025 }),
+
+  // Armaduras e escudos
+  item("armadura-do-demonio", "Armadura demoníaca", "m", "Uma armadura de placas +1. As manoplas causam 1d8 de corte com +1, e você fala Abissal. Amaldiçoada: não sai sem Remover maldição, e você tem desvantagem para atacar demônios e para resistir às magias deles.", { ...S, ...placas({ magico: 1 }) }),
+  item("armadura-da-invulnerabilidade", "Armadura da invulnerabilidade", "l", "Você sofre metade do dano não mágico. Uma vez por dia, com a ação, não sofre nenhum por 10 minutos.", { ...S, ...placas() }),
+  item("armadura-de-eterealidade", "Armadura da eterealidade", "l", "Uma vez por dia, com a ação, você ganha o efeito de Forma etérea por 10 minutos.", { ...S, ...placas() }),
+  item("armadura-dos-anoes", "Placas dos anões", "m", "Uma armadura de placas +2. Com a reação, você reduz em até 3 m um empurrão pelo chão.", placas({ magico: 2 })),
+  item("armadura-de-adamante", "Armadura de adamante", "i", "Um acerto crítico em você vale como acerto normal." + FORMA, placas()),
+  item("armadura-de-mitral", "Cota de mitral", "i", "Leve e flexível: dá para usar por baixo da roupa, sem desvantagem em Furtividade." + FORMA, { categoria: "armaduras-medias", peso: 10, ca: { base: 13, maximoDestreza: 2 }, metal: true }),
+  item("armadura-de-resistencia", "Armadura de resistência", "r", `Você sofre metade de um tipo de dano, que o mestre define: ${TIPOS_DE_RESISTENCIA}.` + FORMA, { ...S, ...placas() }),
+  item("armadura-de-vulnerabilidade", "Armadura da vulnerabilidade", "r", "Você sofre metade de um tipo de dano comum: concussão, corte ou perfuração. Amaldiçoada: sofre o dobro dos outros dois.", { ...S, ...placas() }),
+  item("escamas-de-dragao", "Armadura de escamas de dragão", "m", "Uma armadura de escamas +1. Vantagem contra a presença e o sopro dos dragões, e metade de um tipo de dano, conforme a cor.", { ...S, categoria: "armaduras-medias", peso: 22.5, ca: { base: 14, maximoDestreza: 2 }, magico: 1, atrapalhaFurtividade: true }),
+  item("couro-batido-glamouroso", "Couro batido do disfarce", "r", "Um couro batido +1. Com a ação bônus, parece qualquer outra roupa ou armadura.", { categoria: "armaduras-leves", peso: 6.5, ca: { base: 12 }, magico: 1 }),
+  item("cota-elfica", "Cota élfica", "r", "Uma camisa de malha +1 que qualquer um usa como se tivesse proficiência.", { categoria: "armaduras-medias", peso: 10, ca: { base: 13, maximoDestreza: 2 }, magico: 1, metal: true }),
+  item("escudo-animado", "Escudo animado", "m", "Com a ação bônus, flutua e protege você por 1 minuto, com as mãos livres.", { ...S, ...escudo() }),
+  item("escudo-apanha-flechas", "Escudo apanha-flechas", "r", "Mais 2 na CA contra ataques à distância. Com a reação, você vira o alvo de um ataque à distância contra alguém a até 1,5 m.", { ...S, ...escudo() }),
+  item("escudo-atrai-projeteis", "Escudo que atrai projéteis", "r", "Metade do dano de armas à distância. Amaldiçoado: ataques à distância contra alguém a até 3 m vêm para você.", { ...S, ...escudo() }),
+  item("escudo-guarda-magias", "Escudo guardião de magias", "m", "Vantagem para resistir a magias, e ataques com magia têm desvantagem contra você.", { ...S, ...escudo() }),
+
+  // Maravilhosos
+  item("instrumento-dos-bardos", "Instrumento dos bardos", "r", "Só para bardos. Conjura Voo, Invisibilidade, Levitação e Proteção contra o bem e o mal, uma vez por dia cada, e outras magias conforme o instrumento.", { ...S, soConjurador: true, peso: 1, magias: ["voo", "levitacao", "protecao-contra-o-bem-e-mal"] }),
+  item("baralho-das-ilusoes", "Baralho das ilusões", "i", "Jogue uma carta a até 9 m, com a ação: surge a ilusão de uma criatura, que dura até a carta ser movida ou dissipada.", {}),
+  item("baralho-das-muitas-coisas", "Baralho das muitas coisas", "l", "Diga quantas cartas vai tirar e tire. Cada uma muda a sua sorte, para o bem ou para o mal: riqueza, desejos, um castelo, a prisão ou a perda da alma. O mestre tem a lista.", {}),
+  item("bacia-de-comandar-agua", "Bacia de comandar elementais da água", "r", "Cheia de água, com a ação, conjura Conjurar elemental para um elemental da água. Uma vez por dia.", { peso: 1.5, magias: ["conjurar-elemental"] }),
+  item("braseiro-de-comandar-fogo", "Braseiro de comandar elementais do fogo", "r", "Aceso, com a ação, conjura Conjurar elemental para um elemental do fogo. Uma vez por dia.", { peso: 2.5, magias: ["conjurar-elemental"] }),
+  item("incensario-de-comandar-ar", "Incensário de comandar elementais do ar", "r", "Com incenso queimando, com a ação, conjura Conjurar elemental para um elemental do ar. Uma vez por dia.", { peso: 0.5, magias: ["conjurar-elemental"] }),
+  item("pedra-de-comandar-terra", "Pedra de comandar elementais da terra", "r", "Encostada no chão, com a ação, conjura Conjurar elemental para um elemental da terra. Uma vez por dia.", { peso: 2.5, magias: ["conjurar-elemental"] }),
+  item("bola-de-cristal", "Bola de cristal", "m", "Conjura Vidência, com CD 17. Há versões lendárias que também leem mentes, falam por telepatia ou enxergam a verdade.", { ...S, peso: 1.5, magias: ["videncia"] }),
+  item("bolsa-devoradora", "Bolsa devoradora", "m", "Parece uma bolsa sem fundo, mas é a boca de uma criatura. Quem põe a mão pode ser puxado e engolido, e o que é animal ou vegetal some.", { peso: 7.5 }),
+  item("bolsa-de-feijoes", "Saco de feijões mágicos", "r", "Traz 3d4 feijões. Plantados e regados, cada um faz algo diferente, de uma árvore de frutas mágicas a uma pirâmide com múmia. Virados no chão, explodem.", { peso: 0.25 }),
+  item("bolsa-de-truques", "Bolsa de truques", "i", "Tire uma bolinha de pelo e jogue a até 6 m, com a ação: vira um animal amigo, sorteado, até o amanhecer. Três por dia.", { peso: 0.25, cargas: { total: 3, voltam: "Todas voltam ao amanhecer." } }),
+  item("buraco-portatil", "Buraco portátil", "r", "Um pano de 1,8 m de diâmetro que abre um buraco de 3 m de fundo em outro espaço. Dobrado, leva tudo junto. Nunca ponha dentro de uma bolsa sem fundo.", {}),
+  item("carrilhao-de-abertura", "Carrilhão da abertura", "r", "Com a ação, abre uma fechadura, tampa ou porta a até 36 m. Serve 10 vezes e depois se quebra.", { peso: 0.5, cargas: { total: 10, voltam: "Os usos não voltam." } }),
+  item("cubo-dos-portais", "Cubo dos portais", "l", "Cada uma das seis faces leva a um plano. Com 1 carga, abre um Portal; com duas batidas na mesma face, conjura Viagem planar, CD 17.", comCargas(3, "1d3", ["portal", "viagem-planar"])),
+  item("corda-de-escalada", "Corda de escalada", "i", "18 m de seda que aguenta 1.500 kg. Com a ação, ela se move, se amarra e dá nós sozinha.", { peso: 1.5 }),
+  item("corda-do-enredamento", "Corda do enredamento", "r", "Com a ação, 9 m de corda prendem alguém a até 6 m, que resiste com Destreza CD 15. Escapar pede Força ou Destreza CD 15.", { peso: 1.5 }),
+  item("correntes-dimensionais", "Algemas dimensionais", "r", "Quem está preso nelas não sai por teletransporte nem muda de plano. Uma vez a cada 30 dias, pode tentar quebrar com Força CD 30.", { peso: 3 }),
+  item("cubo-de-forca", "Cubo de força", "r", "Aperte uma face e gaste cargas: uma barreira de 4,5 m ao seu redor segura gases, criaturas, magias ou tudo, por 1 minuto.", { ...S, ...comCargas(36, "1d20") }),
+  item("decantador-de-agua", "Decantador da água sem fim", "i", "Com a ação, jorra água doce ou salgada: 4 litros, 20 litros ou um jato de 120 litros que derruba, com Força CD 13.", { peso: 1 }),
+  item("esfera-da-aniquilacao", "Esfera da aniquilação", "l", "Um buraco negro de 60 cm que destrói o que toca: 4d10 de energia. Controlá-la pede Arcanismo CD 25.", {}),
+  item("espelho-da-prisao-da-vida", "Espelho que aprisiona a vida", "m", "Quem se vê nele a até 9 m resiste com Carisma CD 15 ou fica preso em uma das 12 celas de dentro. Quebrar o espelho solta todos.", { peso: 25 }),
+  item("estatueta-de-poder", "Estatueta maravilhosa", "r", "Com a ação, jogue a até 18 m: ela vira uma criatura viva que obedece você por um tempo. O animal depende da estatueta, como corvo, grifo, leões ou elefante.", {}),
+  item("ferraduras-de-velocidade", "Ferraduras da velocidade", "r", "As quatro juntas aumentam em 9 m o deslocamento do cavalo.", { peso: 2 }),
+  item("ferraduras-do-zefiro", "Ferraduras do zéfiro", "m", "O cavalo anda a 10 cm do chão: passa sobre água e lava, não deixa rastro e viaja 12 horas sem cansar.", { peso: 2 }),
+  item("flautas-assombradas", "Flauta da assombração", "i", "Precisa de proficiência. Gaste 1 carga: quem ouve a até 9 m resiste com Sabedoria CD 15 ou fica amedrontado por 1 minuto.", { peso: 1, ...comCargas(3, "1d3") }),
+  item("flautas-do-esgoto", "Flauta do esgoto", "i", "Precisa de proficiência. Gaste de 1 a 3 cargas para chamar um enxame de ratos por carga, se houver ratos por perto, e tente comandá-los.", { ...S, peso: 1, ...comCargas(3, "1d3") }),
+  item("forte-instantaneo", "Fortaleza instantânea", "r", "Um cubinho que, com a ação, vira uma torre de adamante de 6 m de lado e 9 m de altura. Quem está embaixo sofre 10d10, Destreza CD 15.", { peso: 0.5 }),
+  item("frasco-de-ferro", "Frasco de ferro", "l", "Prende uma criatura de outro plano a até 18 m, que resiste com Sabedoria CD 17. Solta, ela obedece por 1 hora. O seu pode já ter algo dentro.", { peso: 0.5 }),
+  item("garrafa-do-efreeti", "Garrafa do efreeti", "m", "Com a ação, sai um efreeti: ele ataca, obedece por 1 hora ou concede três desejos, conforme o 1d100.", { peso: 0.5 }),
+  item("garrafa-da-fumaca", "Garrafa da fumaça eterna", "i", "Com a ação, solta fumaça que esconde tudo em 18 m, e mais 3 m por minuto, até 36 m. Só para quando é tampada.", { peso: 0.5 }),
+  item("gema-elemental", "Gema elemental", "i", "Quebre com a ação para conjurar Conjurar elemental, do tipo da pedra: ar, terra, fogo ou água. A gema perde a magia.", { magias: ["conjurar-elemental"] }),
+  item("gema-do-brilho", "Gema do brilho", "i", "Ilumina à vontade. Com 1 carga, um raio cega um alvo; com 5, um cone de 9 m cega quem falhar em Constituição CD 15.", { cargas: { total: 50, voltam: "As cargas não voltam. Sem elas, vira uma joia de 50 PO." } }),
+  item("aparato-do-caranguejo", "Aparato do caranguejo", "l", "Um barril de ferro que vira um caranguejo mecânico com dez alavancas. Leva duas pessoas médias, anda e mergulha até 270 m.", { peso: 250 }),
+  item("jarro-da-alquimia", "Jarra da alquimia", "i", "Com a ação, produz um líquido por dia: água, cerveja, vinho, mel, maionese, óleo, vinagre, ácido ou veneno, cada um com o seu limite.", { peso: 6 }),
+  item("lanterna-da-revelacao", "Lanterna da revelação", "i", "Acesa, a luz plena de 9 m mostra criaturas e objetos invisíveis. Queima 6 horas com um frasco de óleo.", { ...S, peso: 1 }),
+  item("leque-do-vento", "Leque do vento", "i", "Conjura Lufada de vento, CD 13, uma vez por dia. Cada uso a mais tem 20% de chance, que se soma, de rasgar o leque.", {}),
+  item("manual-da-saude-corporal", "Manual da saúde corporal", "m", "Ler leva 48 horas em até 6 dias. Aumenta a sua Constituição e o máximo dela em 2: o mestre soma pelo lápis na ficha. Depois, perde a magia por um século.", { peso: 2.5 }),
+  item("manual-do-exercicio", "Manual do exercício", "m", "Ler leva 48 horas em até 6 dias. Aumenta a sua Força e o máximo dela em 2: o mestre soma pelo lápis na ficha. Depois, perde a magia por um século.", { peso: 2.5 }),
+  item("manual-da-agilidade", "Manual da agilidade", "m", "Ler leva 48 horas em até 6 dias. Aumenta a sua Destreza e o máximo dela em 2: o mestre soma pelo lápis na ficha. Depois, perde a magia por um século.", { peso: 2.5 }),
+  item("tomo-do-pensamento-claro", "Tomo do pensamento claro", "m", "Ler leva 48 horas em até 6 dias. Aumenta a sua Inteligência e o máximo dela em 2: o mestre soma pelo lápis na ficha. Depois, perde a magia por um século.", { peso: 2.5 }),
+  item("tomo-da-compreensao", "Tomo da compreensão", "m", "Ler leva 48 horas em até 6 dias. Aumenta a sua Sabedoria e o máximo dela em 2: o mestre soma pelo lápis na ficha. Depois, perde a magia por um século.", { peso: 2.5 }),
+  item("tomo-da-lideranca", "Tomo da liderança e influência", "m", "Ler leva 48 horas em até 6 dias. Aumenta o seu Carisma e o máximo dele em 2: o mestre soma pelo lápis na ficha. Depois, perde a magia por um século.", { peso: 2.5 }),
+  item("manual-dos-golens", "Manual dos golens", "m", "Ensina um conjurador com dois espaços do 5º círculo a fazer um golem de argila, carne, ferro ou pedra. Custa muito tempo e de 50.000 a 100.000 PO.", { soConjurador: true, peso: 2.5 }),
+  item("mochila-pratica", "Mochila prática", "r", "Três bolsos que guardam até 60 kg no total, e ela pesa sempre 2,5 kg. O que você procura está sempre por cima.", { peso: 2.5 }),
+  item("pedra-ionica-da-absorcao", "Pedra iônica da absorção", "m", "Gira ao redor da sua cabeça. Com a reação, cancela uma magia de até o 4º círculo lançada só em você. Aguenta 20 círculos no total.", { ...VS, cargas: { total: 20, voltam: "Os círculos não voltam." } }),
+  item("pedra-ionica-da-protecao", "Pedra iônica da proteção", "r", "Gira ao redor da sua cabeça e soma 1 na CA.", { ...VS, bonus: { ca: 1 } }),
+  item("pedra-ionica-da-maestria", "Pedra iônica da maestria", "l", "Gira ao redor da sua cabeça e soma 1 no seu bônus de proficiência.", VS),
+  item("pedra-ionica-da-regeneracao", "Pedra iônica da regeneração", "l", "Gira ao redor da sua cabeça. Você recupera 15 PV por hora, se tiver pelo menos 1.", VS),
+  item("pedra-ionica-da-reserva", "Pedra iônica da reserva", "r", "Gira ao redor da sua cabeça e guarda até 3 círculos de magias, como o anel de armazenar magias.", VS),
+  item("pedra-ionica-do-sustento", "Pedra iônica do sustento", "r", "Gira ao redor da sua cabeça. Você não precisa comer nem beber.", VS),
+  item("pedra-ionica-da-prontidao", "Pedra iônica da prontidão", "r", "Gira ao redor da sua cabeça. Ninguém pega você de surpresa.", VS),
+  item("pedra-ionica-de-atributo", "Pedra iônica de atributo", "m", "Gira ao redor da sua cabeça e soma 2 em um atributo, até 20, conforme a pedra. O mestre pode somar pelo lápis na ficha.", VS),
+  item("nau-dobravel", "Barco dobrável", "r", "Uma caixa que vira um barco a remo de 3 m ou um navio de 7 m, e volta a ser caixa.", { peso: 2 }),
+  item("po-do-desaparecimento", "Pó do desaparecimento", "i", "Com a ação, você e quem estiver a até 3 m ficam invisíveis por 2d4 minutos. Atacar ou conjurar encerra só para quem fez.", {}),
+  item("po-da-secura", "Pó da secura", "i", "Traz 1d6 + 4 pitadas. Cada uma transforma um cubo de 4,5 m de água em uma bolinha, que a solta quando quebrada.", {}),
+  item("po-de-espirrar", "Pó de espirrar e sufocar", "i", "Parece pó do desaparecimento. Todos a até 9 m resistem com Constituição CD 15 ou espirram sem parar, incapacitados e sem ar.", {}),
+  item("pena-mistica", "Pena mágica", "r", "Cada pena faz uma coisa uma vez só: âncora, pássaro gigante, leque, barco-cisne, árvore ou chicote.", {}),
+  item("perola-do-poder", "Pérola do poder", "i", "Uma vez por dia, com a ação, recupera um espaço de magia gasto de até o 3º círculo.", { ...S, soConjurador: true, cargas: { total: 1, voltam: "Volta ao amanhecer." } }),
+  item("pigmentos-maravilhosos", "Pigmentos maravilhosos", "m", "Pinte algo em uma superfície e ele vira real, até 25 PO de valor. Vem com 1d4 potes, e cada um cobre 90 m².", { peso: 0.5 }),
+  item("poco-dos-mundos", "Poço de muitos mundos", "l", "Um pano que, aberto, é uma passagem de mão dupla para outro plano, sorteado a cada vez.", {}),
+  item("pergaminho-magico", "Pergaminho de magia", "i", "Guarda uma magia, que se conjura sem gastar espaço, e depois vira pó. Se for da sua lista mas de círculo alto demais, teste o atributo de conjuração, CD 10 mais o círculo.", { soConjurador: true }),
+  item("pedra-de-enviar", "Pedras de mensagem", "i", "Um par. Quem segura uma conjura Enviar mensagem para quem está com a outra, uma vez por dia.", { magias: ["enviar-mensagem"] }),
+  item("tapete-voador", "Tapete voador", "m", "Um tapete que voa com uma palavra, a até 9 m de você. Conforme o tamanho, anda de 9 a 24 m por turno e leva de 90 a 360 kg."),
+  item("trombeta-da-explosao", "Trompa da explosão", "r", "Com a ação, um cone de 9 m: 5d6 de trovão e surdez por 1 minuto, Constituição CD 15. Cada uso tem 20% de chance de explodir na sua mão.", { peso: 1 }),
+  item("trompa-de-valhala", "Trompa de Valhala", "r", "Com a ação, chama guerreiros espirituais que lutam por você por 1 hora. Quantos vêm depende do metal. Só de novo após 7 dias.", { peso: 1 }),
+  item("vela-da-invocacao", "Vela da invocação", "m", "Dedicada a uma divindade. Acesa, dá vantagem a quem tem o mesmo alinhamento a até 9 m, e os clérigos e druidas conjuram o 1º círculo sem gastar espaço. Queima 4 horas. Também abre um Portal, e se consome.", { ...S, magias: ["portal"] }),
+  item("vassoura-voadora", "Vassoura voadora", "i", "Voa 15 m, ou 9 m com mais de 90 kg, e aguenta até 180 kg. Com a palavra certa, vai e volta sozinha até 1,5 km.", { peso: 1.5 }),
+  item("orbe-dos-dragoes", "Orbe dos dragões", "l", "Um artefato. Teste Carisma CD 15 para controlá-lo, ou ele enfeitiça você. Conjura curas, Luz do dia e Proteção contra a morte, e chama dragões malignos.", { ...S, raridade: "artefato", peso: 1.5, ...comCargas(7, "1d4 + 3"), ...custos({ "luz-do-dia": 1, "protecao-contra-a-morte": 2, "curar-ferimentos": 3 }) }),
+];

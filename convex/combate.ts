@@ -94,6 +94,9 @@ export const comecar = mutation({
   handler: async (ctx, { campanhaId }) => {
     const { papel } = await exigirParticipacao(ctx, campanhaId);
     if (papel !== "mestre") throw new ConvexError("Só o mestre pode fazer isso.");
+    if ((await ctx.db.get("campanhas", campanhaId))?.encerrada) {
+      throw new ConvexError("Esta campanha está encerrada. Reabra para começar um combate.");
+    }
     if (await combateDa(ctx, campanhaId)) return;
     const fichas = await fichasDa(ctx, campanhaId);
     const combateId = await ctx.db.insert("combates", {
@@ -391,7 +394,7 @@ export const usar = mutation({
       recurso = `espaco:${circulo}`;
       quantos = 1;
     } else if (itemId) {
-      if ((await gastarCargas(ctx, itemId, -1)) !== personagem._id) {
+      if ((await gastarCargas(ctx, itemId, -Math.max(1, args.quantos ?? 1))) !== personagem._id) {
         throw new ConvexError("Este item não é desta ficha.");
       }
       quantos = 1;
@@ -430,7 +433,7 @@ export const desfazer = mutation({
     // O item ou a habilidade pode ter saído da ficha: aí só desmarca.
     if (feito.itemId) {
       const item = await ctx.db.get("itensDoPersonagem", feito.itemId);
-      if (item && !item.removidoEm) await gastarCargas(ctx, feito.itemId, 1);
+      if (item && !item.removidoEm) await gastarCargas(ctx, feito.itemId, feito.quantos ?? 1);
     } else if (feito.recurso && (personagem.gastos?.[feito.recurso] ?? 0) > 0) {
       await gastar(ctx, personagem, feito.recurso, -(feito.quantos ?? 1));
     }

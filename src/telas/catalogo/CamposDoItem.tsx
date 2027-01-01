@@ -2,6 +2,8 @@ import type { DadosDe } from '../../../convex/dados/conteudo'
 import { nomeDaCategoria, nomeDoDano } from '../../../convex/regras/textos'
 import { limpo, useCadastro } from './cadastro'
 import { Marcar, Numero, Postos, Procurar, Selecao, Texto, Varios } from './pecas'
+import { atributos } from './adicoes'
+import type { Atributo } from './adicoes'
 import { TIPOS_DE_DANO } from './listas'
 
 type Dados = DadosDe<'itens'>
@@ -11,6 +13,7 @@ const PROPRIEDADES: [Propriedade, string][] = [
   ['versatil', 'Versátil'], ['alcance', 'Alcance longo'], ['arremesso', 'Arremesso'], ['municao', 'Munição'],
   ['recarga', 'Recarga'], ['especial', 'Especial'],
 ]
+const RARIDADES = ['comum', 'incomum', 'raro', 'muito raro', 'lendário', 'artefato']
 /** Quanto de Destreza cada tipo de armadura deixa somar. Na leve, tudo. */
 const DESTREZA: Record<string, number> = { 'armaduras-medias': 2, 'armaduras-pesadas': 0 }
 
@@ -32,16 +35,17 @@ function CamposDoItem({ dados: d, aoMudar }: { dados: Dados; aoMudar: (dados: Da
     mudar({
       categoria,
       // Some o que não serve mais, para não ficar guardado sem aparecer.
-      ...(!arma && { dano: undefined, propriedades: undefined, alcance: undefined, municao: undefined }),
+      ...(!arma && { dano: undefined, base: undefined, propriedades: undefined, alcance: undefined, municao: undefined }),
       ...(arma && !d.dano && { dano: { dados: '', tipo: 'corte' } }),
       ca: armadura
         ? limpo({ base: d.ca && 'base' in d.ca ? d.ca.base : NaN, maximoDestreza: DESTREZA[categoria] })
         : categoria === 'escudos' ? { bonus: d.ca && 'bonus' in d.ca ? d.ca.bonus : 2 } : undefined,
       ...(!armadura && { forcaMinima: undefined, atrapalhaFurtividade: undefined, metal: undefined }),
-      ...(categoria !== 'itens-magicos' && { vestivel: undefined, bonus: undefined }),
+      ...(categoria !== 'itens-magicos' && { vestivel: undefined, bonus: undefined, atributos: undefined }),
       ...(!arma && !armadura && categoria !== 'escudos' && { magico: undefined }),
     })
   }
+  const fixo = Object.entries(d.atributos ?? {})[0]
   const dano = d.dano ?? { dados: '', tipo: 'corte' }
 
   return (
@@ -63,6 +67,14 @@ function CamposDoItem({ dados: d, aoMudar }: { dados: Dados; aoMudar: (dados: Da
             <Texto nome="Dano" exemplo="1d8" maximo={10} valor={dano.dados} aoMudar={(dados) => mudar({ dano: { ...dano, dados: dados.trim().toLowerCase() } })} />
             <Selecao nome="Tipo de dano" valor={dano.tipo} opcoes={TIPOS_DE_DANO.map((t) => [t, nomeDoDano(t)] as const)} aoMudar={(tipo: string) => mudar({ dano: { ...dano, tipo } })} />
           </div>
+          <Selecao
+            nome="Conta como qual arma, para a proficiência"
+            valor={d.base ?? ''}
+            opcoes={[['', 'Só pelo grupo dela'], ...catalogo.itens
+              .filter((i) => i.categoria.startsWith('armas-') && !i.campanhaId && !i.base && !i.arquivado && !i.raridade)
+              .map((i) => [i.chave, i.nome] as const)]}
+            aoMudar={(b: string) => mudar({ base: b || undefined })}
+          />
           <Varios
             nome="Propriedades"
             opcoes={PROPRIEDADES}
@@ -128,7 +140,7 @@ function CamposDoItem({ dados: d, aoMudar }: { dados: Dados; aoMudar: (dados: Da
         <Marcar
           nome="É de vestir, como capa, anel ou botas"
           valor={!!d.vestivel}
-          aoMudar={(s) => mudar({ vestivel: s || undefined, bonus: s ? d.bonus : undefined })}
+          aoMudar={(s) => mudar({ vestivel: s || undefined, bonus: s ? d.bonus : undefined, atributos: s ? d.atributos : undefined })}
         />
       )}
       {ehMagico && d.vestivel && (
@@ -137,12 +149,29 @@ function CamposDoItem({ dados: d, aoMudar }: { dados: Dados; aoMudar: (dados: Da
             <Numero nome="Soma na CA" valor={d.bonus?.ca ?? 0} aoMudar={(n) => mudar({ bonus: limpo({ ...d.bonus, ca: n || undefined }) })} />
             <Numero nome="Soma nas resistências" valor={d.bonus?.resistencias ?? 0} aoMudar={(n) => mudar({ bonus: limpo({ ...d.bonus, resistencias: n || undefined }) })} />
           </div>
+          <div className="duas">
+            <Selecao
+              nome="Fixa um atributo"
+              valor={(fixo?.[0] ?? '') as Atributo | ''}
+              opcoes={[['', 'Nenhum'], ...atributos]}
+              aoMudar={(a: Atributo | '') => mudar({ atributos: a ? { [a]: fixo?.[1] ?? 19 } : undefined })}
+            />
+            {fixo && <Numero nome="Passa a valer" valor={fixo[1]} aoMudar={(n) => mudar({ atributos: { [fixo[0]]: n } })} />}
+          </div>
           <Marcar
             nome="Só soma sem armadura e sem escudo"
             valor={!!d.bonus?.semArmaduraNemEscudo}
             aoMudar={(s) => mudar({ bonus: limpo({ ...d.bonus, semArmaduraNemEscudo: s || undefined }) })}
           />
         </>
+      )}
+      {(ehMagico || d.magico || d.raridade) && (
+        <Selecao
+          nome="Raridade"
+          valor={d.raridade ?? ''}
+          opcoes={[['', 'Não dizer'], ...RARIDADES.map((r) => [r, r.charAt(0).toUpperCase() + r.slice(1)] as const)]}
+          aoMudar={(r: string) => mudar({ raridade: r || undefined })}
+        />
       )}
       <Marcar nome="Precisa de sintonia" valor={!!d.sintonia} aoMudar={(s) => mudar({ sintonia: s || undefined })} />
 
@@ -162,8 +191,19 @@ function CamposDoItem({ dados: d, aoMudar }: { dados: Dados; aoMudar: (dados: Da
           <strong>Magias que ele lança</strong>
           <Postos
             itens={(d.magias ?? []).map((m) => ({ chave: m, nome: catalogo.magias.find((x) => x.chave === m)?.nome ?? m }))}
-            aoTirar={(chave) => mudar({ magias: d.magias!.filter((m) => m !== chave) })}
+            aoTirar={(chave) => mudar({
+              magias: d.magias!.filter((m) => m !== chave),
+              custos: Object.fromEntries(Object.entries(d.custos ?? {}).filter(([m]) => m !== chave)),
+            })}
           />
+          {d.cargas && (d.magias ?? []).map((m) => (
+            <Numero
+              key={m}
+              nome={`Cargas para ${catalogo.magias.find((x) => x.chave === m)?.nome ?? m}`}
+              valor={d.custos?.[m]?.cargas ?? 1}
+              aoMudar={(cargas) => mudar({ custos: { ...d.custos, [m]: { ...d.custos?.[m], cargas } } })}
+            />
+          ))}
           <Procurar nome="Procurar magia" opcoes={catalogo.magias.filter((m) => !d.magias?.includes(m.chave))} aoEscolher={(m) => mudar({ magias: [...(d.magias ?? []), m] })} />
           <Marcar nome="Só quem conjura magias consegue usar" valor={!!d.soConjurador} aoMudar={(s) => mudar({ soConjurador: s || undefined })} />
         </>

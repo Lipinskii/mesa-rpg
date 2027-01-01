@@ -212,6 +212,8 @@ function problemaNoTipo({ tipo, dados: d }: Conteudo): string {
       if (d.forcaMinima !== undefined && !inteiro(d.forcaMinima, 1, 30)) return "A Força mínima vai de 1 a 30.";
       if (d.magico !== undefined && !inteiro(d.magico, 1, 5)) return "O bônus mágico vai de 1 a 5.";
       if (d.cargas && !inteiro(d.cargas.total, 1, 100)) return "As cargas vão de 1 a 100.";
+      if (Object.values(d.custos ?? {}).some((c) => !inteiro(c.cargas, 1, 50) || !inteiro(c.sobeAte ?? 1, 1, 9))) return "O custo de cada magia vai de 1 a 50 cargas.";
+      if (Object.values(d.atributos ?? {}).some((n) => !inteiro(n, 1, 30))) return "O valor do atributo vai de 1 a 30.";
       if (d.conteudo && !quantias(d.conteudo)) return SEM_QUANTIA;
       const { ca = 0, resistencias = 0 } = d.bonus ?? {};
       return inteiro(ca, -10, 10) && inteiro(resistencias, -10, 10) ? "" : "O bônus do item vai de −10 a 10.";

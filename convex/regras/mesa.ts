@@ -107,6 +107,22 @@ export type Ataque = {
   origem: string;
 };
 
+/** O que pede sintonia só funciona depois dela. */
+const valendo = (item: DadosDoItem, guardado: Pick<ItemGuardado, "sintonizado">) =>
+  !item.sintonia || !!guardado.sintonizado;
+
+/** O maior valor que os itens em uso fixam para cada atributo. */
+export function atributosFixos(linhas: { item: DadosDoItem | undefined; emUso: boolean; sintonizado?: boolean }[]) {
+  const fixos: Record<string, number> = {};
+  for (const { item, emUso, sintonizado } of linhas) {
+    if (!item?.atributos || !emUso || !valendo(item, { sintonizado })) continue;
+    for (const [atributo, valor] of Object.entries(item.atributos)) {
+      fixos[atributo] = Math.max(fixos[atributo] ?? 0, valor);
+    }
+  }
+  return Object.keys(fixos).length > 0 ? fixos : undefined;
+}
+
 export function numerosDaMesa(
   escolhas: Escolhas,
   ficha: FichaMontada,
@@ -120,15 +136,15 @@ export function numerosDaMesa(
     .filter((i) => i.emUso)
     .flatMap((i) => {
       const item = dadosDoItem(i, catalogo);
-      return item ? [{ item, quantas: emUsoDe(i), bonus: i.bonus ?? 0, guardado: i }] : [];
+      return item ? [{ item, quantas: emUsoDe(i), bonus: valendo(item, i) ? (i.bonus ?? 0) : 0, guardado: i }] : [];
     });
   // Itens mágicos de vestir, contando só os que estão valendo.
   const magicos = emUso.filter(
-    ({ item, guardado }) => item.bonus && (!item.sintonia || guardado.sintonizado),
+    ({ item, guardado }) => item.bonus && valendo(item, guardado),
   );
   const temProficiencia = (item: ItemDoCatalogo) =>
     ficha.proficiencias.some(
-      (p) => p === item.chave || categoriasDentroDe(p, catalogo).includes(item.categoria),
+      (p) => p === item.chave || p === item.base || categoriasDentroDe(p, catalogo).includes(item.categoria),
     );
   const parcela = (atributo: keyof Atributos) => `${comSinal(mod(atributo))} de ${nomeDoAtributo(atributo)}`;
 
@@ -248,7 +264,7 @@ export function numerosDaMesa(
     const aDistancia = item.categoria.endsWith("-distancia");
     const deMonge =
       !!artesMarciais &&
-      (item.chave === "espada-curta" ||
+      (item.chave === "espada-curta" || item.base === "espada-curta" ||
         (item.categoria === "armas-simples-corpo" && !tem("duas-maos") && !tem("pesada")));
     const comDado = (dados: string) =>
       deMonge && media(artesMarciais) > media(dados) ? artesMarciais : dados;
@@ -386,13 +402,15 @@ export function numerosDaMesa(
     const treinado = resistencias.includes(chave);
     const alvo = `atributo:${chave}`;
     const valor = ficha.atributos?.[chave] ?? 0;
+    const fixo = escolhas.atributosDeItens?.[chave] ?? 0;
     return {
       chave,
       nome,
       valor,
       mod: mod(chave),
-      origem:
-        origens.length > 1
+      origem: fixo === valor && fixo > 0
+        ? `Valor ${fixo}, por causa de um item em uso. Sem ele, seria ${semAjuste}.`
+        : origens.length > 1
           ? `Valor ${semAjuste}: ${juntar(origens)}.`
           : `Valor ${base}, definido na criação.`,
       resistencia:

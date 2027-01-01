@@ -1,7 +1,9 @@
 import type { ObjectType } from "convex/values";
+import { itensGerais } from "./itensGerais";
+import { itensMagicos } from "./itensMagicos";
 import type { camposDoItem } from "./tipos";
 
-type Item = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDoItem>;
+export type Item = { chave: string; nome: string; resumo: string } & ObjectType<typeof camposDoItem>;
 
 // Preços guardados em peças de cobre; pesos, em kg.
 const PO = 100;
@@ -265,18 +267,20 @@ export const itens: Item[] = [
   },
 
   // Itens mágicos do SRD. Preço 0: as regras não dão um preço.
-  { chave: "pocao-de-cura", nome: "Poção de cura", resumo: "Beber gasta uma ação e recupera 2d4 + 2 pontos de vida. Outra pessoa também pode dar para você beber.", categoria: "itens-magicos", preco: 50 * PO, peso: 0.25 },
-  { chave: "pocao-de-cura-maior", nome: "Poção de cura maior", resumo: "Beber gasta uma ação e recupera 4d4 + 4 pontos de vida.", categoria: "itens-magicos", preco: 0, peso: 0.25 },
-  { chave: "pocao-de-invisibilidade", nome: "Poção de invisibilidade", resumo: "Você e o que carrega ficam invisíveis por 1 hora, ou até atacar ou conjurar uma magia.", categoria: "itens-magicos", preco: 0, peso: 0.25 },
-  { chave: "capa-de-protecao", nome: "Capa de proteção", resumo: "Soma 1 na CA e nos testes de resistência.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { ca: 1, resistencias: 1 } },
-  { chave: "anel-de-protecao", nome: "Anel de proteção", resumo: "Soma 1 na CA e nos testes de resistência.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { ca: 1, resistencias: 1 } },
-  { chave: "braceletes-de-defesa", nome: "Braceletes de defesa", resumo: "Soma 2 na CA enquanto você não usa armadura nem escudo.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { ca: 2, semArmaduraNemEscudo: true } },
-  { chave: "manto-elfico", nome: "Manto élfico", resumo: "Com o capuz erguido, quem tenta ver você tem desvantagem em Percepção, e você tem vantagem em Furtividade para se esconder.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true, sintonia: true },
-  { chave: "botas-elficas", nome: "Botas élficas", resumo: "Seus passos não fazem barulho: vantagem em Furtividade para andar em silêncio.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true },
-  { chave: "oculos-da-noite", nome: "Óculos da noite", resumo: "Dão visão no escuro até 18 m. Quem já tem ganha mais 18 m.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true },
-  { chave: "anel-de-queda-suave", nome: "Anel de queda suave", resumo: "Ao cair, você desce 18 m por rodada e não sofre dano da queda.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true, sintonia: true },
-  { chave: "bolsa-sem-fundo", nome: "Bolsa sem fundo", resumo: "Guarda até 250 kg em 1,8 m³ e pesa sempre 7,5 kg. Pegar algo de dentro gasta uma ação.", categoria: "itens-magicos", preco: 0, peso: 7.5 },
-  { chave: "pedra-da-boa-sorte", nome: "Pedra da boa sorte", resumo: "Soma 1 nos testes de atributo e de resistência. As resistências já aparecem somadas; nas perícias, some na mesa.", categoria: "itens-magicos", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { resistencias: 1 } },
-  { chave: "varinha-de-misseis-magicos", nome: "Varinha de mísseis mágicos", resumo: "Gaste de 1 a 3 cargas para lançar Mísseis mágicos: 1 carga vale o 1º círculo, e cada carga a mais, um círculo acima. Serve para qualquer pessoa.", categoria: "itens-magicos", preco: 0, peso: 0.5, magias: ["misseis-magicos"], cargas: { total: 7, voltam: "Recupera 1d6 + 1 cargas por dia, ao amanhecer. Ao gastar a última, role 1d20: com 1, a varinha vira pó." } },
-  { chave: "varinha-da-teia", nome: "Varinha da teia", resumo: "Gaste 1 carga para lançar Teia, com CD 15. Só um conjurador consegue sintonizar.", categoria: "itens-magicos", preco: 0, peso: 0.5, sintonia: true, soConjurador: true, magias: ["teia"], cargas: { total: 7, voltam: "Recupera 1d6 + 1 cargas por dia, ao amanhecer. Ao gastar a última, role 1d20: com 1, a varinha vira pó." } },
+  { chave: "pocao-de-cura", nome: "Poção de cura", resumo: "Beber gasta uma ação e recupera 2d4 + 2 pontos de vida. Outra pessoa também pode dar para você beber.", categoria: "itens-magicos", raridade: "comum", preco: 50 * PO, peso: 0.25 },
+  { chave: "pocao-de-cura-maior", nome: "Poção de cura maior", resumo: "Beber gasta uma ação e recupera 4d4 + 4 pontos de vida.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0.25 },
+  { chave: "pocao-de-invisibilidade", nome: "Poção de invisibilidade", resumo: "Você e o que carrega ficam invisíveis por 1 hora, ou até atacar ou conjurar uma magia.", categoria: "itens-magicos", raridade: "muito raro", preco: 0, peso: 0.25 },
+  { chave: "capa-de-protecao", nome: "Capa de proteção", resumo: "Soma 1 na CA e nos testes de resistência.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { ca: 1, resistencias: 1 } },
+  { chave: "anel-de-protecao", nome: "Anel de proteção", resumo: "Soma 1 na CA e nos testes de resistência.", categoria: "itens-magicos", raridade: "raro", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { ca: 1, resistencias: 1 } },
+  { chave: "braceletes-de-defesa", nome: "Braceletes de defesa", resumo: "Soma 2 na CA enquanto você não usa armadura nem escudo.", categoria: "itens-magicos", raridade: "raro", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { ca: 2, semArmaduraNemEscudo: true } },
+  { chave: "manto-elfico", nome: "Manto élfico", resumo: "Com o capuz erguido, quem tenta ver você tem desvantagem em Percepção, e você tem vantagem em Furtividade para se esconder.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0, vestivel: true, sintonia: true },
+  { chave: "botas-elficas", nome: "Botas élficas", resumo: "Seus passos não fazem barulho: vantagem em Furtividade para andar em silêncio.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0, vestivel: true },
+  { chave: "oculos-da-noite", nome: "Óculos da noite", resumo: "Dão visão no escuro até 18 m. Quem já tem ganha mais 18 m.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0, vestivel: true },
+  { chave: "anel-de-queda-suave", nome: "Anel de queda suave", resumo: "Ao cair, você desce 18 m por rodada e não sofre dano da queda.", categoria: "itens-magicos", raridade: "raro", preco: 0, peso: 0, vestivel: true, sintonia: true },
+  { chave: "bolsa-sem-fundo", nome: "Bolsa sem fundo", resumo: "Guarda até 250 kg em 1,8 m³ e pesa sempre 7,5 kg. Pegar algo de dentro gasta uma ação.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 7.5 },
+  { chave: "pedra-da-boa-sorte", nome: "Pedra da boa sorte", resumo: "Soma 1 nos testes de atributo e de resistência. As resistências já aparecem somadas; nas perícias, some na mesa.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0, vestivel: true, sintonia: true, bonus: { resistencias: 1 } },
+  { chave: "varinha-de-misseis-magicos", nome: "Varinha de mísseis mágicos", resumo: "Gaste 1 ou mais cargas para lançar Mísseis mágicos: 1 carga vale o 1º círculo, e cada carga a mais, um círculo acima. Serve para qualquer pessoa.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0.5, magias: ["misseis-magicos"], custos: { "misseis-magicos": { cargas: 1, sobeAte: 9 } }, cargas: { total: 7, voltam: "Recupera 1d6 + 1 cargas por dia, ao amanhecer. Ao gastar a última, role 1d20: com 1, a varinha vira pó." } },
+  { chave: "varinha-da-teia", nome: "Varinha da teia", resumo: "Gaste 1 carga para lançar Teia, com CD 15. Só um conjurador consegue sintonizar.", categoria: "itens-magicos", raridade: "incomum", preco: 0, peso: 0.5, sintonia: true, soConjurador: true, magias: ["teia"], cargas: { total: 7, voltam: "Recupera 1d6 + 1 cargas por dia, ao amanhecer. Ao gastar a última, role 1d20: com 1, a varinha vira pó." } },
+  ...itensGerais,
+  ...itensMagicos,
 ];

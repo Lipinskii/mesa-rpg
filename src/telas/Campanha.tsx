@@ -6,6 +6,7 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
 import AvisoDeCombate from './combate/AvisoDeCombate'
 import ModoCombate from './combate/ModoCombate'
+import CuidarDaCampanha from './CuidarDaCampanha'
 import AvisoDeDocumento from './documentos/AvisoDeDocumento'
 import { FichasParaOMestre, Grupo } from './FichasDaCampanha'
 import AvisoDeMapa from './mapa/AvisoDeMapa'
@@ -30,7 +31,7 @@ function Campanha() {
     )
   }
 
-  const { nome, papel, codigo, participantes } = resposta.data
+  const { nome, papel, codigo, participantes, encerrada, jogadores } = resposta.data
 
   async function copiar(texto: string) {
     try {
@@ -57,12 +58,18 @@ function Campanha() {
       <Link to="/">Voltar para as minhas campanhas</Link>
       <h1>{nome}</h1>
 
-      {papel === 'mestre'
+      {encerrada && (
+        <p className="aviso">
+          Esta campanha está encerrada.{' '}
+          {papel === 'mestre' ? 'Você pode reabrir mais abaixo.' : 'Os documentos que você recebeu continuam aqui.'}
+        </p>
+      )}
+      {!encerrada && (papel === 'mestre'
         ? <ModoCombate campanhaId={id as Id<'campanhas'>} />
-        : <AvisoDeCombate campanhaId={id as Id<'campanhas'>} />}
+        : <AvisoDeCombate campanhaId={id as Id<'campanhas'>} />)}
       {papel === 'jogador' && <AvisoDeDocumento campanhaId={id as Id<'campanhas'>} />}
 
-      {codigo && (
+      {codigo && !encerrada && (
         <section className="cartao">
           <span>Código para os jogadores</span>
           <strong className="codigo">{codigo}</strong>
@@ -91,9 +98,17 @@ function Campanha() {
         ))}
       </ul>
 
-      <PersonagensNaCampanha campanhaId={id as Id<'campanhas'>} />
+      <PersonagensNaCampanha campanhaId={id as Id<'campanhas'>} encerrada={encerrada} />
       {papel === 'jogador' && <Grupo campanhaId={id as Id<'campanhas'>} />}
 
+      {papel === 'mestre' && (
+        <CuidarDaCampanha
+          campanhaId={id as Id<'campanhas'>}
+          nome={nome}
+          encerrada={encerrada}
+          jogadores={jogadores}
+        />
+      )}
       {papel === 'jogador' && (
         <button className="discreto" onClick={sairDaCampanha}>Sair da campanha</button>
       )}

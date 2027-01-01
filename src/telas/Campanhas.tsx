@@ -43,6 +43,14 @@ function Campanhas() {
     }
   }
 
+  const encerradas = campanhas?.filter((c) => c.encerrada) ?? []
+  const cartao = (campanha: NonNullable<typeof campanhas>[number]) => (
+    <Link key={campanha.id} to={`/campanha/${campanha.id}`} className="cartao">
+      <strong>{campanha.nome}</strong>
+      <span className="suave">{campanha.papel === 'mestre' ? 'Mestre' : 'Jogador'}</span>
+    </Link>
+  )
+
   return (
     <>
       <h2>Minhas campanhas</h2>
@@ -53,12 +61,13 @@ function Campanhas() {
           Você ainda não participa de nenhuma campanha. Crie a sua ou peça o código ao mestre.
         </p>
       )}
-      {campanhas?.map((campanha) => (
-        <Link key={campanha.id} to={`/campanha/${campanha.id}`} className="cartao">
-          <strong>{campanha.nome}</strong>
-          <span className="suave">{campanha.papel === 'mestre' ? 'Mestre' : 'Jogador'}</span>
-        </Link>
-      ))}
+      {campanhas?.filter((c) => !c.encerrada).map(cartao)}
+      {encerradas.length > 0 && (
+        <details className="encerradas">
+          <summary>Encerradas ({encerradas.length})</summary>
+          <div>{encerradas.map(cartao)}</div>
+        </details>
+      )}
 
       <form onSubmit={enviarCodigo}>
         <h3>Entrar com código</h3>

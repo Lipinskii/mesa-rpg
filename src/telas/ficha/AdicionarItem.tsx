@@ -143,7 +143,7 @@ function DaLista(props: {
                   <span>
                     <strong>{item.nome}</strong>
                     <span className="suave">
-                      {[descreverItem(item), item.preco > 0 && escreverPreco(item.preco)]
+                      {[item.raridade, descreverItem(item), item.preco > 0 && escreverPreco(item.preco)]
                         .filter(Boolean)
                         .join(', ')}
                     </span>

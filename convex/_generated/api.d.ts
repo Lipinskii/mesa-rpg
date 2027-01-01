@@ -38,6 +38,8 @@ import type * as dados_habilidadesMagicas from "../dados/habilidadesMagicas.js";
 import type * as dados_habilidadesMarciais from "../dados/habilidadesMarciais.js";
 import type * as dados_idiomas from "../dados/idiomas.js";
 import type * as dados_itens from "../dados/itens.js";
+import type * as dados_itensGerais from "../dados/itensGerais.js";
+import type * as dados_itensMagicos from "../dados/itensMagicos.js";
 import type * as dados_livroDoJogador_habilidades from "../dados/livroDoJogador/habilidades.js";
 import type * as dados_livroDoJogador_index from "../dados/livroDoJogador/index.js";
 import type * as dados_livroDoJogador_magias from "../dados/livroDoJogador/magias.js";
@@ -132,6 +134,8 @@ declare const fullApi: ApiFromModules<{
   "dados/habilidadesMarciais": typeof dados_habilidadesMarciais;
   "dados/idiomas": typeof dados_idiomas;
   "dados/itens": typeof dados_itens;
+  "dados/itensGerais": typeof dados_itensGerais;
+  "dados/itensMagicos": typeof dados_itensMagicos;
   "dados/livroDoJogador/habilidades": typeof dados_livroDoJogador_habilidades;
   "dados/livroDoJogador/index": typeof dados_livroDoJogador_index;
   "dados/livroDoJogador/magias": typeof dados_livroDoJogador_magias;

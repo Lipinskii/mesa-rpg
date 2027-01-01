@@ -6,7 +6,8 @@ import { Bloco } from './pecas'
 
 /** Em qual campanha o personagem entra, para o conteúdo próprio dela aparecer nas etapas. */
 function CampanhaDaFicha({ personagem }: { personagem: Doc<'personagens'> }) {
-  const campanhas = useQuery(api.campanhas.minhas) ?? []
+  const campanhas = (useQuery(api.campanhas.minhas) ?? [])
+    .filter((c) => !c.encerrada || c.id === personagem.campanhaId)
   const ligar = useMutation(api.personagens.ligar)
   const desligar = useMutation(api.personagens.desligar)
   const { erro, tentar } = useTentar()

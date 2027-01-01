@@ -299,12 +299,22 @@ export const camposDoItem = {
   forcaMinima: v.optional(v.number()),
   atrapalhaFurtividade: v.optional(v.boolean()),
   metal: v.optional(v.boolean()),
+  // Só nos mágicos: "incomum", "raro"...
+  raridade: v.optional(v.string()),
   // O +1, +2 ou +3 de uma arma, armadura ou escudo. Entra na mochila já somando.
   magico: v.optional(v.number()),
   conteudo: v.optional(v.array(v.object({ item: v.string(), quantidade: v.number() }))),
   // Itens que lançam magias, como varinhas. "voltam" explica como as cargas são repostas.
   magias: v.optional(v.array(v.string())),
   cargas: v.optional(v.object({ total: v.number(), voltam: v.string() })),
+  // Quantas cargas cada magia gasta. Sem valor, 1. Com "sobeAte", cada carga a mais sobe um círculo.
+  custos: v.optional(
+    v.record(v.string(), v.object({ cargas: v.number(), sobeAte: v.optional(v.number()) })),
+  ),
+  // Com qual arma comum ela se parece, para valer a mesma proficiência.
+  base: v.optional(v.string()),
+  // Enquanto vale, o atributo passa a ser este, se for maior que o da pessoa.
+  atributos: v.optional(v.record(v.string(), v.number())),
   // Itens mágicos. Os de vestir só valem em uso; os de sintonia, também sintonizados.
   vestivel: v.optional(v.boolean()),
   sintonia: v.optional(v.boolean()),

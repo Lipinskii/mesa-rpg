@@ -435,16 +435,28 @@ export function opcoesDeCombate({
     });
   }
 
-  // Magias que saem de itens com cargas, como as varinhas.
+  // Magias que saem de itens, como as varinhas.
   for (const item of emFuria || noCorpoDe ? [] : itens) {
     const dados = dadosDoItem(item, catalogo);
-    if (!dados?.cargas || item.quantidade < 1 || (dados.sintonia && !item.sintonizado)) continue;
-    const resta = dados.cargas.total - (item.cargasGastas ?? 0);
-    if (resta < 1) continue;
+    if (!dados?.magias || item.quantidade < 1 || (dados.sintonia && !item.sintonizado)) continue;
+    const { cargas, custos } = dados;
+    // As de vestir, como as botas, só lançam quando estão em uso.
+    if (!cargas && dados.vestivel && !item.emUso) continue;
+    const resta = cargas ? cargas.total - (item.cargasGastas ?? 0) : 0;
     for (const chave of dados.magias ?? []) {
       const magia = catalogo.magias.find((m) => m.chave === chave);
       const gasto = magia && gastoDoTempo(magia.tempo);
       if (!magia || !gasto) continue;
+      const { cargas: custo = 1, sobeAte = magia.circulo } = custos?.[chave] ?? {};
+      if (cargas && resta < custo) continue;
+      const formas: Forma[] = !cargas ? [{ rotulo: "" }] : Array.from(
+        { length: Math.min(resta - custo, sobeAte - magia.circulo) + 1 },
+        (_, i) => ({
+          rotulo: `${custo + i} ${custo + i === 1 ? "carga" : "cargas"}${i > 0 ? `, ${magia.circulo + i}º círculo` : ""}`,
+          itemId: item._id,
+          quantos: custo + i,
+        }),
+      );
       opcoes.push({
         chave: `item:${item._id}:${chave}`,
         gasto,
@@ -452,9 +464,9 @@ export function opcoesDeCombate({
         nome: magia.nome,
         circulo: magia.circulo,
         ...(magia.concentracao && { concentra: magia.chave }),
-        detalhe: `${dados.nome}, ${resta} ${resta === 1 ? "carga" : "cargas"}`,
+        detalhe: cargas ? `${dados.nome}, ${resta} ${resta === 1 ? "carga" : "cargas"}` : dados.nome,
         textos: [magia.resumo, dados.resumo],
-        formas: [{ rotulo: "1 carga", itemId: item._id }],
+        formas,
       });
     }
   }

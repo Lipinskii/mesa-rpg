@@ -37,6 +37,7 @@ export default defineSchema({
     mapaNaMesa: v.optional(v.id("mapas")), // o que aparece na TV e nos celulares
     miniaturasNaTv: v.optional(v.boolean()), // sem valor, ligadas
     imagemNaTv: v.optional(v.id("anexos")), // no lugar do mapa
+    encerrada: v.optional(v.boolean()), // só para consulta, até o mestre reabrir
   }).index("por_codigo", ["codigo"]),
 
   participacoes: defineTable({
@@ -115,6 +116,8 @@ export default defineSchema({
     pvTemporario: v.optional(v.number()),
     // Quanto já foi gasto de cada recurso, como "espaco:1", "habilidade:furia" e "dados-de-vida".
     gastos: v.optional(v.record(v.string(), v.number())),
+    // O que um item em uso fixa, como a Força de um cinto de gigante. Muda junto com a mochila.
+    atributosDeItens: v.optional(v.record(v.string(), v.number())),
     exaustao: v.optional(v.number()), // de 0 a 6
     condicoes: v.optional(v.array(v.string())),
     concentracao: v.optional(vConcentracao),

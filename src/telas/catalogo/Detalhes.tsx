@@ -28,7 +28,7 @@ function Detalhes({ tipo, linha, catalogo }: { tipo: Conteudo['tipo']; linha: Li
   switch (c.tipo) {
     case 'itens':
       return pedacos([
-        nomeDaCategoria(c.dados.categoria, catalogo),
+        nomeDaCategoria(c.dados.categoria, catalogo), c.dados.raridade,
         descreverItem({ chave: linha.chave, nome: linha.nome, resumo: linha.resumo, ...c.dados }),
         !!c.dados.magico && `+${c.dados.magico} mágico`, c.dados.sintonia && 'precisa de sintonia',
         c.dados.cargas && `${c.dados.cargas.total} cargas`, c.dados.preco > 0 && escreverPreco(c.dados.preco),

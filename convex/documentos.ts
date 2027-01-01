@@ -349,11 +349,16 @@ export const apagar = mutation({
   args: { documentoId: v.id("documentos") },
   handler: async (ctx, { documentoId }) => {
     await exigirDoMestre(ctx, documentoId);
-    for (const a of await anexosDo(ctx, documentoId)) await tirarAnexo(ctx, a);
-    for (const e of await entregasDo(ctx, documentoId)) await ctx.db.delete("entregas", e._id);
-    await ctx.db.delete("documentos", documentoId);
+    await apagarDocumento(ctx, documentoId);
   },
 });
+
+/** O documento, os arquivos e as entregas dele. */
+export async function apagarDocumento(ctx: MutationCtx, documentoId: Id<"documentos">) {
+  for (const a of await anexosDo(ctx, documentoId)) await tirarAnexo(ctx, a);
+  for (const e of await entregasDo(ctx, documentoId)) await ctx.db.delete("entregas", e._id);
+  await ctx.db.delete("documentos", documentoId);
+}
 
 /** Quem sai da campanha deixa o que recebeu. */
 export async function tirarEntregas(ctx: MutationCtx, campanhaId: Id<"campanhas">, usuarioId: Id<"users">) {

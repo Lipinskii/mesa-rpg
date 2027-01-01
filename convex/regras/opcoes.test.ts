@@ -107,3 +107,20 @@ test("a forma selvagem lista os animais escolhidos, e no corpo de um deles só v
   expect(opcoes.find((o) => o.tipo === "forma")).toMatchObject({ nome: "Voltar à sua forma", gasto: "bonus" });
   expect(lembretes.map((l) => l.nome)).toContain("Táticas de bando");
 });
+
+test("as magias de itens cobram as cargas certas, e as de vestir só saem em uso", () => {
+  const ficha = montarFicha(druida, catalogoDeTeste);
+  const ver = (item: string, resto: object = {}) => {
+    const itens = [{ _id: "i", item, quantidade: 1, emUso: false, sintonizado: true, ...resto }] as never;
+    const numeros = numerosDaMesa(druida, ficha, itens, catalogoDeTeste);
+    return opcoesDeCombate({
+      personagem: druida as never, ficha, numeros, itens, magias: [], habilidades: [], catalogo: catalogoDeTeste, emFuria: false,
+    }).opcoes.filter((o) => o.chave.startsWith("item:"));
+  };
+  const cura = ver("cajado-da-cura", { cargasGastas: 7 });
+  expect(cura.map((o) => [o.nome, o.formas.map((f) => f.quantos)])).toEqual([["Curar ferimentos", [1, 2, 3]], ["Restauração menor", [2]]]);
+  expect(ver("varinha-das-bolas-de-fogo")[0].formas.at(-1)).toMatchObject({ rotulo: "7 cargas, 9º círculo", quantos: 7 });
+  expect(ver("varinha-das-bolas-de-fogo", { sintonizado: false })).toEqual([]);
+  expect(ver("botas-de-levitacao")).toEqual([]);
+  expect(ver("botas-de-levitacao", { emUso: true })[0].formas).toEqual([{ rotulo: "" }]);
+});

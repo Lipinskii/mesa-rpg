@@ -6,7 +6,11 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
 
 /** Os personagens da pessoa nesta campanha, e os que ela pode trazer. */
-function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
+function PersonagensNaCampanha({ campanhaId, encerrada }: {
+  campanhaId: Id<'campanhas'>
+  /** Só dá para tirar, não para trazer. */
+  encerrada: boolean
+}) {
   const personagens = useQuery(api.personagens.meus)
   const ligar = useMutation(api.personagens.ligar)
   const desligar = useMutation(api.personagens.desligar)
@@ -16,7 +20,9 @@ function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) 
 
   if (!personagens) return null
   const aqui = personagens.filter((p) => p.campanha?.id === campanhaId)
-  const livres = personagens.filter((p) => !p.campanha)
+  const livres = encerrada
+    ? []
+    : personagens.filter((p) => !p.campanha || (p.campanha.encerrada && p.campanha.id !== campanhaId))
   const nomeDe = (p: { nome: string }) => p.nome.trim() || 'Personagem sem nome'
 
   async function tentar(acao: Promise<unknown>) {
@@ -59,12 +65,12 @@ function PersonagensNaCampanha({ campanhaId }: { campanhaId: Id<'campanhas'> }) 
           </button>
         </section>
       ))}
-      <button
+      {!encerrada && <button
         className="discreto"
         onClick={() => tentar(comecar({ campanhaId }).then((id) => irPara(`/personagem/${id}`)))}
       >
         Criar personagem para esta campanha
-      </button>
+      </button>}
       {erro && <p className="aviso" role="alert">{erro}</p>}
     </>
   )

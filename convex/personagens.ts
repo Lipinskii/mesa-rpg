@@ -18,12 +18,19 @@ import { vidaDeAgora } from "./regras/formas";
 import { abrirPacotes, montarFicha } from "./regras/ficha";
 import { primeirosEmUso } from "./regras/mesa";
 
+async function exigirAberta(ctx: MutationCtx, campanhaId: Id<"campanhas">) {
+  await exigirParticipacao(ctx, campanhaId);
+  if ((await ctx.db.get("campanhas", campanhaId))?.encerrada) {
+    throw new ConvexError("Esta campanha está encerrada.");
+  }
+}
+
 export const comecar = mutation({
   // Já na campanha, o conteúdo próprio dela aparece desde a primeira etapa.
   args: { campanhaId: v.optional(v.id("campanhas")) },
   handler: async (ctx, { campanhaId }) => {
     const donoId = await exigirUsuario(ctx);
-    if (campanhaId) await exigirParticipacao(ctx, campanhaId);
+    if (campanhaId) await exigirAberta(ctx, campanhaId);
     return await ctx.db.insert("personagens", {
       donoId,
       campanhaId,
@@ -111,7 +118,9 @@ export const meus = query({
         classe: await nomeNoCatalogo(ctx, "classes", p.classe, p),
         estado: p.estado,
         vida: p.estado === "pronto" ? await vidaDe(ctx, p) : null,
-        campanha: campanha ? { id: campanha._id, nome: campanha.nome } : null,
+        campanha: campanha
+          ? { id: campanha._id, nome: campanha.nome, ...(campanha.encerrada && { encerrada: true }) }
+          : null,
       });
     }
     return lista;
@@ -122,8 +131,10 @@ export const ligar = mutation({
   args: { personagemId: v.id("personagens"), campanhaId: v.id("campanhas") },
   handler: async (ctx, { personagemId, campanhaId }) => {
     const personagem = await exigirDono(ctx, personagemId);
-    await exigirParticipacao(ctx, campanhaId);
-    if (personagem.campanhaId && personagem.campanhaId !== campanhaId) {
+    await exigirAberta(ctx, campanhaId);
+    const outra = personagem.campanhaId !== campanhaId && personagem.campanhaId;
+    // De uma encerrada, a ficha pode ir direto para a próxima aventura.
+    if (outra && !(await ctx.db.get("campanhas", outra))?.encerrada) {
       throw new ConvexError("Esta ficha já está em outra campanha. Tire-a de lá primeiro.");
     }
     await ctx.db.patch("personagens", personagem._id, { campanhaId });

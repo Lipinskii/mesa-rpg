@@ -77,6 +77,10 @@ export function copiar(tipo: TipoDeConteudo, linha: Linha, catalogo: Catalogo) {
     nomes.set(chave, nova)
     escritas[nova] = { ...soEscrita(h), chave: nova }
   }
+  // A cópia de uma espada longa continua valendo para quem treinou espada longa.
+  if (tipo === 'itens' && String(dados.categoria).startsWith('armas-') && !dados.base && chavesProprias(linha.chave).length === 0) {
+    dados = { ...dados, base: linha.chave }
+  }
   if (tipo === 'talentos') {
     for (const e of dados.escolhas as Escolha[]) nomes.set(e.chave, novaChave())
   }

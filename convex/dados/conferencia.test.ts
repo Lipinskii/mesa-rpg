@@ -156,10 +156,15 @@ test("o druida tem a lista completa de cada círculo", () => {
   expect(quantas).toEqual([7, 16, 17, 12, 15, 14, 9, 5, 6, 4]);
 });
 
-test("toda magia que um item lança existe, e todo item com magia tem cargas", () => {
+test("toda magia que um item lança existe, e toda carga explica como volta", () => {
   for (const item of itens) {
     for (const magia of item.magias ?? []) expect(chavesDe(magias)).toContain(magia);
-    expect(!!item.magias, item.nome).toBe(!!item.cargas);
+    expect(new Set(item.magias).size, item.nome).toBe(item.magias?.length ?? 0);
+    if (item.cargas) expect(item.cargas.voltam, item.nome).toMatch(/[.]$/);
+    if (item.categoria === "itens-magicos") expect(item.raridade, item.nome).toBeDefined();
+    if (item.raridade) expect(item.resumo.length, item.nome).toBeGreaterThan(15);
+    // O jogador pega pelo nome: dois iguais na lista confundem.
+    expect(itens.filter((i) => i.nome === item.nome), item.nome).toHaveLength(1);
   }
 });
 

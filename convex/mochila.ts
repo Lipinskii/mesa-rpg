@@ -8,7 +8,7 @@ import { ehMestreDa } from "./apoioDoConteudo";
 import { vItemProprio } from "./dados/tipos";
 import { exigirUsuario } from "./permissoes";
 import { calcularTroca, minimoParaTrocar } from "./regras/moedas";
-import { emUsoDe, maosDoItem, nomeComBonus, tipoDoItem } from "./regras/mesa";
+import { atributosFixos, emUsoDe, maosDoItem, nomeComBonus, tipoDoItem } from "./regras/mesa";
 import type { DadosDoItem } from "./regras/mesa";
 import { juntar } from "./regras/textos";
 
@@ -30,6 +30,22 @@ async function exigirItem(ctx: MutationCtx, itemId: Id<"itensDoPersonagem">, rem
     item.proprio ? { chave: "", ...item.proprio } : await lerItem(item.item);
   const dados = await dadosDe(guardado);
   return { guardado, personagem, dadosDe, dados, nome: dados?.nome ?? "Item" };
+}
+
+/** Depois de mudar o que está em uso, refaz os atributos que os itens fixam. */
+async function refazerAtributos(
+  ctx: MutationCtx,
+  personagem: Doc<"personagens">,
+  dadosDe: (item: ItemGuardado) => Promise<DadosDoItem | undefined>,
+) {
+  const linhas = [];
+  for (const linha of await itensDe(ctx, personagem._id)) {
+    if (linha.emUso) linhas.push({ item: await dadosDe(linha), emUso: true, sintonizado: linha.sintonizado });
+  }
+  const novos = atributosFixos(linhas);
+  if (JSON.stringify(novos) !== JSON.stringify(personagem.atributosDeItens)) {
+    await ctx.db.patch("personagens", personagem._id, { atributosDeItens: novos });
+  }
 }
 
 function conferirQuantidade(quantidade: number, minimo: number) {
@@ -117,6 +133,7 @@ export const usar = mutation({
       emUso: quantas > 0,
       naMao: quantas > 1 ? quantas : undefined,
     });
+    await refazerAtributos(ctx, personagem, dadosDe);
     if (emUsoDe(guardado) !== quantas) {
       await anotarMudanca(ctx, personagem, nome, "", estado(quantas));
     }
@@ -266,7 +283,7 @@ export const adicionarProprio = mutation({
 export const mudarQuantidade = mutation({
   args: { itemId: v.id("itensDoPersonagem"), diferenca: v.number() },
   handler: async (ctx, { itemId, diferenca }) => {
-    const { guardado, personagem, dados, nome } = await exigirItem(ctx, itemId);
+    const { guardado, personagem, dadosDe, dados, nome } = await exigirItem(ctx, itemId);
     if (!Number.isInteger(diferenca)) throw new ConvexError("Use um número inteiro.");
     const quantidade = Math.max(0, guardado.quantidade + diferenca);
     if (dados?.cargas && quantidade > 1) {
@@ -279,6 +296,7 @@ export const mudarQuantidade = mutation({
       emUso: usadas > 0,
       naMao: usadas > 1 ? usadas : undefined,
     });
+    await refazerAtributos(ctx, personagem, dadosDe);
     await anotarMudanca(
       ctx,
       personagem,
@@ -348,9 +366,10 @@ export const mudarCargas = mutation({
 export const sintonizar = mutation({
   args: { itemId: v.id("itensDoPersonagem"), sintonizado: v.boolean() },
   handler: async (ctx, { itemId, sintonizado }) => {
-    const { guardado, personagem, dados, nome } = await exigirItem(ctx, itemId);
+    const { guardado, personagem, dadosDe, dados, nome } = await exigirItem(ctx, itemId);
     if (!dados?.sintonia) throw new ConvexError(`${nome} não precisa de sintonia.`);
     await ctx.db.patch("itensDoPersonagem", itemId, { sintonizado: sintonizado || undefined });
+    await refazerAtributos(ctx, personagem, dadosDe);
     if (!!guardado.sintonizado !== sintonizado) {
       const texto = sintonizado ? "sintonizado" : "sintonia encerrada";
       await anotarMudanca(ctx, personagem, nome, "", texto);
@@ -361,7 +380,7 @@ export const sintonizar = mutation({
 export const remover = mutation({
   args: { itemId: v.id("itensDoPersonagem") },
   handler: async (ctx, { itemId }) => {
-    const { guardado, personagem, nome } = await exigirItem(ctx, itemId);
+    const { guardado, personagem, dadosDe, nome } = await exigirItem(ctx, itemId);
     // Os últimos removidos ainda podem voltar. Os mais antigos somem de vez.
     const linhas = await ctx.db
       .query("itensDoPersonagem")
@@ -373,6 +392,7 @@ export const remover = mutation({
       .slice(DESFAZER_ATE - 1);
     for (const antigo of antigos) await ctx.db.delete("itensDoPersonagem", antigo._id);
     await ctx.db.patch("itensDoPersonagem", itemId, { removidoEm: Date.now() });
+    await refazerAtributos(ctx, personagem, dadosDe);
     await anotarMudanca(
       ctx, personagem, nomeComBonus(nome, guardado.bonus), "", "saiu da mochila",
     );
@@ -398,6 +418,7 @@ export const devolver = mutation({
       removidoEm: undefined,
       ...(!cabe && { emUso: false, naMao: undefined }),
     });
+    await refazerAtributos(ctx, personagem, dadosDe);
     await anotarMudanca(
       ctx, personagem, nomeComBonus(nome, guardado.bonus), "", "voltou para a mochila",
     );

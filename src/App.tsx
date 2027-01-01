@@ -2,6 +2,7 @@ import { useAuthActions } from '@convex-dev/auth/react'
 import { useConvexAuth, useQuery } from 'convex/react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { api } from '../convex/_generated/api'
+import Barreira from './Barreira'
 import Campanha from './telas/Campanha'
 import Campanhas from './telas/Campanhas'
 import Creditos from './telas/Creditos'
@@ -72,14 +73,14 @@ function App() {
 
   // Na TV aparece só o mapa, sem o topo e o rodapé.
   return (
-    <BrowserRouter>
+    <Barreira><BrowserRouter>
       {eu.senhaProvisoria ? comum : (
         <Routes>
           <Route path="/campanha/:id/tv" element={<Tv />} />
           <Route path="*" element={comum} />
         </Routes>
       )}
-    </BrowserRouter>
+    </BrowserRouter></Barreira>
   )
 }
 

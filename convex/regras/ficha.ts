@@ -30,7 +30,7 @@ export type Catalogo = {
 };
 
 export type Escolhas = Pick<Doc<"personagens">, keyof typeof camposDaCriacao> &
-  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas" | "ajustes" | "exaustao" | "pvFixosAte">>;
+  Partial<Pick<Doc<"personagens">, "habilidadesRemovidas" | "ajustes" | "exaustao" | "pvFixosAte" | "atributosDeItens">>;
 
 export const ETAPAS = [
   "nome",
@@ -529,7 +529,8 @@ export function montarFicha(p: Escolhas, catalogo: Catalogo) {
   for (const { chave } of ATRIBUTOS) {
     const natural = comMelhorias[chave];
     const ajuste = somarAjustes(ajustes, `atributo:${chave}`, "valor");
-    finais[chave] = ajuste ? Math.min(30, Math.max(1, natural + ajuste)) : natural;
+    const proprio = ajuste ? Math.min(30, Math.max(1, natural + ajuste)) : natural;
+    finais[chave] = Math.max(proprio, p.atributosDeItens?.[chave] ?? 0);
   }
   const atributos = p.atributos ? finais : null;
   const mod = (chave: keyof Atributos) => (atributos ? modificador(atributos[chave]) : 0);

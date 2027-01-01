@@ -87,7 +87,7 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
   const circulos = [...new Set(doCatalogo.map(({ magia }) => magia!.circulo))].sort((a, b) => a - b)
   const comCargas = dados.itens.flatMap((item) => {
     const dadosDele = dadosDoItem(item, catalogo)
-    return dadosDele?.cargas && item.quantidade > 0 ? [{ item, dadosDele }] : []
+    return (dadosDele?.cargas || dadosDele?.magias) && item.quantidade > 0 ? [{ item, dadosDele }] : []
   })
   const temFoco = dados.itens.some(
     (i) => i.quantidade > 0 && ehFoco(catalogo.itens.find((x) => x.chave === i.item), catalogo, ficha),
@@ -245,21 +245,24 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
       ))}
       {proprias.length > 0 && <Grupo titulo="Personalizadas">{proprias.map(linha)}</Grupo>}
       {comCargas.map(({ item, dadosDele }) => {
-        const { total, voltam } = dadosDele.cargas!
+        // Sem cargas, o item lança à vontade ou uma vez por dia, como o texto dele diz.
+        const { cargas } = dadosDele
+        const total = cargas?.total ?? 0
+        const custoDe = (magia: string) => dadosDele.custos?.[magia]?.cargas ?? 1
         const itemId = item._id
         return (
           <Grupo key={itemId} titulo={dadosDele.nome}>
             <section className="painel">
-              <Contador
+              {cargas ? <Contador
                 nome="Cargas"
                 resta={total - (item.cargasGastas ?? 0)}
                 total={total}
                 aoGastar={() => tentar(mudarCargas({ itemId, diferenca: -1 }))}
                 aoDevolver={() => tentar(mudarCargas({ itemId, diferenca: 1 }))}
-              />
-              <p className="suave">{voltam}</p>
+              /> : <p>{dadosDele.resumo}</p>}
+              {cargas && <p className="suave">{cargas.voltam}</p>}
               {dadosDele.sintonia && !item.sintonizado && (
-                <p className="aviso">Só funciona sintonizada. Faça isso na aba Mochila.</p>
+                <p className="aviso">Só funciona depois da sintonia, que você marca na aba Mochila.</p>
               )}
             </section>
             {dadosDele.magias?.map((chave) => {
@@ -276,13 +279,16 @@ function Magias(props: { ficha: FichaMontada; dados: Dados; catalogo: Catalogo }
                   >
                     <Explicacao magia={magia} semComponentes />
                     <p><strong>{dadosDele.resumo}</strong></p>
-                    <button
+                    {cargas && <button
                       type="button"
-                      disabled={(item.cargasGastas ?? 0) >= total}
-                      onClick={() => tentar(mudarCargas({ itemId, diferenca: -1 }))}
+                      disabled={total - (item.cargasGastas ?? 0) < custoDe(chave)}
+                      onClick={() => tentar(mudarCargas({ itemId, diferenca: -custoDe(chave) }))}
                     >
-                      Gastar 1 carga
-                    </button>
+                      Gastar {custoDe(chave)} {custoDe(chave) === 1 ? 'carga' : 'cargas'}
+                    </button>}
+                    {cargas && dadosDele.custos?.[chave]?.sobeAte && (
+                      <p>Para sair mais forte, gaste outra carga por círculo a mais, no contador acima.</p>
+                    )}
                   </Linha>
                 )
               )

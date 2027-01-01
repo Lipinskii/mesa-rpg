@@ -351,3 +351,16 @@ progress::-moz-progress-bar { background: var(--destaque); }
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+
+.encerradas summary { min-height: 44px; align-content: center; color: var(--texto-suave); cursor: pointer; }
+.encerradas > div { display: flex; flex-direction: column; gap: 12px; }
+.cartao select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--texto-suave);
+  border-radius: 8px;
+  background: var(--profundo);
+  color: var(--texto);
+  font: inherit;
+}
