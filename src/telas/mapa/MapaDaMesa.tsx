@@ -13,6 +13,7 @@ import Camada from './Camada'
 import type { Regua } from './Camada'
 import { nomeDa } from './miniatura'
 import type { Miniatura } from './miniatura'
+import { useDesenho } from './useDesenho'
 import { useDeslocamento } from './useDeslocamento'
 import Visor, { TREMIDA } from './Visor'
 
@@ -33,6 +34,8 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
   const [ultima, setUltima] = useState<string | null>(null) // a que moveu por último
   // As pontas da medida. Indefinido quando não está medindo.
   const [medida, setMedida] = useState<Casa[] | undefined>()
+  const [desenhando, setDesenhando] = useState(false)
+  const desenho = useDesenho({ mapa, mestre: !!mestre, ativo: desenhando, aoSair: () => setDesenhando(false) })
   const [tocada, setTocada] = useState<string | null>(null)
   const [levando, setLevando] = useState<Arrasto | null>(null)
   // Onde soltei, até o servidor confirmar. Sem isso ela pularia de volta por um instante.
@@ -158,9 +161,10 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
 
   const daVez = dados?.vezDe ?? []
   const temMiniaturas = dados?.combate && (mestre || minhas.length > 0 || escolhida)
+  const vezAgora = dados?.rodando && (daVez.length > 0 ? <p>Vez de <strong>{nomeDoTurno(daVez)}</strong></p> : <p>Vez do mestre</p>)
   const painel = (
     <div className="painel-das-miniaturas">
-      {dados?.rodando && (daVez.length > 0 ? <p>Vez de <strong>{nomeDoTurno(daVez)}</strong></p> : <p>Vez do mestre</p>)}
+      {vezAgora}
       {andando && (
         <div className="andou">
           <p className={passou ? 'aviso' : undefined} role="status">
@@ -227,6 +231,9 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
         <p className="suave dica">O grid deste mapa não foi ajustado: as distâncias podem não bater com o desenho.</p>
       )}
       {erro && <p className="aviso" role="alert">{erro}</p>}
+      {!mestre && !medida && (
+        <p className="suave dica">Use dois dedos para aproximar e arraste para andar pelo mapa. “Ampliar” ocupa a tela toda.</p>
+      )}
     </div>
   )
 
@@ -236,28 +243,41 @@ function MapaDaMesa({ campanhaId, mapa, mestre }: {
       nome={mapa.nome}
       medidas={mapa}
       aoTocar={tocar}
-      embaixo={painel}
+      riscar={desenho.riscar}
+      embaixo={desenhando ? <>{desenho.ferramentas}{vezAgora}</> : painel}
       botao={(
-        <button
+        <>
+        {!desenhando && <button
           type="button"
           className="discreto"
           aria-pressed={!!medida}
           onClick={() => { setMedida(medida ? undefined : []); setTocada(null) }}
         >
           {medida ? 'Parar de medir' : 'Medir'}
-        </button>
+        </button>}
+        {!desenhando && <button
+          type="button"
+          className="discreto"
+          onClick={() => { setDesenhando(true); setMedida(undefined); setTocada(null) }}
+        >
+          Desenhar
+        </button>}
+        </>
       )}
     >
       {(ponto) => (
+        <>
+        {desenho.camada}
         <Camada
           lista={lista}
           grade={grade}
           ponto={ponto}
-          escolhida={medida ? undefined : escolhida?.id}
+          escolhida={medida || desenhando ? undefined : escolhida?.id}
           regua={regua}
           levando={levando}
-          pegar={medida ? undefined : pegar}
+          pegar={medida || desenhando ? undefined : pegar}
         />
+        </>
       )}
     </Visor>
   )

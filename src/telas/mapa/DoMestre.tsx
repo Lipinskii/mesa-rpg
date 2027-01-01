@@ -5,8 +5,10 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { quadradosDe } from '../../../convex/regras/mapa'
 import { useTentar } from '../combate/useTentar'
 import AjustarMapa from './AjustarMapa'
+import DesenharNoMapa from './DesenharNoMapa'
 import EnviarMapa from './EnviarMapa'
 import MapaDaMesa from './MapaDaMesa'
+import MapaEmBranco from './MapaEmBranco'
 
 /** O mestre escolhe o que vai para a mesa e cuida dos mapas guardados. */
 function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
@@ -17,10 +19,13 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   const porNaMesa = useMutation(api.mapas.porNaMesa)
   const apagar = useMutation(api.mapas.apagar)
   const [ajustando, setAjustando] = useState<Id<'mapas'> | null>(null)
+  const [desenhando, setDesenhando] = useState<Id<'mapas'> | null>(null)
+  const limparDesenhos = useMutation(api.desenhos.limpar)
   const { erro, tentar } = useTentar()
 
   if (mapas === undefined || daMesa === undefined) return <p>Carregando…</p>
   if (ajustando) return <AjustarMapa mapaId={ajustando} aoFechar={() => setAjustando(null)} />
+  if (desenhando) return <DesenharNoMapa mapaId={desenhando} aoFechar={() => setDesenhando(null)} />
 
   return (
     <>
@@ -51,6 +56,7 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
       {erro && <p className="aviso" role="alert">{erro}</p>}
 
       <EnviarMapa campanhaId={campanhaId} aoEnviar={setAjustando} />
+      <MapaEmBranco campanhaId={campanhaId} aoCriar={setDesenhando} />
 
       {mapas.length > 0 && <h2>Mapas guardados</h2>}
       <ul className="lista-de-mapas">
@@ -61,12 +67,26 @@ function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
               <img src={mapa.miniatura} alt="" />
               <div>
                 <strong>{mapa.nome}</strong>
-                <span className="suave">{grid ? `${grid.colunas} por ${grid.linhas} quadrados` : 'Grid não ajustado'}</span>
+                <span className="suave">{grid ? `${grid.colunas} por ${grid.linhas} quadrados` : 'Grid não ajustado'}{mapa.desenhado && ', com desenhos'}</span>
                 <div className="acoes-do-mapa">
                   {mapa.naMesa
                     ? <span className="estado">Na mesa</span>
                     : <button type="button" onClick={() => tentar(() => porNaMesa({ campanhaId, mapaId: mapa._id }))}>Mostrar</button>}
                   <button type="button" className="discreto" onClick={() => setAjustando(mapa._id)}>Ajustar</button>
+                  {!mapa.naMesa && <button type="button" className="discreto" onClick={() => setDesenhando(mapa._id)}>Desenhar</button>}
+                  {mapa.desenhado && (
+                    <button
+                      type="button"
+                      className="discreto"
+                      onClick={() => {
+                        if (window.confirm(`Apagar todos os desenhos de "${mapa.nome}"? O mapa continua. Não dá para desfazer.`)) {
+                          void tentar(() => limparDesenhos({ mapaId: mapa._id, deTodos: true }))
+                        }
+                      }}
+                    >
+                      Limpar desenhos
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="perigo"

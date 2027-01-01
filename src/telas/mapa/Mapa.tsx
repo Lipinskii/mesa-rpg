@@ -23,7 +23,6 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
     <>
       <h1>{mapa.data.nome}</h1>
       <MapaDaMesa key={mapa.data._id} campanhaId={campanhaId} mapa={mapa.data} />
-      <p className="suave dica">Use dois dedos para aproximar e arraste para andar pelo mapa. “Ampliar” ocupa a tela toda.</p>
     </>
   )
 }

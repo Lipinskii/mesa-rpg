@@ -223,4 +223,13 @@ export default defineSchema({
   })
     .index("por_campanha", ["campanhaId"])
     .index("por_arquivo", ["arquivoId"]),
+
+  desenhos: defineTable({
+    mapaId: v.id("mapas"),
+    autorId: v.id("users"),
+    cor: v.string(),
+    traco: v.string(), // os pontos do risco, como "10 20 30 40"
+  })
+    .index("por_mapa", ["mapaId"])
+    .index("por_mapa_e_autor", ["mapaId", "autorId"]),
 });

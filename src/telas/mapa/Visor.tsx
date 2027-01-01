@@ -8,13 +8,23 @@ type Vista = { zoom: number; x: number; y: number }
 /** Até aqui, em pontos da tela, um dedo que tremeu ainda é um toque. */
 export const TREMIDA = 6
 
+/** Quem risca recebe o ponto na imagem e quanto dela cabe em um ponto da tela. */
+export type Riscar = {
+  comecar: (em: Ponto, ponto: number) => void
+  mover: (em: Ponto, ponto: number) => void
+  terminar: (ponto: number) => void
+  cancelar: () => void
+}
+
 /** O mapa que dá para arrastar e aproximar. Os filhos são desenhados por cima, nas medidas da imagem. */
-function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
+function Visor({ url, nome, medidas, aoTocar, riscar, embaixo, botao, children }: {
   url: string | null
   nome: string
   medidas: Medidas
   /** Um toque no mapa, nas medidas da imagem. */
   aoTocar?: (ponto: Ponto) => void
+  /** Com isto, um dedo risca em vez de andar pelo mapa. */
+  riscar?: Riscar
   /** Fica junto dos botões, também com o mapa ampliado. */
   embaixo?: ReactNode
   botao?: ReactNode
@@ -25,11 +35,13 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
   const dedos = useRef(new Map<number, Ponto>())
   const toque = useRef<Ponto | null>(null) // some quando vira arrasto
   const naMiniatura = useRef(false) // um dedo só, em cima de uma: o mapa fica parado
+  const riscando = useRef(false)
   const [area, setArea] = useState({ largura: 0, altura: 0 })
   const [vista, setVista] = useState<Vista>({ zoom: 1, x: 0, y: 0 })
   const [falhou, setFalhou] = useState(false)
   const [cheio, setCheio] = useState(false)
 
+  const risca = riscar !== undefined
   const inteiro = Math.min(area.largura / medidas.largura, area.altura / medidas.altura) || 0
   const base = { largura: medidas.largura * inteiro, altura: medidas.altura * inteiro }
 
@@ -79,8 +91,9 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
     const alvo = caixa.current
     if (!alvo) return
     const doisDedos = (e: TouchEvent) => {
+      // Riscando, nada do toque fica para o navegador. Sem isso, ele engole o toque seguinte em um botão.
       const pegou = e.target instanceof Element && e.target.closest('.movel')
-      if ((e.touches.length > 1 || pegou) && e.cancelable) e.preventDefault()
+      if ((e.touches.length > 1 || pegou || risca) && e.cancelable) e.preventDefault()
     }
     alvo.addEventListener('touchstart', doisDedos, { passive: false })
     alvo.addEventListener('touchmove', doisDedos, { passive: false })
@@ -88,7 +101,7 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
       alvo.removeEventListener('touchstart', doisDedos)
       alvo.removeEventListener('touchmove', doisDedos)
     }
-  }, [])
+  }, [risca])
 
   useEffect(() => {
     if (!cheio) return
@@ -105,6 +118,19 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
   function descer(e: PointerEvent) {
     caixa.current!.setPointerCapture(e.pointerId)
     dedos.current.set(e.pointerId, local(e))
+    if (riscar) {
+      toque.current = null
+      const em = naImagem(local(e))
+      if (dedos.current.size === 1 && e.button === 0 && estaNela(em)) {
+        riscando.current = true
+        riscar.comecar(em, 1 / (inteiro * zoom))
+      } else if (riscando.current) {
+        // Chegou o segundo dedo: era zoom, e não um risco.
+        riscando.current = false
+        riscar.cancelar()
+      }
+      return
+    }
     naMiniatura.current = dedos.current.size === 1 && e.target instanceof Element && !!e.target.closest('.movel')
     toque.current = dedos.current.size === 1 && !naMiniatura.current ? local(e) : null
   }
@@ -116,6 +142,7 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
     const outro = [...dedos.current].find(([id]) => id !== e.pointerId)?.[1]
     dedos.current.set(e.pointerId, agora)
     if (toque.current && Math.hypot(agora.x - toque.current.x, agora.y - toque.current.y) > TREMIDA) toque.current = null
+    if (riscando.current) return riscar?.mover(naImagem(agora), 1 / (inteiro * zoom))
     if (naMiniatura.current) return
     if (!outro) {
       aproximar(1, agora, { x: agora.x - antes.x, y: agora.y - antes.y })
@@ -130,14 +157,22 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
   }
 
   const { zoom, x, y } = dentro(vista)
+  const naImagem = (p: Ponto): Ponto => ({ x: (p.x - x) / (inteiro * zoom), y: (p.y - y) / (inteiro * zoom) })
+  const estaNela = (p: Ponto) => p.x >= 0 && p.y >= 0 && p.x <= medidas.largura && p.y <= medidas.altura
 
   function soltar(e: PointerEvent) {
     const em = toque.current
     dedos.current.delete(e.pointerId)
     toque.current = null
+    if (riscando.current) {
+      riscando.current = false
+      if (e.type === 'pointerup') riscar?.terminar(1 / (inteiro * zoom))
+      else riscar?.cancelar()
+      return
+    }
     if (!em || e.type !== 'pointerup' || !inteiro) return
-    const ponto = { x: (em.x - x) / (inteiro * zoom), y: (em.y - y) / (inteiro * zoom) }
-    if (ponto.x >= 0 && ponto.y >= 0 && ponto.x <= medidas.largura && ponto.y <= medidas.altura) aoTocar?.(ponto)
+    const ponto = naImagem(em)
+    if (estaNela(ponto)) aoTocar?.(ponto)
   }
 
   return (
@@ -147,7 +182,8 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
         className="visor-caixa"
         style={{
           aspectRatio: cheio ? undefined : `${medidas.largura} / ${medidas.altura}`,
-          touchAction: cheio || zoom > 1 ? 'none' : 'pan-y',
+          cursor: riscar ? 'crosshair' : undefined,
+          touchAction: cheio || riscar || zoom > 1 ? 'none' : 'pan-y',
         }}
         onPointerDown={descer}
         onPointerMove={mexer}
@@ -171,7 +207,7 @@ function Visor({ url, nome, medidas, aoTocar, embaixo, botao, children }: {
         <button type="button" className="discreto" aria-label="Afastar" onClick={() => aproximar(1 / 1.5)}>−</button>
         <button type="button" className="discreto" aria-label="Aproximar" onClick={() => aproximar(1.5)}>+</button>
         <button type="button" className="discreto" onClick={() => setVista({ zoom: 1, x: 0, y: 0 })}>Ver inteiro</button>
-        <button type="button" className="discreto" aria-pressed={cheio} onClick={() => setCheio(!cheio)}>
+        <button type="button" className="discreto" onClick={() => setCheio(!cheio)}>
           {cheio ? 'Fechar' : 'Ampliar'}
         </button>
         {botao}

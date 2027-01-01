@@ -1,48 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation } from 'convex/react'
-import { ConvexError } from 'convex/values'
-import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { mensagemDeErro } from '../../erros'
-import { abrirArquivo, compactar } from './preparar'
+import { abrirArquivo } from './preparar'
 import type { Aberto } from './preparar'
+import { useEnvio } from './useEnvio'
 
 type Escolhido = { arquivo: Aberto; pagina: number; tela: HTMLCanvasElement }
-
-/** Os avisos que esta tela mesma escreve passam direto; o resto vira a mensagem comum. */
-const explicar = (erro: unknown) =>
-  erro instanceof ConvexError || !(erro instanceof Error) || erro.name !== 'Error' || erro instanceof TypeError
-    ? mensagemDeErro(erro)
-    : erro.message
 
 function EnviarMapa({ campanhaId, aoEnviar }: {
   campanhaId: Id<'campanhas'>
   aoEnviar: (mapaId: Id<'mapas'>) => void
 }) {
-  const pedirEnvio = useMutation(api.mapas.pedirEnvio)
-  const salvar = useMutation(api.mapas.salvar)
+  const { fazendo, erro, setErro, fazer, enviar: guardar } = useEnvio(campanhaId)
   const [escolhido, setEscolhido] = useState<Escolhido | null>(null)
   const [nome, setNome] = useState('')
-  const [fazendo, setFazendo] = useState('')
-  const [erro, setErro] = useState('')
   const previa = useRef<HTMLDivElement>(null)
   const tela = escolhido?.tela
 
   useEffect(() => {
     if (tela) previa.current?.replaceChildren(tela)
   }, [tela])
-
-  async function fazer(oQue: string, trabalho: () => Promise<void>) {
-    setErro('')
-    setFazendo(oQue)
-    try {
-      await trabalho()
-    } catch (motivo) {
-      setErro(explicar(motivo))
-    } finally {
-      setFazendo('')
-    }
-  }
 
   const abrir = (arquivo: File) => fazer('Abrindo o arquivo…', async () => {
     const aberto = await abrirArquivo(arquivo)
@@ -63,17 +39,7 @@ function EnviarMapa({ campanhaId, aoEnviar }: {
 
   const enviar = () => fazer('Enviando o mapa…', async () => {
     if (!escolhido) return
-    if (nome.trim() === '') throw new Error('Dê um nome ao mapa.')
-    const { imagem, ...resto } = await compactar(escolhido.tela)
-    const resposta = await fetch(await pedirEnvio({ campanhaId }), {
-      method: 'POST',
-      headers: { 'Content-Type': imagem.type },
-      body: imagem,
-    })
-    if (!resposta.ok) throw new Error('O envio falhou. Confira a internet e tente de novo.')
-    const { storageId } = await resposta.json()
-    const mapaId = await salvar({ campanhaId, arquivoId: storageId, nome, ...resto })
-    if (!mapaId) throw new Error('Este mapa não pôde ser guardado. Tente outra imagem.')
+    const { mapaId } = await guardar(escolhido.tela, nome)
     fechar()
     aoEnviar(mapaId)
   })

@@ -6,6 +6,7 @@ import type { QueryCtx } from "./_generated/server";
 import { combateDa, combatentesDe } from "./apoioDoCombate";
 import { vCasa, vGrade } from "./dados/mapa";
 import { lerCriatura } from "./criaturas";
+import { apagarDesenhosDo, temDesenho } from "./desenhos";
 import { exigirParticipacao } from "./permissoes";
 import { conhecido } from "./regras/combate";
 import { estaParado } from "./regras/estados";
@@ -57,9 +58,12 @@ export const listar = query({
   handler: async (ctx, { campanhaId }) => {
     await exigirMestre(ctx, campanhaId);
     const campanha = await ctx.db.get("campanhas", campanhaId);
-    return (await mapasDa(ctx, campanhaId)).map(({ _id, nome, miniatura, largura, altura, grade }) => ({
-      _id, nome, miniatura, largura, altura, grade, naMesa: campanha?.mapaNaMesa === _id,
-    }));
+    const lista = [];
+    for (const { _id, nome, miniatura, largura, altura, grade } of await mapasDa(ctx, campanhaId)) {
+      const naMesa = campanha?.mapaNaMesa === _id;
+      lista.push({ _id, nome, miniatura, largura, altura, grade, naMesa, desenhado: await temDesenho(ctx, _id) });
+    }
+    return lista;
   },
 });
 
@@ -166,6 +170,7 @@ export const apagar = mutation({
     if (campanha?.mapaNaMesa === mapaId) {
       await ctx.db.patch("campanhas", mapa.campanhaId, { mapaNaMesa: undefined });
     }
+    await apagarDesenhosDo(ctx, mapaId);
     await ctx.storage.delete(mapa.arquivoId);
     await ctx.db.delete("mapas", mapaId);
   },

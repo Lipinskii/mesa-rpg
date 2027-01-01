@@ -92,3 +92,16 @@ export async function compactar(original: HTMLCanvasElement) {
   const miniatura = pequena.toDataURL('image/jpeg', 0.6)
   return { imagem, miniatura, largura: tela.width, altura: tela.height }
 }
+
+/** Uma folha clara com o grid desenhado, para o mapa em branco. */
+export function folhaComGrid(colunas: number, linhas: number) {
+  const lado = Math.min(80, Math.floor(LADO_MAXIMO / Math.max(colunas, linhas)))
+  const { tela, pincel } = novaTela(colunas * lado, linhas * lado)
+  pincel.fillStyle = '#E6DABC'
+  pincel.fillRect(0, 0, tela.width, tela.height)
+  pincel.fillStyle = '#A8976F'
+  const traco = Math.max(1, Math.round(lado / 32))
+  for (let c = 0; c <= colunas; c++) pincel.fillRect(c * lado - traco / 2, 0, traco, tela.height)
+  for (let l = 0; l <= linhas; l++) pincel.fillRect(0, l * lado - traco / 2, tela.width, traco)
+  return tela
+}

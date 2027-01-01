@@ -70,6 +70,14 @@ body:has(.visor.cheio) { overflow: hidden; }
 .tamanho-da-miniatura { display: flex; align-items: center; gap: 8px; }
 .tamanho-da-miniatura select { min-height: 44px; padding: 0 10px; border: 1px solid var(--texto-suave); border-radius: 8px; background: var(--profundo); color: var(--texto); font: inherit; }
 
+.desenhos { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ferramentas { display: flex; flex-direction: column; gap: 8px; }
+.cores { display: flex; flex-wrap: wrap; gap: 6px; }
+.cores .cor { width: 42px; min-height: 42px; padding: 0; border: 2px solid var(--texto-suave); border-radius: 50%; }
+.cores .cor[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--fundo), 0 0 0 6px var(--destaque); }
+.visor [aria-pressed='true']:not(.cor) { background: var(--destaque); color: var(--profundo); }
+.lado-a-lado { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+
 .painel-das-miniaturas { display: flex; flex-direction: column; gap: 8px; }
 .fora-do-mapa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fora-do-mapa button, .miniatura-escolhida button { min-height: 44px; padding: 0 14px; }
