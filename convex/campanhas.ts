@@ -4,6 +4,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { tirarPersonagem } from "./apoioDoCombate";
 import { gerarCodigo, normalizarCodigo } from "./codigo";
+import { tirarEntregas } from "./documentos";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 
 async function sortearCodigoLivre(ctx: MutationCtx): Promise<string> {
@@ -141,6 +142,7 @@ export const sair = mutation({
       }
     }
 
+    await tirarEntregas(ctx, args.campanhaId, participacao.usuarioId);
     await ctx.db.delete(participacao._id);
   },
 }); 

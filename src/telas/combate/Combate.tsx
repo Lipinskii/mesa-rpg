@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../../erros'
+import AvisoDeDocumento from '../documentos/AvisoDeDocumento'
 import DoJogador from './DoJogador'
 import DoMestre from './DoMestre'
 import './combate.css'
@@ -27,6 +28,7 @@ function Combate() {
         <Link to={`/campanha/${id}`}>{campanha.data.nome}</Link>
         <Link to={`/campanha/${id}/mapa`} className="botao">Mapa</Link>
       </div>
+      {!mestre && <AvisoDeDocumento campanhaId={campanhaId} />}
       {mestre ? <DoMestre campanhaId={campanhaId} /> : <DoJogador campanhaId={campanhaId} />}
     </div>
   )

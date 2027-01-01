@@ -20,6 +20,7 @@ import { podeDesfazer } from '../../../convex/regras/descanso'
 import type { TipoDeDescanso } from '../../../convex/regras/descanso'
 import { mensagemDeErro } from '../../erros'
 import AvisoDeCombate from '../combate/AvisoDeCombate'
+import AvisoDeDocumento from '../documentos/AvisoDeDocumento'
 import { Ajustes } from './Ajustes'
 import { Grupo, Linha } from './Linha'
 import Anotacoes from './Anotacoes'
@@ -190,7 +191,10 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
         {visaoDoMestre && <p className="suave">Ficha de {dados.jogador}. Você vê como mestre.</p>}
       </div>
       {campanha && !visaoDoMestre && (
-        <AvisoDeCombate campanhaId={campanha.id} personagemId={personagem._id} />
+        <>
+          <AvisoDeCombate campanhaId={campanha.id} personagemId={personagem._id} />
+          <AvisoDeDocumento campanhaId={campanha.id} />
+        </>
       )}
       {chegouEm === personagem.nivel && (
         <div className="recado parado" role="status">

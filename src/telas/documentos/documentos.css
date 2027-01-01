@@ -1,0 +1,57 @@
+.tela-dos-documentos { display: flex; flex-direction: column; gap: 20px; }
+
+.aviso-de-documento {
+  display: block;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--destaque);
+  color: var(--profundo);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.lista-de-documentos li { gap: 12px; }
+.lista-de-documentos a { flex: 1; min-width: 0; padding: 10px 0; overflow-wrap: anywhere; }
+.novo { flex-shrink: 0; padding: 2px 10px; border-radius: 6px; background: var(--combate); color: #FFFFFF; }
+
+.documento { display: flex; flex-flow: row wrap; align-items: center; gap: 12px; }
+.documento > div:first-child { display: flex; flex: 1 1 180px; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.documento > button { width: auto; }
+.entregar { display: flex; flex: 1 1 100%; flex-direction: column; gap: 10px; }
+.entregar [aria-pressed='true'] { background: var(--destaque); color: var(--profundo); opacity: 1; }
+
+/* O texto entregue parece uma folha, e mantém as quebras de linha do mestre. */
+.papel {
+  padding: 20px;
+  border-radius: 8px;
+  background: #E6DABC;
+  color: #2C2413;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editor-de-documento { position: relative; display: flex; flex-direction: column; gap: 14px; }
+.editor-de-documento label.botao { cursor: pointer; }
+.editor-de-documento label.botao:focus-within { outline: 2px solid var(--destaque); outline-offset: 2px; }
+.editor-de-documento .ocupado { opacity: 0.6; }
+.imagens-do-documento { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.imagens-do-documento:empty { display: none; }
+.imagens-do-documento li { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: none; }
+.imagens-do-documento img { width: 100%; height: 120px; border-radius: 8px; object-fit: cover; }
+
+@media (min-width: 800px) {
+  body:has(.tela-dos-documentos) { max-width: 760px; }
+}
+
+.editor-de-documento textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--texto-suave);
+  border-radius: 8px;
+  background: var(--profundo);
+  color: var(--texto);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}

@@ -12,10 +12,8 @@ const explicar = (erro: unknown) =>
     ? mensagemDeErro(erro)
     : erro.message
 
-/** Guarda uma imagem como mapa da campanha, e conta o que está fazendo. */
-export function useEnvio(campanhaId: Id<'campanhas'>) {
-  const pedirEnvio = useMutation(api.mapas.pedirEnvio)
-  const salvar = useMutation(api.mapas.salvar)
+/** Um trabalho por vez, contando o que está fazendo e o que deu errado. */
+export function useFazer() {
   const [fazendo, setFazendo] = useState('')
   const [erro, setErro] = useState('')
 
@@ -31,17 +29,31 @@ export function useEnvio(campanhaId: Id<'campanhas'>) {
     }
   }
 
+  return { fazendo, erro, setErro, fazer }
+}
+
+/** Manda o arquivo para o endereço que o servidor deu e devolve o nome dele lá. */
+export async function subir(endereco: string, arquivo: Blob): Promise<string> {
+  const resposta = await fetch(endereco, {
+    method: 'POST',
+    headers: { 'Content-Type': arquivo.type },
+    body: arquivo,
+  })
+  if (!resposta.ok) throw new Error('O envio falhou. Confira a internet e tente de novo.')
+  return (await resposta.json()).storageId
+}
+
+/** Guarda uma imagem como mapa da campanha. */
+export function useEnvio(campanhaId: Id<'campanhas'>) {
+  const pedirEnvio = useMutation(api.mapas.pedirEnvio)
+  const salvar = useMutation(api.mapas.salvar)
+  const { fazendo, erro, setErro, fazer } = useFazer()
+
   async function enviar(tela: HTMLCanvasElement, nome: string) {
     if (nome.trim() === '') throw new Error('Dê um nome ao mapa.')
     const { imagem, ...resto } = await compactar(tela)
-    const resposta = await fetch(await pedirEnvio({ campanhaId }), {
-      method: 'POST',
-      headers: { 'Content-Type': imagem.type },
-      body: imagem,
-    })
-    if (!resposta.ok) throw new Error('O envio falhou. Confira a internet e tente de novo.')
-    const { storageId } = await resposta.json()
-    const mapaId = await salvar({ campanhaId, arquivoId: storageId, nome, ...resto })
+    const arquivoId = await subir(await pedirEnvio({ campanhaId }), imagem) as Id<'_storage'>
+    const mapaId = await salvar({ campanhaId, arquivoId, nome, ...resto })
     if (!mapaId) throw new Error('Este mapa não pôde ser guardado. Tente outra imagem.')
     return { mapaId, largura: resto.largura, altura: resto.altura }
   }

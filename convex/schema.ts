@@ -234,4 +234,29 @@ export default defineSchema({
   })
     .index("por_mapa", ["mapaId"])
     .index("por_mapa_e_autor", ["mapaId", "autorId"]),
+
+  documentos: defineTable({
+    campanhaId: v.id("campanhas"),
+    titulo: v.string(),
+    texto: v.string(),
+  }).index("por_campanha", ["campanhaId"]),
+
+  anexos: defineTable({
+    documentoId: v.id("documentos"),
+    arquivoId: v.id("_storage"),
+    largura: v.number(),
+    altura: v.number(),
+  })
+    .index("por_documento", ["documentoId"])
+    .index("por_arquivo", ["arquivoId"]),
+
+  entregas: defineTable({
+    documentoId: v.id("documentos"),
+    campanhaId: v.id("campanhas"),
+    usuarioId: v.id("users"),
+    visto: v.boolean(),
+    por: v.optional(v.id("users")), // o jogador que mostrou; sem valor, foi o mestre
+  })
+    .index("por_documento", ["documentoId", "usuarioId"])
+    .index("por_campanha_e_usuario", ["campanhaId", "usuarioId", "visto"]),
 });

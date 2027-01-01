@@ -6,6 +6,7 @@ import type { Id } from '../../convex/_generated/dataModel'
 import { mensagemDeErro } from '../erros'
 import AvisoDeCombate from './combate/AvisoDeCombate'
 import ModoCombate from './combate/ModoCombate'
+import AvisoDeDocumento from './documentos/AvisoDeDocumento'
 import { FichasParaOMestre, Grupo } from './FichasDaCampanha'
 import AvisoDeMapa from './mapa/AvisoDeMapa'
 import PersonagensNaCampanha from './PersonagensNaCampanha'
@@ -59,6 +60,7 @@ function Campanha() {
       {papel === 'mestre'
         ? <ModoCombate campanhaId={id as Id<'campanhas'>} />
         : <AvisoDeCombate campanhaId={id as Id<'campanhas'>} />}
+      {papel === 'jogador' && <AvisoDeDocumento campanhaId={id as Id<'campanhas'>} />}
 
       {codigo && (
         <section className="cartao">
@@ -75,6 +77,7 @@ function Campanha() {
       {papel === 'mestre'
         ? <Link to={`/campanha/${id}/mapa`} className="botao">Mapas de combate</Link>
         : <AvisoDeMapa campanhaId={id as Id<'campanhas'>} />}
+      <Link to={`/campanha/${id}/documentos`} className="botao">Documentos</Link>
 
       {papel === 'mestre' && <FichasParaOMestre campanhaId={id as Id<'campanhas'>} />}
 

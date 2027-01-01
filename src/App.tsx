@@ -8,6 +8,7 @@ import Creditos from './telas/Creditos'
 import Combate from './telas/combate/Combate'
 import Personagem from './telas/criacao/Criacao'
 import Criaturas from './telas/criaturas/Criaturas'
+import Documentos from './telas/documentos/Documentos'
 import Entrar from './telas/Entrar'
 import Mapa from './telas/mapa/Mapa'
 import Tv from './telas/mapa/Tv'
@@ -48,6 +49,7 @@ function App() {
             <Route path="/campanha/:id/combate" element={<Combate />} />
             <Route path="/campanha/:id/criaturas" element={<Criaturas />} />
             <Route path="/campanha/:id/mapa" element={<Mapa />} />
+            <Route path="/campanha/:id/documentos/:documentoId?" element={<Documentos />} />
             {eu.entraComSenha && <Route path="/senha" element={<TrocarSenha />} />}
             <Route path="/creditos" element={<Creditos />} />
             <Route
