@@ -229,7 +229,7 @@ export const habilidadesDoLivro: Habilidade[] = [
 
   // Patrulheiro: Mestre das Bestas
   h("companheiro-de-patrulha", "Companheiro de patrulha", "especial", "Um animal até Médio, de desafio até 1/4, luta com você. Some a sua proficiência na CA, no acerto, no dano e nos testes em que ele é treinado. O máximo de PV é o normal dele ou quatro vezes o seu nível, o que for maior. Ele age na sua iniciativa: mover é livre, e as ações gastam a sua. Se morrer, 8 horas unem você a outro."),
-  h("treinamento-excepcional", "Treinamento excepcional", "bonus", "Se o companheiro não atacar no turno, mande-o usar Disparada, Desengajar, Esquivar ou Ajudar com a ação bônus."),
+  h("treinamento-excepcional", "Treinamento excepcional", "bonus", "Se o companheiro não atacar no turno, mande-o correr, desengajar, esquivar ou ajudar com a ação bônus."),
   h("furia-bestial", "Fúria bestial", "passiva", "Quando você manda o companheiro atacar, ele ataca duas vezes, ou usa o ataque múltiplo se tiver."),
   h("compartilhar-magias", "Compartilhar magias", "passiva", "Uma magia que você conjura em si também afeta o companheiro, se ele estiver a até 9 m."),
 

@@ -27,7 +27,7 @@ export type Numeros = {
 
 /** Uma linha da ordem do mestre. Tocar abre dano, cura e o resto. */
 function Membro(props: {
-  combatente: Doc<'combatentes'>
+  combatente: Doc<'combatentes'> & { donoNome?: string }
   nome: string
   /** Todos os que agem no mesmo turno, com este. */
   grupo: Doc<'combatentes'>[]
@@ -42,6 +42,8 @@ function Membro(props: {
   const { combatente: c, grupo, numeros } = props
   const vidaDoInimigo = useMutation(api.combate.mudarVida)
   const vidaDaFicha = useMutation(api.fichas.mudarVida)
+  const vidaDoAliado = useMutation(api.companheiros.mudarVida)
+  const condicaoDoAliado = useMutation(api.companheiros.mudarCondicao)
   const condicaoDoInimigo = useMutation(api.combate.mudarCondicao)
   const condicaoDaFicha = useMutation(api.estados.mudarCondicao)
   const marcarMorte = useMutation(api.estados.marcarMorte)
@@ -65,7 +67,9 @@ function Membro(props: {
     const deu = await tentar(() =>
       c.personagemId
         ? vidaDaFicha({ personagemId: c.personagemId, acao, quantidade: quanto })
-        : vidaDoInimigo({ combatenteId: c._id, acao, quantidade: quanto }),
+        : c.companheiroId
+          ? vidaDoAliado({ companheiroId: c.companheiroId, acao, quantidade: quanto })
+          : vidaDoInimigo({ combatenteId: c._id, acao, quantidade: quanto }),
     )
     if (deu) setQuantidade('')
   }
@@ -79,11 +83,12 @@ function Membro(props: {
   const mudarEscondido = (escondido: boolean, grupoTodo: boolean) =>
     tentar(() => esconder({ combatenteId: c._id, escondido, grupoTodo }))
 
-  const caido = !inimigo && numeros?.pv === 0
+  const caido = !!c.personagemId && numeros?.pv === 0
   const condicoes = condicoesDe(numeros?.condicoes).map((x) => x.nome).join(', ')
   const detalhes = [
     caido && resumoDaMorte(numeros.morte),
     numeros?.concentracao && `Concentrando em ${numeros.concentracao}`,
+    c.donoNome && `De ${c.donoNome}`,
     c.furia !== undefined && 'Em fúria',
     c.escondido && (props.agindo ? 'Escondido, se revela ao passar a vez' : 'Escondido'),
     props.aindaNaoVisto && 'Aparece quando agir',
@@ -95,7 +100,7 @@ function Membro(props: {
     <>
       <button
         type="button"
-        className={!props.agindo && (c.escondido || (inimigo && numeros?.pv === 0)) ? 'membro apagado' : 'membro'}
+        className={!props.agindo && (c.escondido || (!c.personagemId && numeros?.pv === 0)) ? 'membro apagado' : 'membro'}
         aria-expanded={props.aberto}
         onClick={props.aoTocar}
       >
@@ -166,7 +171,9 @@ function Membro(props: {
             ativas={numeros?.condicoes}
             aoMudar={(condicao, tem) => c.personagemId
               ? condicaoDaFicha({ personagemId: c.personagemId, condicao, tem })
-              : condicaoDoInimigo({ combatenteId: c._id, condicao, tem })}
+              : c.companheiroId
+                ? condicaoDoAliado({ companheiroId: c.companheiroId, condicao, tem })
+                : condicaoDoInimigo({ combatenteId: c._id, condicao, tem })}
           />
 
           {inimigo && (
@@ -190,7 +197,7 @@ function Membro(props: {
           )}
 
           <label>
-            Iniciativa{emGrupo ? ' do grupo' : ''}, já com o bônus
+            Iniciativa{grupo.length > 1 ? ' do grupo' : ''}, já com o bônus
             <span className="quantia">
               <input
                 autoComplete="off"

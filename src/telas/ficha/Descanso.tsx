@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { calcularDescanso } from '../../../convex/regras/descanso'
 import type { TipoDeDescanso } from '../../../convex/regras/descanso'
@@ -33,6 +33,10 @@ function Descanso(props: {
     soma: quantos > 0 ? lerInteiro(soma) : 0,
     alimentado,
   }
+  const companheiros = useQuery(api.companheiros.daFicha, { personagemId: personagem._id })
+  const feridos = curto ? [] : (companheiros?.lista ?? []).filter(
+    (c) => c.fonte !== 'convocado' && !c.fora && c.pv > 0 && c.pv < c.pvMaximo,
+  )
   const previa = calcularDescanso(personagem, habilidades, props.catalogo, pedido)
 
   function mudarQuantos(diferenca: number) {
@@ -134,7 +138,13 @@ function Descanso(props: {
             <strong><span className="so-leitor">de </span>{de} <span aria-hidden="true">→</span><span className="so-leitor">para</span> {para}</strong>
           </div>
         ))}
-        {!previa.problema && previa.mudancas.length === 0 && <p className="suave">Nada para recuperar.</p>}
+        {!previa.problema && feridos.map((c) => (
+          <div key={c._id} className="par">
+            <span>Vida de {c.nome}</span>
+            <strong><span className="so-leitor">de </span>{c.pv} <span aria-hidden="true">→</span><span className="so-leitor">para</span> {c.pvMaximo}</strong>
+          </div>
+        ))}
+        {!previa.problema && previa.mudancas.length + feridos.length === 0 && <p className="suave">Nada para recuperar.</p>}
       </div>
       {previa.notas.map((nota) => <p key={nota} className="suave">{nota}</p>)}
       {erro && <p className="aviso" role="alert">{erro}</p>}

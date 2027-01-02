@@ -9,16 +9,19 @@ function AvisoDeCombate(props: { campanhaId: Id<'campanhas'>; personagemId?: Id<
   const combate = useQuery(api.combate.doJogador, { campanhaId: props.campanhaId })
   if (!combate) return null
   const meus = combate.meus.filter((m) => !props.personagemId || m.personagemId === props.personagemId)
-  const minhaVez = meus.some((m) => m.vez !== null)
-  const falta = meus.some((m) => m.iniciativa === null)
-  const proximo = meus.some((m) => m.proximo)
+  const aliados = combate.aliados.filter((a) => !props.personagemId || a.personagemId === props.personagemId)
+  const todos = [...meus, ...aliados]
+  const aliadoNaVez = meus.every((m) => m.vez === null) ? aliados.find((a) => a.vez !== null) : undefined
+  const minhaVez = todos.some((m) => m.vez !== null)
+  const falta = todos.some((m) => m.iniciativa === null)
+  const proximo = todos.some((m) => m.proximo)
 
   const [titulo, detalhe] = falta
     ? ['Role a iniciativa', 'O combate está começando.']
     : combate.estado === 'preparando'
       ? ['Combate começando', 'Esperando o mestre.']
       : minhaVez
-        ? ['Sua vez', `Rodada ${combate.rodada}`]
+        ? [aliadoNaVez ? `Vez de ${aliadoNaVez.nome}` : 'Sua vez', `Rodada ${combate.rodada}`]
         : proximo
           ? ['Você é o próximo', `Agindo agora: ${combate.agindo ?? 'vez do mestre'}`]
           : ['Combate', `Agindo agora: ${combate.agindo ?? 'vez do mestre'}`]

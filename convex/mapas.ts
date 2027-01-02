@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { combateDa, combatentesDe } from "./apoioDoCombate";
+import { mandouCorrer } from "./regras/companheiros";
 import { vCasa, vGrade } from "./dados/mapa";
 import { lerCriatura } from "./criaturas";
 import { apagarDesenhosDo, temDesenho } from "./desenhos";
@@ -209,12 +210,13 @@ export const miniaturas = query({
 
     const lista = [];
     const vezDe: string[] = []; // vazio, para o jogador, é a vez do mestre
-    for (const c of await combatentesDe(ctx, combate._id)) {
+    const combatentes = await combatentesDe(ctx, combate._id);
+    for (const c of combatentes) {
       // Se o grid mudou e o quadrado não existe mais, ela volta para fora do mapa.
       const posto = c.lugares?.find((l) => l.mapaId === mapa._id);
       const casa = posto && { coluna: posto.coluna, linha: posto.linha };
       const personagem = c.personagemId && (await ctx.db.get("personagens", c.personagemId));
-      const meu = !!personagem && personagem.donoId === usuarioId && !paraTv;
+      const meu = c.usuarioId === usuarioId && !paraTv;
       const criatura = await criaturaDe(personagem ? personagem.forma?.criatura : c.criatura);
       const casas = c.casas ?? casasDoTamanho(criatura?.tamanho);
       const grade = gradeDe(mapa);
@@ -257,7 +259,7 @@ export const miniaturas = query({
                     )
                   : null,
                 parado: estaParado(personagem ? personagem.condicoes : c.condicoes),
-                correu: [c.usou?.acao, c.usou?.bonus].filter((u) => u?.nome === "Correr").length,
+                correu: correu(c, combatentes),
               }
             : null,
       });
@@ -266,15 +268,26 @@ export const miniaturas = query({
   },
 });
 
-/** O mestre mexe em qualquer uma; o jogador, só na dele. */
+type Um = Awaited<ReturnType<typeof combatentesDe>>[number];
+
+/** Quantas vezes correu no turno. A ordem ao companheiro de patrulha fica com o dono. */
+function correu(c: Um, todos: Um[]) {
+  const mandado = c.fonte === "patrulha" ? todos.find((x) => x.personagemId === c.donoId) : undefined;
+  const nome = mandado ? mandouCorrer(c.nome) : "Correr";
+  const { usou } = mandado ?? c;
+  return [usou?.acao, usou?.bonus].filter((u) => u?.nome === nome).length;
+}
+
+/** O mestre mexe em qualquer uma; o jogador, só na dele e nas dos companheiros dele. */
 async function exigirMiniatura(ctx: QueryCtx, combatenteId: Id<"combatentes">) {
   const combatente = await ctx.db.get("combatentes", combatenteId);
   const combate = combatente && (await ctx.db.get("combates", combatente.combateId));
   if (!combate) throw new ConvexError("Esta miniatura não está mais no combate.");
   const { papel, usuarioId } = await exigirParticipacao(ctx, combate.campanhaId);
   if (papel !== "mestre") {
+    const dono = combatente.personagemId ?? combatente.donoId;
     const ficha =
-      combatente.personagemId && (await ctx.db.get("personagens", combatente.personagemId));
+      dono && (await ctx.db.get("personagens", dono));
     if (!ficha || ficha.donoId !== usuarioId) {
       throw new ConvexError("Você só pode mover a sua miniatura.");
     }

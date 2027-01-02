@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Doc, Id } from '../../../convex/_generated/dataModel'
 import { nomeDoTurno, ordemDoCombate, vezSeguinte } from '../../../convex/regras/combate'
+import { numerosDoCompanheiro } from '../../../convex/regras/companheiros'
 import { vidaDeAgora } from '../../../convex/regras/formas'
 import { montarFicha } from '../../../convex/regras/ficha'
 import { numerosDaMesa } from '../../../convex/regras/mesa'
@@ -16,7 +17,7 @@ import { useCatalogo } from '../useCatalogo'
 import { PAUSA_DA_VEZ, useTentar } from './useTentar'
 
 type Dados = NonNullable<FunctionReturnType<typeof api.combate.doMestre>>
-type Combatente = Doc<'combatentes'>
+type Combatente = Dados['combatentes'][number]
 
 function DoMestre({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
   const dados = useQuery(api.combate.doMestre, { campanhaId })
@@ -68,6 +69,10 @@ function useNumerosDasFichas(campanhaId: Id<'campanhas'>) {
   return numeros
 }
 
+/** O companheiro de patrulha soma a proficiência do dono. */
+const comNumeros = (criatura: Doc<'criaturas'> | undefined, c: Combatente) =>
+  criatura && c.fonte ? numerosDoCompanheiro(criatura, c.fonte, c.nivelDoDono ?? 1) : criatura
+
 function Aberto({ dados }: { dados: Dados }) {
   const { combate, combatentes, fora } = dados
   const combateId = combate._id
@@ -83,6 +88,7 @@ function Aberto({ dados }: { dados: Dados }) {
   const passar = useMutation(api.combate.passar)
   const voltar = useMutation(api.combate.voltar)
   const trazer = useMutation(api.combate.trazer)
+  const trazerCompanheiro = useMutation(api.companheiros.trazer)
   const encerrar = useMutation(api.combate.encerrar)
   const irPara = useNavigate()
   const [aberto, setAberto] = useState<string | null>(null)
@@ -126,7 +132,7 @@ function Aberto({ dados }: { dados: Dados }) {
           : { nome: c.nome, pv: c.pv ?? 0, maximo: c.pvMaximo ?? 1, temporarios: 0, ca: c.ca, condicoes: c.condicoes }
       }
       criatura={c.criatura
-        ? noCombate?.find((x) => x.chave === c.criatura)
+        ? comNumeros(noCombate?.find((x) => x.chave === c.criatura), c)
         : c.personagemId && fichas.get(c.personagemId)?.animal}
       aberto={aberto === c._id}
       aoTocar={() => setAberto(aberto === c._id ? null : c._id)}
@@ -180,10 +186,12 @@ function Aberto({ dados }: { dados: Dados }) {
 
       {fora.map((p) => (
         <button
-          key={p.personagemId}
+          key={p.companheiroId ?? p.personagemId}
           type="button"
           className="discreto"
-          onClick={() => tentar(() => trazer({ combateId, personagemId: p.personagemId }))}
+          onClick={() => tentar(() => p.companheiroId
+            ? trazerCompanheiro({ companheiroId: p.companheiroId })
+            : trazer({ combateId, personagemId: p.personagemId }))}
         >
           Colocar {p.nome} no combate
         </button>

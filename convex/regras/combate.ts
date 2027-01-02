@@ -2,7 +2,7 @@
 import type { Infer } from "convex/values";
 import type { vCombatente } from "../dados/combate";
 
-/** "morto" vem da ficha, quando ela é lida. */
+/** "morto" vem da ficha, quando ela é lida, como os números de um aliado. */
 export type Combatente = Infer<typeof vCombatente> & { morto?: boolean };
 export type Estado = "bem" | "ferido" | "caido" | "morto";
 export type Vez = { vez?: number; rodada: number };
@@ -38,9 +38,9 @@ export function ordemDoCombate<C extends Combatente>(combatentes: C[]): Turno<C>
   );
 }
 
-/** Inimigos caídos e mortos perdem a vez. Personagem caído não: ele ainda joga pela própria vida. */
+/** Inimigos e aliados caídos perdem a vez, e os mortos também. Personagem caído não: ele ainda joga pela própria vida. */
 const age = (turno: Turno<Combatente>) =>
-  turno.membros.some((c) => (c.tipo === "personagem" && !c.morto) || (c.tipo === "inimigo" && (c.pv ?? 1) > 0));
+  turno.membros.some((c) => (c.tipo === "personagem" && !c.morto) || (c.tipo !== "personagem" && (c.pv ?? 1) > 0));
 
 /** O primeiro turno de quem ainda pode agir. */
 export const primeiraVez = (ordem: Turno<Combatente>[]) => ordem.find(age)?.grupo;

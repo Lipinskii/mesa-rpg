@@ -40,6 +40,7 @@ import Triangulo from './Triangulo'
 import Vida from './Vida'
 import { useCatalogo } from '../useCatalogo'
 import { USOS_DAS_PERICIAS, USOS_DOS_ATRIBUTOS } from './usos'
+import Companheiros, { Convocar } from '../companheiros/Companheiros'
 import './ficha.css'
 
 export type Dados = FunctionReturnType<typeof api.fichas.ver>
@@ -261,6 +262,7 @@ function Aberta({ dados, catalogo }: { dados: Dados; catalogo: Catalogo }) {
 
       {vida.pv === 0 && <ContraAMorte personagem={personagem} />}
       <Concentracao personagem={personagem} bonus={bonusDeConstituicao(numeros)} />
+      <Convocar personagem={personagem} />
       <NaForma personagem={personagem} ficha={ficha} />
 
       {!descanso && personagem.descanso && personagem.descanso.quando > desde &&
@@ -386,6 +388,8 @@ function AbaFicha(props: {
           </div>
         )}
       </Grupo>
+
+      <Companheiros personagemId={personagem._id} />
 
       <Grupo titulo="Ataques">
         {ataques.map((a) => (

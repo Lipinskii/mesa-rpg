@@ -3,6 +3,7 @@ import { vGrade } from "./dados/mapa";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { camposDoCombatente } from "./dados/combate";
+import { camposDoCompanheiro } from "./dados/companheiros";
 import { camposDaCriacao, vAjuste, vConcentracao, vEstadoDoDescanso, vForma, vMorte } from "./dados/personagem";
 import {
   camposComuns,
@@ -206,6 +207,8 @@ export default defineSchema({
     removidoEm: v.optional(v.number()),
   }).index("por_personagem", ["personagemId"]),
 
+  companheiros: defineTable(camposDoCompanheiro).index("por_personagem", ["personagemId"]),
+
   // Um por campanha. Encerrar apaga.
   combates: defineTable({
     campanhaId: v.id("campanhas"),
@@ -219,6 +222,7 @@ export default defineSchema({
 
   combatentes: defineTable(camposDoCombatente)
     .index("por_combate", ["combateId"])
+    .index("por_companheiro", ["companheiroId"])
     .index("por_personagem", ["personagemId"]),
 
   mapas: defineTable({

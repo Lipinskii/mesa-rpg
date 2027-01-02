@@ -1,4 +1,5 @@
 /** O que um descanso recupera. A tela mostra antes, e o servidor refaz a conta ao confirmar. */
+import { CONVOCAM } from "./companheiros";
 import { estaMorto } from "./estados";
 import type { Doc } from "../_generated/dataModel";
 import type { Catalogo } from "./ficha";
@@ -56,6 +57,10 @@ export function podeDesfazer(p: Pick<Personagem, "descanso"> & Estado): boolean 
     iguais(agora.gastos, depois.gastos)
   );
 }
+
+/** No longo, a pessoa dorme. No curto, passa a 1 hora das magias que trazem criaturas. */
+export const magiaQueAcaba = ({ concentracao }: Pick<Doc<"personagens">, "concentracao">, tipo: TipoDeDescanso) =>
+  concentracao && (tipo === "longo" || concentracao.magia in CONVOCAM) ? concentracao : undefined;
 
 export function calcularDescanso(
   personagem: Personagem,
@@ -159,6 +164,8 @@ export function calcularDescanso(
   if (curto && recuperar && recuperar.total > (personagem.gastos?.[recuperar.recurso] ?? 0)) {
     notas.push(`Você ainda pode usar ${recuperar.nome}, na aba Habilidades.`);
   }
+  const acaba = !problema && magiaQueAcaba(personagem, tipo);
+  if (acaba) notas.push(`${acaba.nome} acaba, porque a concentração não dura o descanso inteiro.`);
   if (!curto && prepara) notas.push("Depois dele, você pode trocar as magias preparadas.");
   if (!curto && pv === 0) {
     notas.push("Pelas regras, é preciso ter ao menos 1 PV no começo do descanso longo.");

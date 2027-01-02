@@ -5,6 +5,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
 import { tirarPersonagem } from "./apoioDoCombate";
+import { companheirosDe } from "./apoioDosCompanheiros";
 import { lerPropria } from "./apoioDoConteudo";
 import { lerCatalogo } from "./catalogo";
 import { vMudancas } from "./dados/personagem";
@@ -273,6 +274,12 @@ export const duplicar = mutation({
       if (!removidaEm) await ctx.db.insert("anotacoes", { personagemId: copiaId, titulo, texto });
     }
 
+    // Os convocados são da concentração de agora: ficam só na original.
+    for (const { _id: antigo, _creationTime: quando, ...dados } of await companheirosDe(ctx, _id)) {
+      void [antigo, quando];
+      if (dados.fonte !== "convocado") await ctx.db.insert("companheiros", { ...dados, personagemId: copiaId });
+    }
+
     const trocarId = (chave: string) => {
       const [tipo, id] = chave.split(":");
       if (tipo !== "arma" && tipo !== "propria") return chave;
@@ -310,6 +317,7 @@ const DEPENDENTES = [
   "habilidadesDoPersonagem",
   "anotacoes",
   "mudancasDoMestre",
+  "companheiros",
 ] as const;
 const POR_VEZ = 500;
 

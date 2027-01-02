@@ -13,13 +13,13 @@ vi.mock("@convex-dev/auth/server", () => ({
 }));
 
 test("as criaturas prontas passam na mesma conferência das criadas, sem repetir chave nem nome", () => {
-  expect(criaturas).toHaveLength(166);
+  expect(criaturas).toHaveLength(168);
   for (const { chave, nome, resumo, ...dados } of criaturas) {
     expect([chave, problemaDaCriatura(nome, dados)]).toEqual([chave, ""]);
     expect(resumo).toBe(resumoDaCriatura(dados as never));
   }
-  expect(new Set(criaturas.map((c) => c.chave)).size).toBe(166);
-  expect(new Set(criaturas.map((c) => c.nome)).size).toBe(166);
+  expect(new Set(criaturas.map((c) => c.chave)).size).toBe(168);
+  expect(new Set(criaturas.map((c) => c.nome)).size).toBe(168);
 });
 
 test("textos", () => {

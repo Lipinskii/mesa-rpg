@@ -12,6 +12,7 @@ import {
   itensDe,
   magiasDe,
 } from "./apoio";
+import { soltarConvocados } from "./apoioDoCombate";
 import { catalogoDoPersonagem, lerCatalogo } from "./catalogo";
 import { vPoderProprio } from "./dados/tipos";
 import { exigirUsuario } from "./permissoes";
@@ -163,6 +164,7 @@ export async function gastarEspaco(
     await ctx.db.patch("personagens", personagem._id, {
       concentracao: { magia: magia.chave, nome: magia.nome, golpes: [] },
     });
+    await soltarConvocados(ctx, personagem._id, { recomecou: true });
   }
   return personagem._id;
 }

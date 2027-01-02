@@ -14,6 +14,7 @@ import { juntar, nomeDaMedida } from '../../../convex/regras/textos'
 import { condicoesDe, estaParado, oQueImpede, RODADAS_DA_FURIA } from '../../../convex/regras/estados'
 import { Concentracao, CondicoesDaFicha, ContraAMorte } from '../ficha/Estado'
 import { Linha } from '../ficha/Linha'
+import { Convocar } from '../companheiros/Companheiros'
 import { NaForma } from '../ficha/FormaSelvagem'
 import { useAnimais } from '../ficha/useAnimais'
 import { bonusDeConstituicao } from '../ficha/usos'
@@ -28,12 +29,14 @@ const NOMES: Record<Gasto, string> = {
 }
 
 /** Tudo o que este personagem pode fazer. Na vez, dá para usar; fora dela, para planejar. */
-function Painel({ meu, rodada, varios, soReacoes }: {
+function Painel({ meu, rodada, varios, soReacoes, juntos = [] }: {
   meu: Meu
   rodada: number
   varios: boolean
   /** Enquanto outro personagem da mesma pessoa está na vez. */
   soReacoes?: boolean
+  /** Os companheiros que agem nesta mesma vez. Ficam depois das opções. */
+  juntos?: { combatenteId: string; nome: string }[]
 }) {
   const dados = useQuery(api.fichas.ver, { personagemId: meu.personagemId })
   const catalogo = useCatalogo(
@@ -91,6 +94,7 @@ function Painel({ meu, rodada, varios, soReacoes }: {
         />
       )}
       <Concentracao personagem={personagem} bonus={bonusDeConstituicao(noCorpoDe ? numerosNaForma(numeros, noCorpoDe) : numeros)} />
+      <Convocar personagem={personagem} />
       <NaForma personagem={personagem} ficha={ficha} noCombate />
       {meu.furia !== null && pv > 0 && (
         <section className="estado-atual">
@@ -143,6 +147,7 @@ function Painel({ meu, rodada, varios, soReacoes }: {
               }${correu ? ', em dobro por ter corrido' : ''}.`}
             </span>
           )}
+          {juntos.map((a) => <a key={a.combatenteId} href={`#vez-${a.combatenteId}`}>{a.nome} age agora também</a>)}
         </section>
         {!noCorpoDe && numeros.ca.avisos.map((aviso) => <p key={aviso} className="aviso">{aviso}</p>)}
         {estados}

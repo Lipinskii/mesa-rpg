@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { Link } from 'react-router'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { nomeDoTurno } from '../../../convex/regras/combate'
+import { ageJunto } from '../../../convex/regras/companheiros'
+import { MeusCompanheiros, VezDoCompanheiro } from '../companheiros/NoCombate'
+import { gruposDe } from '../companheiros/grupos'
 import { ESTADOS } from '../estados'
 import Painel from './Painel'
 import RolarIniciativa from './RolarIniciativa'
@@ -26,15 +29,25 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
     )
   }
 
-  const { combateId, estado, rodada, meus, lista, agindo } = combate
+  const { combateId, estado, rodada, meus, aliados, lista, agindo } = combate
   const rodando = estado === 'rodando'
   const naVez = meus.filter((m) => m.vez !== null)
-  const proximos = meus.filter((m) => m.proximo)
-  const semRolar = meus.filter((m) => m.iniciativa === null || m.combatenteId === corrigindo)
+  // Os companheiros com vez própria. Os outros agem dentro da vez do dono.
+  const comVez = gruposDe(aliados.filter((a) => !ageJunto(a.fonte)))
+  const juntosDe = (id: string) => aliados.filter((a) => a.personagemId === id && ageJunto(a.fonte))
+  const aliadosNaVez = comVez.filter(([a]) => a.vez !== null)
+  const minhaVez = naVez.length > 0 || aliadosNaVez.length > 0
+  const quemAge = [
+    ...meus.map((m) => ({ combatenteId: m.combatenteId, nome: m.nome, bonus: m.bonus, iniciativa: m.iniciativa, proximo: m.proximo, vez: m.vez })),
+    ...comVez.map((g) => ({ ...g[0], nome: nomeDoTurno(g.map((a) => a.nome)) })),
+  ]
+  const daVez = quemAge.filter((m) => m.vez !== null)
+  const proximos = quemAge.filter((m) => m.proximo)
+  const semRolar = quemAge.filter((m) => m.iniciativa === null || m.combatenteId === corrigindo)
 
   const avisoDeProximo = proximos.length > 0 && (
     <span className="acao">
-      {meus.length > 1
+      {quemAge.length > 1
         ? `Depois é a vez de ${nomeDoTurno(proximos.map((m) => m.nome))}. Já pense no que fazer.`
         : 'Você é o próximo. Já pense no que fazer.'}
     </span>
@@ -54,7 +67,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
         />
       ))}
 
-      {!rodando && meus.filter((m) => !semRolar.includes(m)).map((m) => (
+      {!rodando && quemAge.filter((m) => !semRolar.includes(m)).map((m) => (
         <section key={m.combatenteId} className="vez">
           <span>A iniciativa de {m.nome} é</span>
           <strong>{m.iniciativa}</strong>
@@ -66,16 +79,25 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
       ))}
       {!rodando && meus.length === 0 && <p>Nenhum personagem seu está neste combate.</p>}
 
-      {naVez.map((m) => <Painel key={m.combatenteId} meu={m} rodada={rodada} varios={meus.length > 1} />)}
+      {naVez.map((m) => (
+        <Fragment key={m.combatenteId}>
+          <Painel meu={m} rodada={rodada} varios={meus.length > 1} juntos={juntosDe(m.personagemId)} />
+          {juntosDe(m.personagemId).map((a) => (
+            <VezDoCompanheiro key={a.combatenteId} grupo={[a]} dono={m} />
+          ))}
+        </Fragment>
+      ))}
+      {aliadosNaVez.map((g) => <VezDoCompanheiro key={g[0].combatenteId} grupo={g} />)}
 
-      {rodando && naVez.length === 0 && (
+      {rodando && !minhaVez && (
         <section className="vez" aria-live="polite">
           <span className="suave">Agindo agora</span>
           <strong>{agindo ?? 'Vez do mestre'}</strong>
           {avisoDeProximo}
         </section>
       )}
-      {naVez.length > 0 && avisoDeProximo}
+      {minhaVez && avisoDeProximo}
+      {rodando && <MeusCompanheiros aliados={aliados} />}
       {erro && <p className="aviso" role="alert">{erro}</p>}
 
       {rodando && (
@@ -87,7 +109,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
               <li key={c.id} className={c.agindo ? 'agindo' : undefined} aria-current={c.agindo || undefined}>
                 <span>
                   <strong>{c.nome}</strong>
-                  {c.meu && <span className="suave"> (você)</span>}
+                  {c.meu && <span className="suave"> ({aliados.some((a) => a.combatenteId === c.id) ? 'seu' : 'você'})</span>}
                   {c.condicoes.length > 0 && <span className="suave condicoes-na-lista">{c.condicoes.join(', ')}</span>}
                 </span>
                 <span className={`estado ${c.estado}`}>{ESTADOS[c.estado]}</span>
@@ -99,7 +121,7 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
 
       {rodando
         ? meus.filter((m) => m.vez === null).map((m) => (
-            <Painel key={m.combatenteId} meu={m} rodada={rodada} varios={meus.length > 1} soReacoes={naVez.length > 0} />
+            <Painel key={m.combatenteId} meu={m} rodada={rodada} varios={meus.length > 1} soReacoes={minhaVez} />
           ))
         : meus.map((m) => (
             <Link key={m.personagemId} to={`/personagem/${m.personagemId}`} className="botao">
@@ -107,14 +129,14 @@ function DoJogador({ campanhaId }: { campanhaId: Id<'campanhas'> }) {
             </Link>
           ))}
 
-      {naVez.length > 0 && (
+      {minhaVez && (
         <div className="barra-da-vez">
           <button
             type="button"
             className="sozinho"
-            onClick={() => tentar(() => passar({ combateId, vez: naVez[0].vez ?? undefined, rodada }), PAUSA_DA_VEZ)}
+            onClick={() => tentar(() => passar({ combateId, vez: daVez[0].vez ?? undefined, rodada }), PAUSA_DA_VEZ)}
           >
-            {meus.length > 1 ? `Terminar a vez de ${nomeDoTurno(naVez.map((m) => m.nome))}` : 'Terminar minha vez'}
+            {quemAge.length > 1 ? `Terminar a vez de ${nomeDoTurno(daVez.map((m) => m.nome))}` : 'Terminar minha vez'}
           </button>
         </div>
       )}

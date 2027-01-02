@@ -24,9 +24,12 @@ export const vGasto = v.union(
 
 export const camposDoCombatente = {
   combateId: v.id("combates"),
-  tipo: v.union(v.literal("personagem"), v.literal("inimigo")),
+  tipo: v.union(v.literal("personagem"), v.literal("inimigo"), v.literal("aliado")),
   nome: v.string(), // o do personagem vem da ficha
   personagemId: v.optional(v.id("personagens")),
+  // Só dos aliados: o familiar ou animal de um personagem. Os números ficam na ficha do dono.
+  companheiroId: v.optional(v.id("companheiros")),
+  donoId: v.optional(v.id("personagens")),
   iniciativa: v.optional(v.number()), // o total, já com o bônus
   bonus: v.number(), // desempata
   grupo: v.number(), // quem tem o mesmo número age junto
@@ -35,7 +38,7 @@ export const camposDoCombatente = {
   pvMaximo: v.optional(v.number()),
   ca: v.optional(v.number()),
   criatura: v.optional(v.string()), // a chave no catálogo, se veio de lá
-  // Só dos personagens.
+  // Só dos personagens e dos aliados.
   usou: v.optional(
     v.object({
       acao: v.optional(vFeito),

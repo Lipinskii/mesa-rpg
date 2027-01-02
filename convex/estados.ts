@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { anotarMudanca, exigirPronta, pvMaximoDe } from "./apoio";
-import { acabarFuria } from "./apoioDoCombate";
+import { acabarFuria, soltarConvocados } from "./apoioDoCombate";
 import { catalogoDoPersonagem } from "./catalogo";
 import {
   CONDICOES,
@@ -34,6 +34,7 @@ export const mudarCondicao = mutation({
       // Inconsciente, o druida volta à forma normal.
       ...(tem && condicao === "inconsciente" && { forma: undefined }),
     });
+    if (tem && dados.semAgir) await soltarConvocados(ctx, personagem._id);
     if (tem && condicao === "inconsciente") await acabarFuria(ctx, personagem._id);
     await anotarMudanca(ctx, personagem, "Condições", nomesDas(personagem.condicoes), nomesDas(condicoes));
   },
@@ -46,6 +47,7 @@ export const concentrar = mutation({
     const personagem = await exigirPronta(ctx, personagemId);
     if (magia === undefined) {
       await ctx.db.patch("personagens", personagem._id, { concentracao: undefined });
+      await soltarConvocados(ctx, personagem._id);
       return;
     }
     const dados = await (await catalogoDoPersonagem(ctx, personagem)).lerMagia(magia);
@@ -53,6 +55,7 @@ export const concentrar = mutation({
     await ctx.db.patch("personagens", personagem._id, {
       concentracao: { magia, nome: dados.nome, golpes: [] },
     });
+    await soltarConvocados(ctx, personagem._id, { recomecou: true });
   },
 });
 
@@ -66,6 +69,7 @@ export const testarConcentracao = mutation({
     await ctx.db.patch("personagens", personagem._id, {
       concentracao: manteve ? { ...concentracao, golpes: concentracao.golpes.slice(1) } : undefined,
     });
+    if (!manteve) await soltarConvocados(ctx, personagem._id);
   },
 });
 

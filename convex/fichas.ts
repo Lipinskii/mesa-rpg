@@ -3,7 +3,7 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { anotarMudanca, exigirPronta, habilidadesDe, itensDe, magiasDe, pvMaximoDe } from "./apoio";
-import { acabarFuria } from "./apoioDoCombate";
+import { acabarFuria, soltarConvocados } from "./apoioDoCombate";
 import { catalogoDoPersonagem } from "./catalogo";
 import { exigirParticipacao, exigirUsuario } from "./permissoes";
 import { estadoDe } from "./regras/combate";
@@ -96,7 +96,10 @@ export const mudarVida = mutation({
       concentracao,
       forma,
     });
-    if (novoPv === 0) await acabarFuria(ctx, personagem._id);
+    if (novoPv === 0) {
+      await acabarFuria(ctx, personagem._id);
+      await soltarConvocados(ctx, personagem._id);
+    }
     if (antes) {
       await anotarMudanca(ctx, personagem, `PV de ${antes.nome}`, String(antes.pv), String(forma?.pv ?? 0));
     }

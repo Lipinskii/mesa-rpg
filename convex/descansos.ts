@@ -2,8 +2,10 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { anotarMudanca, exigirPronta, habilidadesDe } from "./apoio";
+import { soltarConvocados } from "./apoioDoCombate";
+import { companheirosDe } from "./apoioDosCompanheiros";
 import { lerCatalogo } from "./catalogo";
-import { calcularDescanso, estadoDe, podeDesfazer } from "./regras/descanso";
+import { calcularDescanso, estadoDe, magiaQueAcaba, podeDesfazer } from "./regras/descanso";
 import { MAXIMO_DE_EXAUSTAO } from "./regras/exaustao";
 
 export const descansar = mutation({
@@ -27,8 +29,16 @@ export const descansar = mutation({
     await ctx.db.patch("personagens", personagem._id, {
       ...depois,
       ...(pedido.tipo === "longo" && { forma: undefined }),
+      ...(magiaQueAcaba(personagem, pedido.tipo) && { concentracao: undefined }),
       descanso: { tipo: pedido.tipo, quando: Date.now(), antes: estadoDe(personagem), depois },
     });
+    await soltarConvocados(ctx, personagem._id);
+    // O descanso longo cura também os companheiros de pé.
+    for (const c of await companheirosDe(ctx, personagem._id)) {
+      const cura = pedido.tipo === "longo" && !!c.pv;
+      if (!cura && c.pvAntes === undefined) continue;
+      await ctx.db.patch("companheiros", c._id, cura ? { pv: undefined, pvAntes: c.pv } : { pvAntes: undefined });
+    }
     await anotarMudanca(ctx, personagem, `Descanso ${pedido.tipo}`, "", "feito");
   },
 });
@@ -46,6 +56,11 @@ export const desfazer = mutation({
       ...estadoDe(descanso.antes),
       descanso: undefined,
     });
+    for (const c of await companheirosDe(ctx, personagem._id)) {
+      if (c.pvAntes !== undefined) {
+        await ctx.db.patch("companheiros", c._id, { pv: c.pvAntes, pvAntes: undefined });
+      }
+    }
     await anotarMudanca(ctx, personagem, `Descanso ${descanso.tipo}`, "", "desfeito");
   },
 });

@@ -300,6 +300,36 @@ export const monstros: Criatura[] = [
     ],
   },
   {
+    chave: "pseudodragon", nome: "Pseudodragão", resumo: "Dragão, miúdo, desafio 1/4.",
+    tipo: "dragao", tamanho: "Miúdo", nd: 0.25, ca: 13, pv: 7, dadosDeVida: "2d4 + 2", percepcaoPassiva: 13,
+    deslocamento: { andar: 4.5, voar: 18 },
+    atributos: { forca: 6, destreza: 15, constituicao: 13, inteligencia: 10, sabedoria: 12, carisma: 10 },
+    pericias: { percepcao: 3, furtividade: 4 },
+    sentidos: "percepção às cegas 3 m, visão no escuro 18 m",
+    tracos: [
+      { nome: "Sentidos apurados", texto: "Vantagem em Percepção pela visão, pela audição ou pelo cheiro." },
+      { nome: "Resistência à magia", texto: "Vantagem para resistir a magias e efeitos mágicos." },
+      { nome: "Telepatia limitada", texto: "Passa ideias, emoções e imagens simples pela mente a quem entende um idioma e está a até 30 m." },
+    ],
+    acoes: [
+      { nome: "Mordida", acerto: 4, alcance: "1,5 m", dano: "1d4 + 2", tipoDeDano: "perfuração" },
+      { nome: "Ferrão", acerto: 4, alcance: "1,5 m", dano: "1d4 + 2", tipoDeDano: "perfuração", texto: "O alvo resiste com Constituição (11) ou fica envenenado por 1 hora. Se o total for 6 ou menos, também fica inconsciente pelo mesmo tempo, até sofrer dano ou ser acordado com uma ação." },
+    ],
+  },
+  {
+    chave: "sprite", nome: "Sprite", resumo: "Fada, miúdo, desafio 1/4.",
+    tipo: "fada", tamanho: "Miúdo", nd: 0.25, ca: 15, pv: 2, dadosDeVida: "1d4", percepcaoPassiva: 13,
+    deslocamento: { andar: 3, voar: 12 },
+    atributos: { forca: 3, destreza: 18, constituicao: 10, inteligencia: 14, sabedoria: 13, carisma: 11 },
+    pericias: { percepcao: 3, furtividade: 8 },
+    acoes: [
+      { nome: "Espada longa", acerto: 2, alcance: "1,5 m", dano: "1", tipoDeDano: "corte" },
+      { nome: "Arco curto", acerto: 6, alcance: "12/48 m", dano: "1", tipoDeDano: "perfuração", texto: "O alvo resiste com Constituição (10) ou fica envenenado por 1 minuto. Se o total for 5 ou menos, também fica inconsciente pelo mesmo tempo, até sofrer dano ou ser acordado com uma ação." },
+      { nome: "Ver o coração", texto: "Toca uma criatura e percebe o que ela sente. Se ela falhar em Carisma (10), percebe também a tendência dela. Celestiais, corruptores e mortos-vivos sempre falham." },
+      { nome: "Invisibilidade", texto: "Fica invisível até atacar, conjurar ou perder a concentração. O que ela carrega some junto." },
+    ],
+  },
+  {
     chave: "imp", nome: "Diabrete", resumo: "Corruptor, miúdo, desafio 1.",
     tipo: "corruptor", tamanho: "Miúdo", nd: 1, ca: 13, pv: 10, dadosDeVida: "3d4 + 3", percepcaoPassiva: 11,
     deslocamento: { andar: 6, voar: 12 },

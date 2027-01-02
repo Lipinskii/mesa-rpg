@@ -42,7 +42,7 @@ function RolarIniciativa(props: {
         </span>
       </label>
       <span className="suave">
-        {props.bonus === 0 ? 'Você não tem bônus na iniciativa.' : `O app soma o seu ${comSinal(props.bonus)}.`}
+        {props.bonus === 0 ? 'Sem bônus na iniciativa.' : `O app soma ${comSinal(props.bonus)}.`}
       </span>
       {erro && <p className="aviso" role="alert">{erro}</p>}
     </form>
